@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, buildFromLog, failedTestNames, forbiddenPaths, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog,
+  LOG_LENGTH, MAX_ERRORS, buildFromLog, failedTestNames, forbiddenPaths, makeThrottle, missingResult, needsIosVerify, newFailures, nextWork, parseGitLog,
   parseIosFailures, readResult, stepFromEvent,
 } from './plan.mjs';
 
@@ -25,7 +25,10 @@ const config = {
   apiBase: 'https://monopoly-deal-smoky.vercel.app/api/feedback',
   claude: join(homedir(), '.local/bin/claude'),
   pollSeconds: 30,
-  fixTimeoutMinutes: 90,
+  /** A session's time limit. The watcher runs the full checks itself afterwards, so this only covers the fix. */
+  fixTimeoutMinutes: 60,
+  /** Time for the one wrap-up turn a session gets when it stopped without writing result.json. */
+  wrapUpMinutes: 10,
   /** Fewest seconds between two progress writes for one report: each is a commit to the inbox. */
   progressSeconds: 30,
   /** How often an idle watcher checks master for app changes to offer as a build. */
@@ -141,9 +144,11 @@ function prepareWorktree(id) {
   git(config.repo, 'fetch', '-q', 'origin', 'master');
   if (existsSync(path)) run('git', ['-C', config.repo, 'worktree', 'remove', '--force', path], { check: false });
   git(config.repo, 'worktree', 'add', '-q', '-B', branch, path, 'origin/master');
-  // Clone node_modules (copy-on-write) when the lock file matches, otherwise install fresh.
+  // Clone node_modules (copy-on-write) when the lock file matches and the main checkout really has
+  // everything it lists (it can lag behind a pull), otherwise install fresh.
   const sameLock = existsSync(join(config.repo, 'node_modules'))
-    && readFileSync(join(config.repo, 'package-lock.json'), 'utf8') === readFileSync(join(path, 'package-lock.json'), 'utf8');
+    && readFileSync(join(config.repo, 'package-lock.json'), 'utf8') === readFileSync(join(path, 'package-lock.json'), 'utf8')
+    && run('npm', ['ls', '--depth=0', '--silent'], { cwd: config.repo, check: false, timeoutMinutes: 2 }).ok;
   if (!sameLock || !run('cp', ['-cR', join(config.repo, 'node_modules'), join(path, 'node_modules')], { check: false }).ok) {
     run('npm', ['ci', '--silent'], { cwd: path, timeoutMinutes: 15 });
   }
@@ -156,13 +161,15 @@ function prepareWorktree(id) {
  * Runs the fix session, streaming its events so the app can show what it's doing. Resolves when
  * the session exits, with its id (known from the first event) and its final reply.
  */
-function runClaude(id, cwd, prompt, sessionId) {
+function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinutes) {
   const args = ['-p', prompt, '--permission-mode', 'auto', '--output-format', 'stream-json', '--verbose'];
   if (sessionId) args.push('--resume', sessionId);
   log('claude', sessionId ? `resuming ${sessionId}` : 'starting', 'in', cwd);
   setPhase(id, 'working');
   return new Promise((resolve) => {
-    const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Its own process group, so a stop also ends the builds and simulators it started in the background.
+    const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    let timedOut = false;
     let current = sessionId;
     let text = '';
     let stderr = '';
@@ -175,10 +182,19 @@ function runClaude(id, cwd, prompt, sessionId) {
       }
     }, config.progressSeconds * 1000);
     const ticker = setInterval(() => throttle.tick(), 5000);
+    const stopGroup = (signal) => {
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        child.kill(signal);
+      }
+    };
     const timeout = setTimeout(() => {
-      log(id, `claude ran past ${config.fixTimeoutMinutes} minutes, stopping it`);
-      child.kill('SIGTERM');
-    }, config.fixTimeoutMinutes * 60_000);
+      log(id, `claude ran past ${minutes} minutes, stopping it`);
+      timedOut = true;
+      stopGroup('SIGTERM');
+      setTimeout(() => stopGroup('SIGKILL'), 15_000).unref();
+    }, minutes * 60_000);
     child.stderr.on('data', (chunk) => {
       stderr = `${stderr}${chunk}`.slice(-4000);
     });
@@ -203,13 +219,13 @@ function runClaude(id, cwd, prompt, sessionId) {
       clearInterval(ticker);
       clearTimeout(timeout);
       if (code !== 0) log(id, `claude exited ${code}:`, stderr.slice(-800));
-      resolve({ sessionId: current, text });
+      resolve({ sessionId: current, text, timedOut });
     });
     child.on('error', (error) => {
       clearInterval(ticker);
       clearTimeout(timeout);
       log(id, 'claude failed to start:', error.message);
-      resolve({ sessionId: current, text: '' });
+      resolve({ sessionId: current, text: '', timedOut });
     });
   });
 }
@@ -305,14 +321,30 @@ function cleanUp(id) {
   run('git', ['-C', config.repo, 'branch', '-D', branchFor(id)], { check: false });
 }
 
+const WRAP_UP_PROMPT = 'You were stopped before writing result.json. Stop testing now: the watcher runs `npm run quality` and `npm run ios:verify` itself after you. Commit any finished work (discard half-done edits), then write result.json straight away.';
+
 /** Runs (or resumes) the session until it fixes, asks, or gives up. */
 async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId) {
   let prompt = firstPrompt;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const session = await runClaude(id, path, prompt, sessionId);
+    let session = await runClaude(id, path, prompt, sessionId);
     sessionId = session.sessionId;
     setStatus(id, { state: 'fixing', sessionId, branch });
-    const result = takeResult(reportDir);
+    let result = takeResult(reportDir);
+    let wrappedUp = false;
+    while (result.missing) {
+      const commitsAhead = Number(run('git', ['-C', path, 'rev-list', '--count', 'origin/master..HEAD'], { check: false }).stdout.trim() || 0);
+      const next = missingResult({ timedOut: session.timedOut, commitsAhead, wrappedUp, minutes: config.fixTimeoutMinutes, branch });
+      if (next.action === 'fail' || !sessionId) {
+        result = { outcome: 'failed', summary: next.summary ?? result.summary };
+        break;
+      }
+      log(id, 'no result.json, asking the session to wrap up');
+      wrappedUp = true;
+      session = await runClaude(id, path, WRAP_UP_PROMPT, sessionId, config.wrapUpMinutes);
+      sessionId = session.sessionId ?? sessionId;
+      result = takeResult(reportDir);
+    }
     log(id, 'session result:', result.outcome, `(resume: mkdir -p ${path} && cd ${path} && claude --resume ${sessionId})`, '-', result.summary.slice(0, 200));
     if (result.outcome === 'needs_you') {
       const seen = listDir(join(config.inbox, 'reports', id, 'replies'));

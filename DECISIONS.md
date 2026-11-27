@@ -255,3 +255,9 @@ The table asks the phone to turn when it appears, so its first frames were laid 
 ## 2026-11-19: Saves delete at once with Undo, not after a dialog
 - **Decision:** on Saved Games, deleting a slot or the game in progress happens immediately, and an Undo bar stays for 6 seconds. Undo puts back exactly what was removed (same id, name, dates and place). On the web the countdown waits while the pointer or focus is on the bar. On iOS it doesn't run while VoiceOver is on, and rows also delete by swiping left. The "Are you sure?" dialogs are gone.
 - **Why:** Apple's guidance keeps alerts for destructive actions that can't be undone, and an undo prompt is the lighter, standard pattern for deliberate deletes. Dialogs on every delete train people to tap through them. The game in progress had no way to be removed, so an unwanted game stayed on Home until it was played out. Undo of a slot is refused, with a message, if all 5 slots have filled since. Spec: `docs/specs/2026-11-19-delete-saved-games.md`.
+
+## 2026-11-27: Report fix sessions leave the full iOS suite to the watcher
+Both real reports so far (20261118-235940-rno7, 20261127-080654-vpgu) hit the 90-minute session limit and were marked "ended without a result". vpgu had committed its fix after 23 minutes, then spent an hour rerunning flaky iPad drag UI tests that the watcher's own gate would have rerun and compared with master anyway. The kill then threw the committed work away.
+- The prompt now asks the session for `npm run quality` and only the UI tests it added or changed, once, then `result.json`. The limit drops to 60 minutes.
+- A session that stops without `result.json` but has commits gets one 10-minute wrap-up turn. Otherwise the report fails with the reason and the branch, not "ended without a result".
+- A stop kills the session's process group, so background `xcodebuild` runs don't outlive it.

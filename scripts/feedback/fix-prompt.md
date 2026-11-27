@@ -16,7 +16,11 @@ Steps:
    - For a bug, commit a failing test first, then the fix. Don't edit that test afterwards.
    - Ship it on both web and iOS when the thing he reported exists on both, matching `apps/ios/App`.
    - Never weaken, skip or delete a test to get a pass.
-4. Verify by running `npm run quality`, plus `npm run ios:verify` if you touched `apps/ios/` or `src/engine/`. For a visible change, check the real screen too: the iOS simulator, or headless Chrome for web. Commit everything on `{{BRANCH}}` with clear messages. Don't merge, push or switch branches. The watcher does that after checking your work.
+4. Verify, then report back. You have about 60 minutes in all, and the watcher stops you after that. Write `result.json` as soon as your work is committed: the watcher then runs `npm run quality` and the full `npm run ios:verify` itself, retries failing UI tests, compares them with `master`, and sends any real failure back to you.
+   - Run `npm run quality`. If you touched `apps/ios/` or `src/engine/`, also run the UI tests you added or changed, once: `npm run ios:verify -- --only <Class/test>`. Don't run the whole iOS suite.
+   - Don't chase a UI test that fails in code you didn't change, or one that fails only on one simulator. Note it in your summary and move on; the watcher's gate decides.
+   - For a visible change, check the real screen once: the iOS simulator, or headless Chrome for web.
+   - Commit everything on `{{BRANCH}}` with clear messages. Don't merge, push or switch branches. The watcher does that after checking your work.
 5. Write `{{REPORT_DIR}}/result.json` as your last action:
    - Fixed: `{"outcome": "fixed", "summary": "<one or two plain sentences Eric will read on his phone>"}`
    - Need Eric: `{"outcome": "needs_you", "question": "<one short question with the options, readable on a phone>", "summary": "<what you found>"}`. Commit nothing half-done.

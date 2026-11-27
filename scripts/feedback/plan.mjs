@@ -41,12 +41,25 @@ export function needsIosVerify(changedFiles) {
 /** The result file the fix session writes, checked so a malformed one can't merge anything. */
 export function readResult(json) {
   const outcome = json?.outcome;
-  if (!['fixed', 'no_change', 'needs_you', 'failed'].includes(outcome)) return { outcome: 'failed', summary: 'The fix session ended without a result.' };
+  if (!['fixed', 'no_change', 'needs_you', 'failed'].includes(outcome)) return { outcome: 'failed', summary: 'The fix session ended without a result.', missing: true };
   return {
     outcome,
     summary: typeof json.summary === 'string' ? json.summary.slice(0, 600) : '',
     question: outcome === 'needs_you' && typeof json.question === 'string' ? json.question.slice(0, 1000) : undefined,
   };
+}
+
+/**
+ * What to do when a session ends without writing result.json: it ran out of time or crashed.
+ * Committed work gets one short wrap-up turn rather than being thrown away; otherwise the report
+ * fails with a reason that says what happened and where the work is.
+ * @param {{ timedOut: boolean, commitsAhead: number, wrappedUp: boolean, minutes: number, branch: string }} session
+ */
+export function missingResult({ timedOut, commitsAhead, wrappedUp, minutes, branch }) {
+  if (commitsAhead > 0 && !wrappedUp) return { action: 'wrap_up' };
+  const why = timedOut ? `The fix session ran past its ${minutes} minutes and was stopped` : 'The fix session stopped unexpectedly';
+  const where = commitsAhead > 0 ? ` Its work is kept on the branch ${branch}.` : '';
+  return { action: 'fail', summary: `${why} before reporting back.${where}` };
 }
 
 /** The failures `ios:verify` names on its last line, or null when it failed before the UI tests. */
