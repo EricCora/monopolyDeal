@@ -6,6 +6,8 @@ export interface SetupViewModel {
   playerNames: string[];
   playerControllers: PlayerController[];
   botDifficulties: BotDifficulty[];
+  /** A stable key per seat, in seat order, so a seat keeps its identity when the turn order changes. */
+  seatKeys?: string[];
   customRules: {
     winCompleteSets: number;
     maxHandAtEndTurn: number;

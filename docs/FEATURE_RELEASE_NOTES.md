@@ -1,5 +1,9 @@
 # Release Notes
 
+## 2026-11-27: Turn order for local games
+
+On New Game, players and bots can be put in any turn order before the deal: hold a player card and drag it on iOS, or use the Turn Order card on the web. The top player goes first. See `DECISIONS.md`.
+
 ## 2026-11-18: Host sets the turn order
 
 In an online room or a nearby table, the host can hold a player in the lobby and drag them to change who goes when. The top player goes first. See `docs/specs/2026-11-18-lobby-turn-order.md` and `DECISIONS.md`.

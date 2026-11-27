@@ -345,8 +345,23 @@ struct SetupView: View {
                         }
                         .pickerStyle(.segmented)
                         .accessibilityIdentifier("setup.count")
-                        ForEach(0..<app.setup.playerCount, id: \.self) { index in
-                            playerRow(index)
+                        VStack(spacing: 8) {
+                            ForEach(app.setup.seats) { seat in
+                                if let index = app.setup.seatIds.firstIndex(of: seat.id) {
+                                    playerRow(index)
+                                        .contentShape(Rectangle())
+                                }
+                            }
+                            .reorderable()
+                        }
+                        .reorderContainer(for: SetupSeat.self) { difference in
+                            if app.setup.reorder(difference.reordered(app.setup.seats.map(\.id))) {
+                                app.feedback(.tap)
+                            }
+                        }
+                        if app.setup.playerCount > 1 {
+                            TurnOrderHint()
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
 

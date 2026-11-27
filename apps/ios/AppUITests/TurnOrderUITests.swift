@@ -77,4 +77,38 @@ final class TurnOrderUITests: XCTestCase {
         screenshotAfter.lifetime = .keepAlways
         add(screenshotAfter)
     }
+
+    /// Local play too: on New Game, hold a player card and drag it to the top.
+    func testNewGameHoldsAPlayerAndDragsItToTheTop() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-storeDirectory", "uitest-\(UUID().uuidString)"]
+        app.launch()
+
+        let newGame = app.buttons["home.newGame"]
+        XCTAssertTrue(newGame.waitForExistence(timeout: 20))
+        newGame.tap()
+        let three = app.segmentedControls["setup.count"].buttons["3"]
+        XCTAssertTrue(three.waitForExistence(timeout: 5))
+        three.tap()
+        let last = app.textFields["setup.name.2"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertEqual(last.value as? String, "Player 3")
+
+        // Hold the avatar, beside the name, so the name field doesn't take the touch.
+        let from = last.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -24, dy: 0))
+        let to = app.textFields["setup.name.0"].coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -24, dy: 0))
+        from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+
+        let moved = NSPredicate { _, _ in app.textFields["setup.name.0"].value as? String == "Player 3" }
+        expectation(for: moved, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(app.textFields["setup.name.1"].value as? String, "Player 1")
+        XCTAssertEqual(app.textFields["setup.name.2"].value as? String, "Player 2")
+
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "new game after drag"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
 }

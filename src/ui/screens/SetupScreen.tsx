@@ -3,6 +3,8 @@ import type { BotDifficulty, GameVariant, PlayerController } from '../../engine'
 import { Icon } from '../components/icons';
 import { PlayerAvatar } from '../table/tablePieces';
 import { TurnTimerSlider } from '../components/TurnTimerSlider';
+import { TurnOrderCard } from './TurnOrderCard';
+import { setupSeatKeys } from './setupSeats';
 
 interface SetupScreenProps {
   setup: SetupViewModel;
@@ -13,6 +15,8 @@ interface SetupScreenProps {
   onPlayerNameChange: (index: number, value: string) => void;
   onPlayerControllerChange: (index: number, controller: PlayerController) => void;
   onPlayerDifficultyChange: (index: number, difficulty: BotDifficulty) => void;
+  /** Called with the seat keys in play, top first, when a seat is dragged to a new place in the turn order. */
+  onReorderSeats?: (seatOrder: string[]) => void;
   onChangeCustomRule: (rule: keyof SetupViewModel['customRules'], value: number) => void;
   onSpeedModeChange?: (enabled: boolean) => void;
   onSpeedSecondsChange?: (seconds: number) => void;
@@ -93,6 +97,7 @@ export function SetupScreen({
   onPlayerNameChange,
   onPlayerControllerChange,
   onPlayerDifficultyChange,
+  onReorderSeats,
   onChangeCustomRule,
   onSpeedModeChange,
   onSpeedSecondsChange,
@@ -101,6 +106,12 @@ export function SetupScreen({
   onBack,
 }: SetupScreenProps) {
   const variant = setup.variant ?? 'classic';
+  const seatKeys = setupSeatKeys(setup);
+  const seatName = (index: number) => {
+    const name = setup.playerNames[index]?.trim();
+    if (name) return name;
+    return setup.playerControllers[index] === 'bot' ? 'Random bot' : `Player ${index + 1}`;
+  };
 
   return (
     <section className="menu-screen setup-screen card-enter">
@@ -151,7 +162,7 @@ export function SetupScreen({
           const controller = setup.playerControllers[index] ?? 'human';
           const difficulty = setup.botDifficulties[index] ?? 'easy';
           return (
-            <div key={`player-name-${index + 1}`} className="setup-player-card glass-panel">
+            <div key={seatKeys[index] ?? `player-name-${index + 1}`} className="setup-player-card glass-panel">
               <div className="setup-player-line">
                 <PlayerAvatar name={name || `P${index + 1}`} isBot={controller === 'bot'} />
                 <label className="setup-player-name">
@@ -179,6 +190,16 @@ export function SetupScreen({
             </div>
           );
         })}
+        {onReorderSeats && setup.playerCount > 1 ? (
+          <TurnOrderCard
+            seats={seatKeys.slice(0, setup.playerCount).map((id, index) => ({
+              id,
+              name: seatName(index),
+              isBot: setup.playerControllers[index] === 'bot',
+            }))}
+            onReorder={onReorderSeats}
+          />
+        ) : null}
       </section>
 
       {onSpeedModeChange || onBestOfChange ? (

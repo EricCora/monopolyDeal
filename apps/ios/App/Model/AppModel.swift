@@ -13,6 +13,8 @@ struct GameSetup {
     var names = ["Player 1", "Player 2", "Player 3", "Player 4", "Player 5"]
     var controllers = Array(repeating: PlayerController.human, count: 5)
     var difficulties = Array(repeating: BotDifficulty.easy, count: 5)
+    /// A stable id per seat, in seat order, so a seat keeps its identity when the turn order changes.
+    var seatIds = [1, 2, 3, 4, 5]
     var winCompleteSets = 3
     var maxHandAtEndTurn = 7
     var maxPlaysPerTurn = 3
@@ -35,6 +37,29 @@ struct GameSetup {
         names[index] = BotNames.seatName(names[index], at: index, for: controller, taken: others)
     }
 
+    /// The seats in play, top (first to move) first.
+    var seats: [SetupSeat] { seatIds.prefix(playerCount).map(SetupSeat.init) }
+
+    /// Puts the seats in play in a new turn order, each with its own name, controller and bot level.
+    /// `order` must name every seat in play once. Seats past the player count stay where they are.
+    @discardableResult
+    mutating func reorder(_ order: [Int]) -> Bool {
+        let inPlay = Array(seatIds.prefix(playerCount))
+        guard order.count == inPlay.count, Set(order).count == order.count, order != inPlay else { return false }
+        let from = order.compactMap { inPlay.firstIndex(of: $0) }
+        guard from.count == order.count else { return false }
+        func permute<T>(_ values: [T]) -> [T] {
+            var next = values
+            for (position, index) in from.enumerated() { next[position] = values[index] }
+            return next
+        }
+        seatIds = permute(seatIds)
+        names = permute(names)
+        controllers = permute(controllers)
+        difficulties = permute(difficulties)
+        return true
+    }
+
     var players: [PlayerConfig] {
         let starting = BotNames.startingNames((0..<playerCount).map { (names[$0], controllers[$0]) })
         return (0..<playerCount).map { index in
@@ -46,6 +71,11 @@ struct GameSetup {
             )
         }
     }
+}
+
+/// One seat on the New Game screen, for dragging into a new turn order.
+struct SetupSeat: Hashable, Identifiable {
+    var id: Int
 }
 
 enum AppRoute: Hashable {

@@ -95,6 +95,7 @@ import { PostGameScreen } from './ui/screens/PostGameScreen';
 import { SavedGamesScreen, type PendingDeletion } from './ui/screens/SavedGamesScreen';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
 import { SetupScreen } from './ui/screens/SetupScreen';
+import { reorderSetupSeats } from './ui/screens/setupSeats';
 import { StatsScreen } from './ui/screens/StatsScreen';
 import { MultiplayerScreen } from './ui/screens/MultiplayerScreen';
 import { generatePostGameSharePng, postGameShareFilename } from './ui/share/postGameShare';
@@ -2293,6 +2294,7 @@ function App() {
               return { ...prev, botDifficulties: nextDifficulties };
             });
           }}
+          onReorderSeats={(seatOrder) => setSetup((prev) => reorderSetupSeats(prev, seatOrder) ?? prev)}
           onChangeCustomRule={(rule, value) => {
             setSetup((prev) => ({
               ...prev,
