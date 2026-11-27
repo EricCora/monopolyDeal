@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
+  missingResult,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -154,5 +155,32 @@ describe('report watcher live progress', () => {
     clock = 70_000;
     throttle.tick();
     expect(written).toHaveLength(2);
+  });
+});
+
+describe('report watcher when a session ends without a result', () => {
+  it('asks a session that committed work to wrap up once, instead of throwing the work away', () => {
+    expect(missingResult({ timedOut: true, commitsAhead: 1, wrappedUp: false, minutes: 60, branch: 'fix/report-x' }).action).toBe('wrap_up');
+    expect(missingResult({ timedOut: false, commitsAhead: 2, wrappedUp: false, minutes: 60, branch: 'fix/report-x' }).action).toBe('wrap_up');
+  });
+
+  it('fails with a reason Eric can act on when there is nothing to wrap up', () => {
+    const timedOut = missingResult({ timedOut: true, commitsAhead: 0, wrappedUp: false, minutes: 60, branch: 'fix/report-x' });
+    expect(timedOut.action).toBe('fail');
+    expect(timedOut.summary).toMatch(/60 minutes/);
+    const crashed = missingResult({ timedOut: false, commitsAhead: 0, wrappedUp: false, minutes: 60, branch: 'fix/report-x' });
+    expect(crashed.action).toBe('fail');
+    expect(crashed.summary).not.toBe('The fix session ended without a result.');
+  });
+
+  it('keeps the branch name in the failure once a wrap-up also gave no result', () => {
+    const result = missingResult({ timedOut: true, commitsAhead: 3, wrappedUp: true, minutes: 60, branch: 'fix/report-x' });
+    expect(result.action).toBe('fail');
+    expect(result.summary).toContain('fix/report-x');
+  });
+
+  it('marks a missing result.json as missing, so the watcher can tell it from a real failure', () => {
+    expect(readResult(null).missing).toBe(true);
+    expect(readResult({ outcome: 'failed', summary: 'Needs a rule change.' }).missing).toBeUndefined();
   });
 });
