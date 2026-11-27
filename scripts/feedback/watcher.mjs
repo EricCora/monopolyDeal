@@ -161,6 +161,9 @@ function prepareWorktree(id) {
  * Runs the fix session, streaming its events so the app can show what it's doing. Resolves when
  * the session exits, with its id (known from the first event) and its final reply.
  */
+/** The running session's process group, ended with the watcher so a restart can't run two at once. */
+let activeGroup = null;
+
 function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinutes) {
   const args = ['-p', prompt, '--permission-mode', 'auto', '--output-format', 'stream-json', '--verbose'];
   if (sessionId) args.push('--resume', sessionId);
@@ -170,6 +173,7 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
     // Its own process group, so a stop also ends the builds and simulators it started in the background.
     const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let timedOut = false;
+    activeGroup = child.pid;
     let current = sessionId;
     let text = '';
     let stderr = '';
@@ -218,12 +222,14 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
     child.on('close', (code) => {
       clearInterval(ticker);
       clearTimeout(timeout);
+      activeGroup = null;
       if (code !== 0) log(id, `claude exited ${code}:`, stderr.slice(-800));
-      resolve({ sessionId: current, text, timedOut });
+      resolve({ sessionId: current, text, timedOut, minutes });
     });
     child.on('error', (error) => {
       clearInterval(ticker);
       clearTimeout(timeout);
+      activeGroup = null;
       log(id, 'claude failed to start:', error.message);
       resolve({ sessionId: current, text: '', timedOut });
     });
@@ -334,7 +340,7 @@ async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId)
     let wrappedUp = false;
     while (result.missing) {
       const commitsAhead = Number(run('git', ['-C', path, 'rev-list', '--count', 'origin/master..HEAD'], { check: false }).stdout.trim() || 0);
-      const next = missingResult({ timedOut: session.timedOut, commitsAhead, wrappedUp, minutes: config.fixTimeoutMinutes, branch });
+      const next = missingResult({ timedOut: session.timedOut, commitsAhead, wrappedUp, minutes: session.minutes ?? config.fixTimeoutMinutes, branch });
       if (next.action === 'fail' || !sessionId) {
         result = { outcome: 'failed', summary: next.summary ?? result.summary };
         break;
@@ -552,7 +558,17 @@ if (existsSync(lock)) {
 }
 writeFileSync(lock, String(process.pid));
 process.on('exit', () => rmSync(lock, { force: true }));
-process.on('SIGTERM', () => process.exit(0));
+process.on('SIGTERM', () => {
+  // The session runs in its own process group, which launchd no longer ends with ours.
+  if (activeGroup) {
+    try {
+      process.kill(-activeGroup, 'SIGTERM');
+    } catch {
+      // Already gone.
+    }
+  }
+  process.exit(0);
+});
 
 log('watching', config.inboxRemote, config.push ? '' : '(no push)');
 for (;;) {
