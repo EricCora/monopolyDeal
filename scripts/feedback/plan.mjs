@@ -10,7 +10,7 @@ export const MAX_ERRORS = 2;
  * @param {{ reports: Record<string, any>, install: any }} index
  * @param {{ reportIds: string[], installRequests: string[], replies: Record<string, string[]>, platforms: Record<string, string> }} inbox
  */
-export function nextWork(index, inbox) {
+export function nextWork(index, inbox, now = Date.now()) {
   const latestRequest = [...inbox.installRequests].sort().at(-1);
   if (latestRequest && latestRequest !== index.install?.request) return { kind: 'install', request: latestRequest };
 
@@ -28,6 +28,10 @@ export function nextWork(index, inbox) {
   // A fix the watcher was part-way through when it stopped.
   const stuck = Object.entries(index.reports).find(([, status]) => status.state === 'fixing' && (status.errors ?? 0) < MAX_ERRORS);
   if (stuck) return { kind: 'report', id: stuck[0], resume: true };
+  // A fix the infrastructure stopped (out of time, crashed, a watcher error): tried again in place, by itself.
+  const retry = Object.entries(index.reports).find(([, status]) => failureKind(status) === 'infra'
+    && (status.retries ?? 0) < MAX_RETRIES && !(status.retryAfter && Date.parse(status.retryAfter) > now));
+  if (retry) return { kind: 'report', id: retry[0], resume: true, retry: true };
   // An install waiting for the phone to come in range, tried again once the rest is done.
   if (index.install?.state === 'waiting') return { kind: 'install', request: index.install.request, retry: true };
   return null;
@@ -197,3 +201,40 @@ export function makeThrottle(write, intervalMs, now = Date.now) {
 export function forbiddenPaths(changedFiles) {
   return changedFiles.filter((file) => file === '.feedback' || file.startsWith('.feedback/'));
 }
+
+/** How many times a fix the infrastructure stopped is tried again before it stays failed. */
+export const MAX_RETRIES = 3;
+/** Minutes before a retry: long enough for whatever was busy (a build, the simulators) to settle. */
+export const RETRY_MINUTES = 15;
+const INFRA_SUMMARY = /ended without a result|ran past its|stopped unexpectedly|watcher hit an error|kept failing its checks/;
+
+/**
+ * Why a report failed: "infra" when the session never got to decide (time, crash, watcher error, a check gate that
+ * kept failing), "decided" when the session itself wrote "failed". Records from before this field are read by summary.
+ */
+export function failureKind(status) {
+  if (status?.state !== 'failed') return null;
+  if (status.failure) return status.failure;
+  return INFRA_SUMMARY.test(status.summary ?? '') ? 'infra' : 'decided';
+}
+
+/** The status for an infrastructure failure: when it will be tried again, in words for the phone. */
+export function retryStatus({ summary, retries = 0, now = Date.now() }) {
+  const last = retries >= MAX_RETRIES - 1;
+  const retryAfter = new Date(now + RETRY_MINUTES * 60_000).toISOString();
+  const note = last ? ' It stopped retrying; the work is kept on its branch.' : ` It will try again by itself in ${RETRY_MINUTES} minutes.`;
+  return { state: 'failed', failure: 'infra', retries: last ? MAX_RETRIES : retries, retryAfter, summary: `${summary}${note}` };
+}
+
+/** Where a fix works: its existing worktree, the kept branch in a new worktree, or a fresh branch from master. */
+export function placement({ worktreeExists, branchExists, commitsAhead }) {
+  if (worktreeExists) return 'reuse';
+  if (branchExists && commitsAhead > 0) return 'readd';
+  return 'fresh';
+}
+
+/** A report's branch is deleted only when master already has everything on it. */
+export const branchToDelete = ({ commitsAhead }) => commitsAhead === 0;
+
+/** The lock holder is a watcher only if its command line says so (a reused pid after a reboot isn't). */
+export const isWatcherCommand = (command) => /scripts\/feedback\/watcher\.mjs/.test(command ?? '');

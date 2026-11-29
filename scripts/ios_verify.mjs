@@ -14,6 +14,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -29,6 +30,33 @@ const onlyIndex = process.argv.indexOf('--only');
 const onlyTests = onlyIndex >= 0 ? (process.argv[onlyIndex + 1] ?? '').split(',').filter(Boolean) : [];
 const developerDir = '/Applications/Xcode.app/Contents/Developer';
 const directSimctl = '/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl';
+
+// On a Mac with AgentRunner, take its "heavy" lock so this never runs alongside another heavy job (a hub check, another
+// agent's ios:verify) on an 8 GB Mac. Optional: without AgentRunner, or inside an AgentRunner job (which already holds
+// it), nothing changes. The lock module is found by path; AR_LOCK_MODULE overrides it.
+const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
+if (!process.env.AR_WHERE && existsSync(lockModule)) {
+  try {
+    const { tryAcquire } = await import(lockModule);
+    const started = Date.now();
+    for (let said = false; ; ) {
+      const got = tryAcquire('heavy', { task: 'ios:verify', repo: 'monopolyDeal', job: 'local' });
+      if (got.ok) {
+        const beat = setInterval(() => got.beat(), 30_000);
+        beat.unref();
+        process.on('exit', () => got.release());
+        for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+        if (said) console.log(`(AgentRunner heavy lock acquired after ${Math.round((Date.now() - started) / 1000)} s)`);
+        break;
+      }
+      if (!said) { console.log(`Waiting for another heavy job on this Mac to finish (${got.why}).`); said = true; }
+      if (Date.now() - started > 90 * 60_000) { console.log('Gave up waiting for the heavy lock after 90 minutes; running anyway.'); break; }
+      await new Promise((r) => setTimeout(r, 10_000));
+    }
+  } catch (error) {
+    console.log(`(AgentRunner lock unavailable, running without it: ${error.message})`);
+  }
+}
 
 function step(title) {
   console.log(`\n=== ${title}`);

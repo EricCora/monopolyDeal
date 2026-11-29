@@ -9,8 +9,8 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, buildFromLog, failedTestNames, forbiddenPaths, makeThrottle, missingResult, needsIosVerify, newFailures, nextWork, parseGitLog,
-  parseIosFailures, readResult, stepFromEvent,
+  LOG_LENGTH, MAX_ERRORS, branchToDelete, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
+  newFailures, nextWork, parseGitLog, parseIosFailures, placement, readResult, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +34,10 @@ const config = {
   /** How often an idle watcher checks master for app changes to offer as a build. */
   buildCheckMinutes: 5,
   push: true,
+  /** What a fix starts from and is checked against. Only a replay of an old report (with push off) changes it. */
+  base: 'origin/master',
+  /** Mac notifications (off for replays). */
+  notify: true,
   ...JSON.parse(readFileSync(CONFIG_PATH, 'utf8')),
 };
 for (const key of ['deviceId', 'reportKey']) {
@@ -42,6 +46,8 @@ for (const key of ['deviceId', 'reportKey']) {
 const ONCE = process.argv.includes('--once');
 const DRY = process.argv.includes('--no-push');
 if (DRY) config.push = false;
+if (config.base !== 'origin/master' && config.push) throw new Error('a different base is only for replays: set "push": false');
+const BASE = config.base;
 
 const log = (...parts) => console.log(new Date().toISOString(), ...parts);
 
@@ -63,6 +69,7 @@ function run(command, args, options = {}) {
 const git = (cwd, ...args) => run('git', ['-C', cwd, ...args]).stdout.trim();
 
 function notify(title, message) {
+  if (config.notify === false) return;
   run('osascript', ['-e', `display notification ${JSON.stringify(message.slice(0, 200))} with title ${JSON.stringify(title)}`], { check: false });
 }
 
@@ -73,8 +80,19 @@ function pullInbox() {
     mkdirSync(dirname(config.inbox), { recursive: true });
     run('git', ['clone', '-q', config.inboxRemote, config.inbox]);
   }
-  run('git', ['-C', config.inbox, 'pull', '-q', '--rebase']);
+  // Explicit fetch and rebase (seen 2026-11-20: `git pull --rebase` failed with "Cannot rebase onto multiple branches"
+  // every 30 s for hours), and a notification when syncing keeps failing, instead of failing silently.
+  const fetched = run('git', ['-C', config.inbox, 'fetch', '-q', 'origin'], { check: false });
+  const rebased = fetched.ok && run('git', ['-C', config.inbox, 'rebase', '-q', '@{u}'], { check: false });
+  if (!rebased?.ok) {
+    run('git', ['-C', config.inbox, 'rebase', '--abort'], { check: false });
+    syncFailures += 1;
+    if (syncFailures === 20) notify('Monopoly Deal reports', 'The Mac has not reached the report inbox for 10 minutes. It keeps trying.');
+    throw new Error(`inbox sync failed: ${(fetched.ok ? rebased.output : fetched.output).slice(-400)}`);
+  }
+  syncFailures = 0;
 }
+let syncFailures = 0;
 
 function readIndex() {
   const path = join(config.inbox, 'index.json');
@@ -142,19 +160,34 @@ function prepareWorktree(id) {
   const branch = branchFor(id);
   mkdirSync(config.worktrees, { recursive: true });
   git(config.repo, 'fetch', '-q', 'origin', 'master');
-  if (existsSync(path)) run('git', ['-C', config.repo, 'worktree', 'remove', '--force', path], { check: false });
-  git(config.repo, 'worktree', 'add', '-q', '-B', branch, path, 'origin/master');
+  // Never throw work away: an existing worktree is reused, a kept branch is checked out again.
+  const branchExists = run('git', ['-C', config.repo, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`], { check: false }).ok;
+  const commitsAhead = branchExists ? Number(run('git', ['-C', config.repo, 'rev-list', '--count', `${BASE}..${branch}`], { check: false }).stdout.trim() || 0) : 0;
+  const where = placement({ worktreeExists: existsSync(join(path, '.git')), branchExists, commitsAhead });
+  log(id, `worktree: ${where}${commitsAhead ? ` (${commitsAhead} commits kept)` : ''}`);
+  if (where === 'readd') {
+    run('git', ['-C', config.repo, 'worktree', 'prune'], { check: false });
+    git(config.repo, 'worktree', 'add', '-q', path, branch);
+  } else if (where === 'fresh') {
+    if (existsSync(path)) run('git', ['-C', config.repo, 'worktree', 'remove', '--force', path], { check: false });
+    git(config.repo, 'worktree', 'add', '-q', '-B', branch, path, BASE);
+  }
   // Clone node_modules (copy-on-write) when the lock file matches and the main checkout really has
   // everything it lists (it can lag behind a pull), otherwise install fresh.
   const sameLock = existsSync(join(config.repo, 'node_modules'))
     && readFileSync(join(config.repo, 'package-lock.json'), 'utf8') === readFileSync(join(path, 'package-lock.json'), 'utf8')
     && run('npm', ['ls', '--depth=0', '--silent'], { cwd: config.repo, check: false, timeoutMinutes: 2 }).ok;
-  if (!sameLock || !run('cp', ['-cR', join(config.repo, 'node_modules'), join(path, 'node_modules')], { check: false }).ok) {
-    run('npm', ['ci', '--silent'], { cwd: path, timeoutMinutes: 15 });
+  const haveDeps = where !== 'fresh' && existsSync(join(path, 'node_modules'))
+    && run('npm', ['ls', '--depth=0', '--silent'], { cwd: path, check: false, timeoutMinutes: 2 }).ok;
+  if (!haveDeps) {
+    if (existsSync(join(path, 'node_modules'))) rmSync(join(path, 'node_modules'), { recursive: true, force: true });
+    if (!sameLock || !run('cp', ['-cR', join(config.repo, 'node_modules'), join(path, 'node_modules')], { check: false }).ok) {
+      run('npm', ['ci', '--silent'], { cwd: path, timeoutMinutes: 15 });
+    }
   }
   const reportDir = join(path, '.feedback', id);
   cpSync(join(config.inbox, 'reports', id), reportDir, { recursive: true });
-  return { path, branch, reportDir };
+  return { path, branch, reportDir, kept: commitsAhead, where };
 }
 
 /**
@@ -173,6 +206,7 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
     // Its own process group, so a stop also ends the builds and simulators it started in the background.
     const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let timedOut = false;
+    let events = 0;
     activeGroup = child.pid;
     let current = sessionId;
     let text = '';
@@ -209,6 +243,7 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
       } catch {
         return;
       }
+      events += 1;
       if (event.session_id) current = event.session_id;
       // Saved straight away, so a watcher restart can resume this session.
       if (current && !savedSession) {
@@ -224,7 +259,7 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
       clearTimeout(timeout);
       activeGroup = null;
       if (code !== 0) log(id, `claude exited ${code}:`, stderr.slice(-800));
-      resolve({ sessionId: current, text, timedOut, minutes });
+      resolve({ sessionId: current, text, timedOut, minutes, code, events });
     });
     child.on('error', (error) => {
       clearInterval(ticker);
@@ -255,16 +290,16 @@ let shippedCommits = [];
 /** Checks the fix the way CI would, then merges and pushes. Returns null, or what went wrong. */
 function verifyAndShip(id, path) {
   git(path, 'fetch', '-q', 'origin', 'master');
-  const ahead = git(path, 'rev-list', '--count', 'origin/master..HEAD');
+  const ahead = git(path, 'rev-list', '--count', `${BASE}..HEAD`);
   if (ahead === '0') return 'The session committed no changes.';
   const dirty = git(path, 'status', '--porcelain', '--', '.', ':!.feedback');
   if (dirty) return `Uncommitted changes were left behind:\n${dirty}`;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (!run('git', ['-C', path, 'rebase', '-q', 'origin/master'], { check: false }).ok) {
+    if (!run('git', ['-C', path, 'rebase', '-q', BASE], { check: false }).ok) {
       run('git', ['-C', path, 'rebase', '--abort'], { check: false });
       return 'The change no longer applies on top of master (a rebase conflict). Rebase onto origin/master and resolve it.';
     }
-    const changed = git(path, 'diff', '--name-only', 'origin/master...HEAD').split('\n').filter(Boolean);
+    const changed = git(path, 'diff', '--name-only', `${BASE}...HEAD`).split('\n').filter(Boolean);
     const forbidden = forbiddenPaths(changed);
     if (forbidden.length) return `The branch commits report files, which must never reach the public repo: ${forbidden.join(', ')}. Remove them from the commits.`;
     setPhase(id, 'checks');
@@ -310,8 +345,8 @@ function iosGate(path) {
     return null;
   }
   const base = join(config.worktrees, 'baseline');
-  if (!existsSync(base)) git(config.repo, 'worktree', 'add', '-q', '--detach', base, 'origin/master');
-  else git(base, 'checkout', '-q', '--detach', '-f', 'origin/master');
+  if (!existsSync(base)) git(config.repo, 'worktree', 'add', '-q', '--detach', base, BASE);
+  else git(base, 'checkout', '-q', '--detach', '-f', BASE);
   if (!existsSync(join(base, 'node_modules'))) run('npm', ['ci', '--silent'], { cwd: base, timeoutMinutes: 15 });
   const onMaster = recheck(base, failedTestNames(still));
   const fresh = newFailures(still, onMaster);
@@ -323,6 +358,11 @@ function iosGate(path) {
 }
 
 function cleanUp(id) {
+  const commitsAhead = Number(run('git', ['-C', config.repo, 'rev-list', '--count', `origin/master..${branchFor(id)}`], { check: false }).stdout.trim() || 0);
+  if (!branchToDelete({ commitsAhead })) {
+    log(id, `keeping ${branchFor(id)}: ${commitsAhead} commits master doesn't have`);
+    return;
+  }
   run('git', ['-C', config.repo, 'worktree', 'remove', '--force', worktreeFor(id)], { check: false });
   run('git', ['-C', config.repo, 'branch', '-D', branchFor(id)], { check: false });
 }
@@ -330,19 +370,19 @@ function cleanUp(id) {
 const WRAP_UP_PROMPT = 'You were stopped before writing result.json. Stop testing now: the watcher runs `npm run quality` and `npm run ios:verify` itself after you. Commit any finished work (discard half-done edits), then write result.json straight away.';
 
 /** Runs (or resumes) the session until it fixes, asks, or gives up. */
-async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId) {
+async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId, alreadyRan = null) {
   let prompt = firstPrompt;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    let session = await runClaude(id, path, prompt, sessionId);
+    let session = attempt === 0 && alreadyRan ? alreadyRan : await runClaude(id, path, prompt, sessionId);
     sessionId = session.sessionId;
     setStatus(id, { state: 'fixing', sessionId, branch });
     let result = takeResult(reportDir);
     let wrappedUp = false;
     while (result.missing) {
-      const commitsAhead = Number(run('git', ['-C', path, 'rev-list', '--count', 'origin/master..HEAD'], { check: false }).stdout.trim() || 0);
+      const commitsAhead = Number(run('git', ['-C', path, 'rev-list', '--count', `${BASE}..HEAD`], { check: false }).stdout.trim() || 0);
       const next = missingResult({ timedOut: session.timedOut, commitsAhead, wrappedUp, minutes: session.minutes ?? config.fixTimeoutMinutes, branch });
       if (next.action === 'fail' || !sessionId) {
-        result = { outcome: 'failed', summary: next.summary ?? result.summary };
+        result = { outcome: 'failed', summary: next.summary ?? result.summary, infra: true };
         break;
       }
       log(id, 'no result.json, asking the session to wrap up');
@@ -363,8 +403,12 @@ async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId)
       cleanUp(id);
       return;
     }
+    if (result.outcome === 'failed' && result.infra) {
+      failInfra(id, result.summary, { sessionId, branch });
+      return;
+    }
     if (result.outcome === 'failed') {
-      setStatus(id, { state: 'failed', summary: result.summary, sessionId });
+      setStatus(id, { state: 'failed', failure: 'decided', summary: result.summary, sessionId });
       notify('Monopoly Deal: fix failed', result.summary);
       return;
     }
@@ -385,12 +429,38 @@ async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId)
     log(id, 'verification problem:', problem.slice(0, 400));
     prompt = `The watcher checked your work and it can't merge yet:\n\n${problem}\n\nFix this on the same branch, commit, and write result.json again.`;
   }
-  setStatus(id, { state: 'failed', summary: 'The fix kept failing its checks. The work is kept on its branch.', sessionId, branch });
-  notify('Monopoly Deal: fix failed', `Report ${id} kept failing its checks.`);
+  failInfra(id, 'The fix kept failing its checks. The work is kept on its branch.', { sessionId, branch });
 }
 
-async function handleReport(id, resume) {
+/** A failure the session didn't decide: recorded with when it will be tried again (in place, work kept). */
+function failInfra(id, summary, extra = {}) {
+  const status = retryStatus({ summary, retries: readIndex().reports[id]?.retries ?? 0 });
+  setStatus(id, { ...status, ...extra });
+  log(id, 'failed (infrastructure):', status.summary);
+  if (!/try again by itself/.test(status.summary)) notify('Monopoly Deal: fix stopped', status.summary.slice(0, 160));
+}
+
+const RETRY_PROMPT = (summary) => `The watcher is trying this report again by itself. Last time: "${summary}". Your earlier commits are on this branch and any uncommitted edits are still in the worktree: keep what is good. Keep to the time guidance in your instructions (about 60 minutes): commit, write result.json, and let the watcher run the full checks. If a gesture-based UI test is unreliable on one device, test the same behaviour another way (for example an accessibility action or a button the gesture also has), never by weakening the test.`;
+
+async function handleReport(id, resume, retry) {
   const existing = readIndex().reports[id];
+  if (retry) {
+    setStatus(id, { state: 'fixing', phase: 'starting', failure: undefined, retryAfter: undefined, retries: (existing?.retries ?? 0) + 1 });
+    const place = prepareWorktree(id);
+    const last = existing?.summary?.replace(/ It will try again.*$/, '') ?? '';
+    if (existing?.sessionId) {
+      // The same session, if Claude still has it (it keeps what it learned); otherwise a fresh one on the kept work.
+      const first = await runClaude(id, place.path, RETRY_PROMPT(last), existing.sessionId);
+      if (first.events > 0 || first.code === 0) {
+        await driveFix(id, place, null, first.sessionId ?? existing.sessionId, first);
+        return;
+      }
+      log(id, 'could not resume the earlier session; starting a fresh one on the kept work');
+    }
+    const prompt = `${readFileSync(join(HERE, 'fix-prompt.md'), 'utf8').replaceAll('{{REPORT_DIR}}', place.reportDir).replaceAll('{{BRANCH}}', place.branch)}\n\n${RETRY_PROMPT(last)}`;
+    await driveFix(id, place, prompt, null);
+    return;
+  }
   if (resume && existing?.sessionId && existsSync(worktreeFor(id))) {
     const reportDir = join(worktreeFor(id), '.feedback', id);
     await driveFix(id, { path: worktreeFor(id), branch: branchFor(id), reportDir },
@@ -525,14 +595,14 @@ async function step() {
   }
   try {
     if (work.kind === 'reply') await handleReply(work.id, work.replies);
-    else await handleReport(work.id, work.resume);
+    else await handleReport(work.id, work.resume, work.retry);
   } catch (error) {
     // Without this, a fix that hits the same error would be resumed every 30 seconds forever.
     const errors = (readIndex().reports[work.id]?.errors ?? 0) + 1;
     log(work.id, `error ${errors} of ${MAX_ERRORS}:`, error.message);
     if (errors >= MAX_ERRORS) {
-      setStatus(work.id, { state: 'failed', errors, summary: `The watcher hit an error and stopped: ${error.message.slice(0, 300)}` });
-      notify('Monopoly Deal: fix stopped', error.message.slice(0, 160));
+      setStatus(work.id, { errors: 0 });
+      failInfra(work.id, `The watcher hit an error and stopped: ${error.message.slice(0, 300)}`);
     } else {
       setStatus(work.id, { state: 'fixing', errors });
     }
@@ -551,7 +621,8 @@ if (existsSync(lock)) {
   } catch {
     alive = false;
   }
-  if (alive && pid !== process.pid) {
+  // A pid reused after a crash or reboot isn't a watcher: only a real one holds the lock.
+  if (alive && pid !== process.pid && isWatcherCommand(run('ps', ['-p', String(pid), '-o', 'command='], { check: false }).stdout)) {
     log(`another watcher is running (pid ${pid})`);
     process.exit(0);
   }
