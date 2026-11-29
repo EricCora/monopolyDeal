@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult, gateOutcome, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  missingResult, gateOutcome, gateReusable, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -265,5 +265,17 @@ describe('report watcher check outcomes', () => {
     expect(gateOutcome({ ok: true, timedOut: false, output: '' })).toEqual({ kind: 'pass' });
     expect(gateOutcome({ ok: false, timedOut: false, output: 'IOS_VERIFY_UI_FAILURES {"iPhone":["A/b"]}' }).kind).toBe('ui_failures');
     expect(gateOutcome({ ok: false, timedOut: false, output: 'build error' }).kind).toBe('problem');
+  });
+});
+
+// The full gate takes hours on the Mac. The same code on the same master never needs it twice (a retry, a dry run
+// followed by the live run).
+describe('report watcher gate reuse', () => {
+  const pass = { tree: 't1', base: 'm1', at: '2026-11-28T00:00:00Z' };
+  it('reuses a passed gate only for the same code on the same master', () => {
+    expect(gateReusable(pass, { tree: 't1', base: 'm1' })).toBe(true);
+    expect(gateReusable(pass, { tree: 't2', base: 'm1' })).toBe(false);
+    expect(gateReusable(pass, { tree: 't1', base: 'm2' })).toBe(false);
+    expect(gateReusable(null, { tree: 't1', base: 'm1' })).toBe(false);
   });
 });
