@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult,
+  missingResult, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -182,5 +182,76 @@ describe('report watcher when a session ends without a result', () => {
   it('marks a missing result.json as missing, so the watcher can tell it from a real failure', () => {
     expect(readResult(null).missing).toBe(true);
     expect(readResult({ outcome: 'failed', summary: 'Needs a rule change.' }).missing).toBeUndefined();
+  });
+});
+
+// 2026-11-27: two reports (rno7, vpgu) ran out of time and stayed "failed" for good, with their work on a branch.
+// Eric shouldn't have to resubmit: a failure the infrastructure caused is retried by itself, in place.
+describe('report watcher recovery', () => {
+  const at = Date.parse('2026-11-28T12:00:00Z');
+  const failed = (extra: object) => ({ reports: { '20261127-080654-vpgu': { state: 'failed', ...extra } }, install: null });
+
+  it('tells a failure the infrastructure caused from one the session decided', () => {
+    expect(failureKind({ state: 'failed', failure: 'infra' })).toBe('infra');
+    expect(failureKind({ state: 'failed', failure: 'decided' })).toBe('decided');
+    // Records written before this existed: a missing result, a timeout, a crash, a watcher error.
+    expect(failureKind({ state: 'failed', summary: 'The fix session ended without a result.' })).toBe('infra');
+    expect(failureKind({ state: 'failed', summary: 'The fix session ran past its 60 minutes and was stopped before reporting back.' })).toBe('infra');
+    expect(failureKind({ state: 'failed', summary: 'The watcher hit an error and stopped: boom' })).toBe('infra');
+    expect(failureKind({ state: 'failed', summary: 'This needs a change to the rules.' })).toBe('decided');
+    expect(failureKind({ state: 'fixed' })).toBeNull();
+  });
+
+  it('retries an infrastructure failure by itself, in place, once its cool-down has passed', () => {
+    expect(nextWork(failed({ failure: 'infra', retries: 0, retryAfter: '2026-11-28T11:00:00Z' }), empty, at))
+      .toEqual({ kind: 'report', id: '20261127-080654-vpgu', resume: true, retry: true });
+    expect(nextWork(failed({ failure: 'infra', retries: 0, retryAfter: '2026-11-28T13:00:00Z' }), empty, at)).toBeNull();
+    // The legacy record has neither field: retried straight away.
+    expect(nextWork(failed({ summary: 'The fix session ended without a result.' }), empty, at))
+      .toEqual({ kind: 'report', id: '20261127-080654-vpgu', resume: true, retry: true });
+  });
+
+  it('gives up after a few retries, and never retries a failure the session decided', () => {
+    expect(nextWork(failed({ failure: 'infra', retries: MAX_RETRIES }), empty, at)).toBeNull();
+    expect(nextWork(failed({ failure: 'decided', summary: 'Needs a rule change.' }), empty, at)).toBeNull();
+  });
+
+  it('takes new reports and replies before a retry', () => {
+    const index = failed({ failure: 'infra', retries: 0 });
+    expect(nextWork(index, { ...empty, reportIds: ['20261128-090000-aaaa'] }, at)).toEqual({ kind: 'report', id: '20261128-090000-aaaa' });
+  });
+
+  it('says on the phone that it will try again by itself, and when', () => {
+    const status = retryStatus({ summary: 'The fix session ran past its 60 minutes and was stopped before reporting back.', retries: 0, now: at });
+    expect(status).toMatchObject({ state: 'failed', failure: 'infra', retries: 0 });
+    expect(Date.parse(status.retryAfter)).toBeGreaterThan(at);
+    expect(status.summary).toMatch(/try again by itself/);
+    const last = retryStatus({ summary: 'x', retries: MAX_RETRIES - 1, now: at });
+    expect(last.summary).not.toMatch(/try again by itself/);
+    expect(last.summary).toMatch(/kept on its branch|branch/);
+  });
+});
+
+describe('report watcher never discards work', () => {
+  it('reuses the worktree, re-adds it on the kept branch, or starts fresh only when nothing is kept', () => {
+    expect(placement({ worktreeExists: true, branchExists: true, commitsAhead: 1 })).toBe('reuse');
+    expect(placement({ worktreeExists: false, branchExists: true, commitsAhead: 2 })).toBe('readd');
+    expect(placement({ worktreeExists: false, branchExists: true, commitsAhead: 0 })).toBe('fresh');
+    expect(placement({ worktreeExists: false, branchExists: false, commitsAhead: 0 })).toBe('fresh');
+  });
+
+  it('deletes a branch only when master already has everything on it', () => {
+    expect(branchToDelete({ commitsAhead: 0 })).toBe(true);
+    expect(branchToDelete({ commitsAhead: 3 })).toBe(false);
+  });
+});
+
+describe('report watcher lock', () => {
+  // After a crash or reboot the old pid can belong to another program; launchd would then restart a watcher that
+  // exits at once, forever.
+  it('counts only a running watcher as holding the lock', () => {
+    expect(isWatcherCommand('/opt/homebrew/opt/node@22/bin/node /Users/x/Developer/monopolyDeal/scripts/feedback/watcher.mjs')).toBe(true);
+    expect(isWatcherCommand('/usr/libexec/trustd')).toBe(false);
+    expect(isWatcherCommand('')).toBe(false);
   });
 });
