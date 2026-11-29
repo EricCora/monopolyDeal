@@ -238,13 +238,18 @@ final class NearbyGuestMatch: TableSession {
 
 /// Keeps the host's table and a guest's seat token across launches.
 enum NearbyVault {
+    /// A test run's throwaway save folder (`-storeDirectory`) keeps its table too, so one run never
+    /// continues a table an earlier run left open (seen 2026-11-29: the lobby drag test resumed a
+    /// table an earlier run had already reordered, and failed on every run after its first pass).
     private static var tableURL: URL {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = LaunchOptions().storeDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder.appendingPathComponent("nearbyTable.v1.json")
     }
 
-    private static let guestKey = "nearbyGuestSession.v1"
+    private static var guestKey: String {
+        LaunchOptions().storeDirectory.map { "nearbyGuestSession.v1.\($0.lastPathComponent)" } ?? "nearbyGuestSession.v1"
+    }
 
     static func loadTable() -> NearbyTable? {
         (try? Data(contentsOf: tableURL)).flatMap { try? JSONDecoder().decode(NearbyTable.self, from: $0) }
