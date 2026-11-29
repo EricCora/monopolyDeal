@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git, readSources } from './changes.mjs';
-import { buildForTesting, cacheFor, environmentFingerprint, runDealKit, runUiTests, shutdownSimulator, simulatorId, startServer, tryHeavyLockNow } from './ios.mjs';
+import { buildForTesting, cacheFor, claimSimulators, environmentFingerprint, keepSimulatorBriefly, runDealKit, runUiTests, simulatorId, startServer, tryHeavyLockNow } from './ios.mjs';
 import { classifyPath, DEVICES, indexUiTests } from './select.mjs';
 
 const argv = process.argv.slice(2);
@@ -111,6 +111,7 @@ if (next.kind === 'dealkit') {
     }
     state.built = sha;
   }
+  claimSimulators(stateDir);
   const run = runUiTests({ checkout, cache, device: next.device, tests: next.tests, serverUrl: server.url });
   let failed = run.failed;
   if (failed.length && !failed.includes('*')) {
@@ -119,8 +120,7 @@ if (next.kind === 'dealkit') {
   }
   for (const [test, r] of Object.entries(run.results)) if (r.result === 'Passed' || r.result === 'Failed') record(next.device, test, failed.includes(test));
   state.done[next.key] = { ok: !failed.length, failed, seconds: run.seconds, results: Object.fromEntries(Object.entries(run.results).map(([t, r]) => [t, r.seconds])) };
-  const isLastOnDevice = !state.chunks.some((c) => c.device === next.device && !state.done[c.key]);
-  if (isLastOnDevice) shutdownSimulator(simulatorId(next.device).udid);
+  keepSimulatorBriefly(simulatorId(next.device).udid, stateDir);
 }
 server.stop();
 release();

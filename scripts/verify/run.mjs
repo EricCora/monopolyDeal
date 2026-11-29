@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
-import { buildForTesting, cacheFor, environmentFingerprint, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
+import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, keepSimulatorBriefly, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
 import { DEVICES, plan as makePlan, reusable, reuseKey } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
@@ -58,7 +58,10 @@ if (onlyTests) {
   plan = { ...plan, tier: 'only', dealkit: false, ui: { phone: device === 'pad' ? [] : onlyTests, pad: device === 'phone' ? [] : onlyTests }, reasons: [`--only ${onlyTests.join(', ')}`] };
 }
 
-const deviceTests = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.length);
+// The device that's already booted goes first: a booted simulator saves a minute or two (docs/verification.md).
+const alreadyBooted = plan.ui ? bootedDevice(Object.values(DEVICES)) : null;
+const deviceTests = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.length)
+  .sort(([a], [b]) => Number(DEVICES[b] === alreadyBooted) - Number(DEVICES[a] === alreadyBooted));
 log(`Verifying ${checkout === process.cwd() ? 'this checkout' : checkout} against ${base.slice(0, 9)}: ${changes.length} changed file(s), tier ${plan.tier}.`);
 for (const line of plan.reasons) log(`  ${line}`);
 log(`  → quality${plan.dealkit ? ', DealKit' : ''}${deviceTests.map(([d, t]) => `, ${t.length === plan.allTests.length ? 'all' : t.length} UI test(s) on ${DEVICES[d]}`).join('')}`);
@@ -155,6 +158,7 @@ if (plan.dealkit) {
 if (deviceTests.length) {
   const problem = simulatorProblem(checkout);
   if (problem) fail(problem, true);
+  claimSimulators(state);
   const t = Date.now();
   const build = buildForTesting(checkout, cache);
   step('app build (for testing)', { ok: build.ok, seconds: seconds(t) });
@@ -177,8 +181,10 @@ if (deviceTests.length) {
     if (still.length) result.failures[name] = still;
   }
   server.stop();
-  // Leave the Mac's memory as it was: the simulator boots again in about the time measured in docs/verification.md.
-  if (!process.env.MD_KEEP_SIMULATOR) for (const name of Object.values(DEVICES)) shutdownSimulator(simulatorId(name).udid);
+  // The last simulator stays up for a few minutes (the gate or the next run reuses it), then shuts down.
+  const last = DEVICES[deviceTests.at(-1)[0]];
+  for (const name of Object.values(DEVICES)) if (name !== last) shutdownSimulator(simulatorId(name).udid);
+  keepSimulatorBriefly(simulatorId(last).udid, state);
 
   if (Object.keys(result.failures).length && onlyTests) fail(`--only: failed ${JSON.stringify(result.failures)}`);
   if (Object.keys(result.failures).length) {

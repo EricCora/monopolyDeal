@@ -2,7 +2,7 @@
 // Each step returns what happened and how long it took; none of them exits the process.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -179,6 +179,37 @@ export function shutdownOtherSimulators(keep) {
 }
 
 export const shutdownSimulator = (udid) => simctl('shutdown', udid);
+
+/** Which of these device names is booted now, if any. */
+export function bootedDevice(names) {
+  try {
+    const booted = Object.values(JSON.parse(simctl('list', 'devices', 'booted', '-j').stdout).devices).flat().map((d) => d.name);
+    return names.find((n) => booted.includes(n)) ?? null;
+  } catch { return null; }
+}
+
+/**
+ * Leaves the last simulator booted for a few minutes, then shuts it down unless a later run used it.
+ * Measured 2026-11-29 (iPhone, one short test): about 130 to 200 s from a shut-down simulator, 54 s
+ * from a booted one. But an idle booted simulator holds about 3.4 GB of the 8 GB, so it isn't kept long:
+ * long enough for a session's verify to be followed by the watcher's gate, or one background chunk by the next.
+ * `MD_SIM_KEEP_MINUTES` (default 10; 0 shuts it down at once).
+ */
+export function keepSimulatorBriefly(udid, stateDir) {
+  const minutes = Number(process.env.MD_SIM_KEEP_MINUTES ?? 10);
+  if (!minutes) { shutdownSimulator(udid); return; }
+  const mark = join(stateDir, 'simulator-keep.json');
+  const token = `${process.pid}-${Date.now()}`;
+  writeFileSync(mark, JSON.stringify({ udid, token, until: new Date(Date.now() + minutes * 60_000).toISOString() }));
+  const reaper = `setTimeout(() => { const fs = require('fs'); let m = {}; try { m = JSON.parse(fs.readFileSync(${JSON.stringify(mark)}, 'utf8')); } catch {}
+    if (m.token === ${JSON.stringify(token)}) require('child_process').spawnSync(${JSON.stringify(directSimctl)}, ['shutdown', ${JSON.stringify(udid)}], { env: { ...process.env, DEVELOPER_DIR: ${JSON.stringify(developerDir)} } }); }, ${minutes * 60_000});`;
+  spawn(process.execPath, ['-e', reaper], { detached: true, stdio: 'ignore' }).unref();
+}
+
+/** A run that starts a simulator takes over the keep mark, so an older reaper leaves it alone. */
+export function claimSimulators(stateDir) {
+  try { writeFileSync(join(stateDir, 'simulator-keep.json'), JSON.stringify({ token: `claimed-${process.pid}` })); } catch { /* fine */ }
+}
 
 /** Per-test results from a result bundle: name → { result, seconds }. */
 export function bundleResults(bundle) {
