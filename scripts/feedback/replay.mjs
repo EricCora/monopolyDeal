@@ -34,6 +34,13 @@ const key = `replay-${name}`;
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
 const stamp = (...parts) => console.log(new Date().toISOString(), ...parts);
 
+// The session verifies with the base's scripts/verify and the gate with this checkout's. They must match, or the
+// gate can't reuse the session's pass and the replay would measure verification twice.
+for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs']) {
+  let atBase = null;
+  try { atBase = execFileSync('git', ['-C', here, 'show', `${base}:${file}`], { encoding: 'utf8' }); } catch { /* missing */ }
+  if (atBase !== readFileSync(join(here, file), 'utf8')) throw new Error(`${file} differs between ${base} and this checkout: rebuild the replay base first`);
+}
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 execFileSync('git', ['init', '-q', '--bare', '-b', 'main', join(dir, 'remote.git')]);
