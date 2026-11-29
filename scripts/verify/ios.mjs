@@ -2,7 +2,7 @@
 // Each step returns what happened and how long it took; none of them exits the process.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -122,14 +122,29 @@ function runLogged(command, args, options, log) {
  * classes in separate processes (measured: see docs/verification.md).
  */
 export function runDealKit(checkout, cache, serverUrl, { parallel = true, log } = {}) {
+  const xunit = join(cache, 'dealkit-results.xml');
+  rmSync(xunit, { force: true });
   const args = ['test', '-c', 'release', '-Xswiftc', '-enable-testing', '--scratch-path', join(cache, 'dealkit-release')];
-  if (parallel) args.push('--parallel');
+  // In parallel, swift test lists neither passes nor failures by name; the xUnit file has every test.
+  if (parallel) args.push('--parallel', '--xunit-output', xunit);
   const result = runLogged('swift', args, {
     cwd: join(checkout, 'apps/ios/DealKit'),
     env: { ...process.env, DEAL_TEST_SERVER_URL: serverUrl, DEAL_REPO_ROOT: checkout },
   }, log);
-  const failed = [...result.output.matchAll(/Test Case '-\[DealKitTests\.(\w+) (\w+)\]' failed/g)].map((m) => `${m[1]}/${m[2]}`);
-  return { ...result, failed: [...new Set(failed)] };
+  let tests = null;
+  let failed = [];
+  if (parallel && existsSync(xunit)) {
+    const xml = readFileSync(xunit, 'utf8');
+    const cases = [...xml.matchAll(/<testcase classname="DealKitTests\.(\w+)" name="(\w+)"[^>]*?(\/>|>([\s\S]*?)<\/testcase>)/g)];
+    tests = cases.length;
+    failed = cases.filter((m) => /<failure/.test(m[4] ?? '')).map((m) => `${m[1]}/${m[2]}`);
+  } else {
+    failed = [...result.output.matchAll(/Test Case '-\[DealKitTests\.(\w+) (\w+)\]' failed/g)].map((m) => `${m[1]}/${m[2]}`);
+    tests = Number(/Executed (\d+) tests?/.exec(result.output)?.[1] ?? 0) || null;
+  }
+  // A crashed test process shows up only in the log.
+  for (const m of result.output.matchAll(/-XCTest DealKitTests\.(\w+)\/(\w+) [^']*' exited/g)) failed.push(`${m[1]}/${m[2]}`);
+  return { ...result, tests, failed: [...new Set(failed)] };
 }
 
 const xcodebuildBase = (cache) => ['-project', 'MonopolyDeal.xcodeproj', '-scheme', 'MonopolyDeal', '-derivedDataPath', join(cache, 'dd')];

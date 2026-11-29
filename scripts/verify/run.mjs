@@ -148,7 +148,9 @@ try {
 
 if (plan.dealkit) {
   const dk = runDealKit(checkout, cache, server.url, { log: (out) => process.stdout.write(out.split('\n').filter((l) => /error|failed|Executed \d+ tests|warning: /i.test(l)).slice(-40).join('\n') + '\n') });
-  step('DealKit Swift tests', { ok: dk.ok, seconds: dk.seconds, failed: dk.failed });
+  step(`DealKit Swift tests (${dk.tests ?? '?'} tests)`, { ok: dk.ok, seconds: dk.seconds, failed: dk.failed, tests: dk.tests });
+  // A run that reports no tests proves nothing: it isn't a pass.
+  if (dk.ok && !dk.tests) fail('DealKit reported no tests, so it proves nothing', true);
   if (!dk.ok) {
     result.failures.dealkit = dk.failed.length ? dk.failed : ['*'];
     if (!dk.failed.length) log(dk.output.slice(-4000));
