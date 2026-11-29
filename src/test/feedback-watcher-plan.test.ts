@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult, gateOutcome, gateReusable, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  missingResult, gateOutcome, gateReusable, leftoverPids, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -277,5 +277,14 @@ describe('report watcher gate reuse', () => {
     expect(gateReusable(pass, { tree: 't2', base: 'm1' })).toBe(false);
     expect(gateReusable(pass, { tree: 't1', base: 'm2' })).toBe(false);
     expect(gateReusable(null, { tree: 't1', base: 'm1' })).toBe(false);
+  });
+});
+
+// 2026-11-29, vpgu dry run: the session reported "fixed" while its own background ios:verify still ran in the
+// worktree; the gate's ios:verify then shared its room server and build cache, and 17 DealKit tests failed.
+describe('report watcher leftovers', () => {
+  it('finds every process still working in the worktree once the session has ended, but not the watcher', () => {
+    const lsof = ['p100', 'fcwd', 'n/Users/x/work/fix-a', 'p200', 'fcwd', 'n/Users/x/work/fix-a/apps/ios', 'p300', 'fcwd', 'n/Users/x/work/fix-ab', 'p42', 'fcwd', 'n/Users/x/work/fix-a'].join('\n');
+    expect(leftoverPids(lsof, '/Users/x/work/fix-a', 42)).toEqual([100, 200]);
   });
 });
