@@ -2,7 +2,7 @@
 /**
  * Replays a real report through the whole pipeline without production:
  *
- *   node scripts/feedback/replay.mjs <name> --report <report folder> --base <commit> [--port 8795]
+ *   node scripts/feedback/replay.mjs <name> --report <report folder> --base <commit> [--port 8795] [--mirror]
  *
  * 1. Makes a test inbox (a local bare git repo) under ~/Library/Caches/MonopolyDealReplay/<name>.
  * 2. Starts the local inbox (scripts/feedback/local-inbox.ts: the same request handling as the Vercel
@@ -11,7 +11,10 @@
  *    it picks the report up, starts a fix session in its own worktree, verifies, and records the result.
  * 4. Prints the status the phone would show (GET /status) and the timeline from the watcher's log.
  *
- * Nothing is pushed to GitHub, deployed or installed. The worktree and branch stay for inspection.
+ * With --mirror, the watcher works in its own clone whose origin is a local bare mirror with master at <commit>,
+ * and push is on: the real rebase, push to master, branch clean-up and build offer all run, against the mirror.
+ *
+ * Nothing is pushed to GitHub, deployed or installed. Verification state (MD_VERIFY_STATE) is the replay's own.
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -57,20 +60,62 @@ const submitted = await fetch(`${api}/report`, { method: 'POST', headers: { 'Con
 const { id } = await submitted.json();
 stamp(`submitted ${original.id} as ${id} (HTTP ${submitted.status})`);
 
+const mirror = argv.includes('--mirror');
+let repo;
+if (mirror) {
+  // A stand-in for GitHub: a bare copy of this repo whose master is the replay's base.
+  execFileSync('git', ['clone', '-q', '--bare', '--no-tags', here, join(dir, 'origin.git')]);
+  git(join(dir, 'origin.git'), 'update-ref', 'refs/heads/master', git(here, 'rev-parse', base));
+  repo = join(dir, 'repo');
+  execFileSync('git', ['clone', '-q', join(dir, 'origin.git'), repo]);
+  if (/github\.com/.test(git(repo, 'remote', 'get-url', 'origin'))) throw new Error('the mirror must not point at GitHub');
+  execFileSync('npm', ['ci', '--silent', '--no-audit', '--no-fund'], { cwd: repo });
+}
+const state = join(dir, 'verify-state');
 const config = {
   deviceId: 'replay-no-device', reportKey: key, apiBase: api,
   inbox: join(dir, 'inbox'), inboxRemote: join(dir, 'remote.git'), worktrees: join(homedir(), 'Developer/monopolyDeal-replays', name),
-  base, push: false, notify: false, regression: false,
+  notify: false, regression: false,
+  ...(mirror ? { repo, base: 'origin/master', push: true } : { base, push: false }),
 };
 writeFileSync(join(dir, 'config.json'), `${JSON.stringify(config, null, 1)}\n`, { mode: 0o600 });
 stamp('watcher starting (one report, no push)');
 const started = Date.now();
-const watcher = spawnSync('node', [join(here, 'scripts/feedback/watcher.mjs'), '--once', '--no-push'], { cwd: here, env: { ...process.env, FEEDBACK_CONFIG: join(dir, 'config.json') }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+const watcher = spawnSync('node', [join(here, 'scripts/feedback/watcher.mjs'), '--once', ...(mirror ? [] : ['--no-push'])], { cwd: here, env: { ...process.env, FEEDBACK_CONFIG: join(dir, 'config.json'), MD_VERIFY_STATE: state }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 writeFileSync(join(dir, 'watcher.log'), `${watcher.stdout}${watcher.stderr}`);
 const minutes = Math.round((Date.now() - started) / 600) / 100;
 stamp(`watcher finished after ${minutes} min (exit ${watcher.status})`);
 console.log(watcher.stdout.split('\n').filter((l) => /^\d{4}-/.test(l)).map((l) => `  ${l.slice(0, 400)}`).join('\n'));
 const status = await (await fetch(`${api}/status`, { headers: { 'X-Report-Key': key } })).json();
 console.log('\nWhat the phone would show:', JSON.stringify(status.reports[id], null, 1));
-writeFileSync(join(dir, 'result.json'), `${JSON.stringify({ original: original.id, id, base, minutes, status: status.reports[id] }, null, 1)}\n`);
+
+// Where the time went, from the watcher's log and the verification record.
+const at = (re) => { const line = watcher.stdout.split('\n').find((l) => re.test(l)); return line ? Date.parse(line.slice(0, 24)) : null; };
+const minutesBetween = (a, b) => (a && b ? Math.round((b - a) / 600) / 100 : null);
+const received = Date.parse(JSON.parse(execFileSync('git', ['-C', join(dir, 'remote.git'), 'show', `main:reports/${id}/report.json`], { encoding: 'utf8' })).receivedAt);
+const picked = at(/ work: /);
+const sessionStart = at(/claude (starting|resuming)/);
+const sessionEnd = at(/session result:/);
+const gateStart = at(/ checks: /);
+const done = at(/ fixed and (pushed|verified)| failed \(infrastructure\):| needs_you| no_change/);
+let sessionVerifySeconds = 0;
+try {
+  for (const r of Object.values(JSON.parse(readFileSync(join(state, 'runs.json'), 'utf8')))) {
+    if (Date.parse(r.at) >= sessionStart && Date.parse(r.at) <= sessionEnd) sessionVerifySeconds += r.seconds ?? 0;
+  }
+} catch { /* the session didn't verify */ }
+const timing = {
+  queueMinutes: minutesBetween(received, picked),
+  sessionMinutes: minutesBetween(sessionStart, sessionEnd),
+  sessionVerifyMinutes: Math.round(sessionVerifySeconds / 0.6) / 100,
+  gateMinutes: minutesBetween(gateStart, done),
+  pickupToDoneMinutes: minutesBetween(picked, done),
+  receivedToDoneMinutes: minutesBetween(received, done),
+};
+timing.implementationMinutes = timing.sessionMinutes === null ? null : Math.round((timing.sessionMinutes - timing.sessionVerifyMinutes) * 100) / 100;
+console.log('Timing:', JSON.stringify(timing));
+let pushed = null;
+if (mirror) pushed = git(join(dir, 'origin.git'), 'log', '--oneline', `${git(here, 'rev-parse', base)}..master`);
+if (pushed) console.log('Pushed to the mirror\'s master (not GitHub):\n' + pushed);
+writeFileSync(join(dir, 'result.json'), `${JSON.stringify({ original: original.id, id, base, mirror, minutes, timing, pushed, status: status.reports[id] }, null, 1)}\n`);
 process.exit(0);
