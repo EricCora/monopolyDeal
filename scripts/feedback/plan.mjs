@@ -245,3 +245,6 @@ export function gateOutcome({ ok, timedOut, output = '' }) {
   if (timedOut) return { kind: 'infra' };
   return parseIosFailures(output) ? { kind: 'ui_failures' } : { kind: 'problem' };
 }
+
+/** A passed gate stands for exactly that code (the commit's tree) on exactly that master. */
+export const gateReusable = (pass, now) => Boolean(pass && pass.tree === now.tree && pass.base === now.base);

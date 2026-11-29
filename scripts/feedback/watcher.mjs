@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
+  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
   newFailures, nextWork, parseGitLog, parseIosFailures, placement, readResult, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
@@ -300,6 +300,11 @@ function takeResult(reportDir) {
 /** The fix's own commits, recorded before the push so the build notes can list them under the report. */
 let shippedCommits = [];
 
+// Gate passes, in the watcher's own state folder (not the worktree the session works in).
+const passesFile = () => config.gatePasses ?? join(dirname(config.inbox), 'gate-passes.json');
+const readPasses = () => { try { return JSON.parse(readFileSync(passesFile(), 'utf8')); } catch { return {}; } };
+const writePasses = (passes) => writeFileSync(passesFile(), `${JSON.stringify(passes, null, 1)}\n`);
+
 /** Checks the fix the way CI would, then merges and pushes. Returns null, or what went wrong. */
 function verifyAndShip(id, path) {
   git(path, 'fetch', '-q', 'origin', 'master');
@@ -315,6 +320,12 @@ function verifyAndShip(id, path) {
     const changed = git(path, 'diff', '--name-only', `${BASE}...HEAD`).split('\n').filter(Boolean);
     const forbidden = forbiddenPaths(changed);
     if (forbidden.length) return `The branch commits report files, which must never reach the public repo: ${forbidden.join(', ')}. Remove them from the commits.`;
+    // The same code on the same master has passed the full gate already (a retry, or a dry run before this run).
+    const now = { tree: git(path, 'rev-parse', 'HEAD^{tree}'), base: git(path, 'rev-parse', BASE) };
+    const passes = readPasses();
+    if (gateReusable(passes[id], now)) {
+      log(id, `checks already passed for this exact code on this master (${passes[id].at}), not running them again`);
+    } else {
     setPhase(id, 'checks');
     let quality = run('npm', ['run', 'quality'], { cwd: path, check: false, timeoutMinutes: 30, group: true });
     // Timing tests can fail while the Mac is busy, so one retry before blaming the change.
@@ -325,6 +336,8 @@ function verifyAndShip(id, path) {
       setPhase(id, 'ios_checks');
       const problem = iosGate(path);
       if (problem) return problem;
+    }
+    writePasses({ ...readPasses(), [id]: { ...now, at: new Date().toISOString() } });
     }
     if (!config.push) {
       log('--no-push: verified, not pushing');
