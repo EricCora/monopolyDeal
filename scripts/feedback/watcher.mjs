@@ -478,7 +478,7 @@ function failInfra(id, summary, extra = {}) {
   if (!/try again by itself/.test(status.summary)) notify('Monopoly Deal: fix stopped', status.summary.slice(0, 160));
 }
 
-const RETRY_PROMPT = (summary) => `The watcher is trying this report again by itself. Last time: "${summary}". Your earlier commits are on this branch and any uncommitted edits are still in the worktree: keep what is good. Keep to the time guidance in your instructions (about 60 minutes): commit, run `npm run verify` once, write result.json. If a gesture-based UI test is unreliable on one device, test the same behaviour another way (for example an accessibility action or a button the gesture also has), never by weakening the test.`;
+const RETRY_PROMPT = (summary) => `The watcher is trying this report again by itself. Last time: "${summary}". Your earlier commits are on this branch and any uncommitted edits are still in the worktree: keep what is good. Keep to the time guidance in your instructions (about 60 minutes): commit, run \`npm run verify\` once, write result.json. If a gesture-based UI test is unreliable on one device, test the same behaviour another way (for example an accessibility action or a button the gesture also has), never by weakening the test.`;
 
 async function handleReport(id, resume, retry) {
   const existing = readIndex().reports[id];
@@ -634,9 +634,18 @@ function offerBuild() {
  * it is fixed the same way, and the phone shows it.
  */
 let regressionPausedUntil = 0;
-function regressionChunk() {
+/** AgentRunner's admission rules for heavy work (on power, memory not under pressure), or just power without it. */
+async function backgroundBlocker() {
+  const module = join(homedir(), 'Library/Application Support/AgentRunner/bin/admission.mjs');
+  if (existsSync(module)) {
+    try { return (await import(module)).blocker({ heavy: true }); } catch { /* fall through */ }
+  }
+  return /AC Power/.test(run('pmset', ['-g', 'batt'], { check: false }).stdout) ? null : 'on battery';
+}
+async function regressionChunk() {
   if (!config.regression || Date.now() < regressionPausedUntil) return false;
-  if (!/AC Power/.test(run('pmset', ['-g', 'batt'], { check: false }).stdout)) { regressionPausedUntil = Date.now() + 15 * 60_000; return false; }
+  const blocked = await backgroundBlocker();
+  if (blocked) { log(`regression waits: ${blocked}`); regressionPausedUntil = Date.now() + 15 * 60_000; return false; }
   const script = join(HERE, '../verify/regression.mjs');
   const r = run('node', [script, '--repo', config.repo, '--ref', BASE], { check: false, timeoutMinutes: 60, group: true });
   const line = r.output.split('\n').reverse().find((l) => l.startsWith('REGRESSION '));
@@ -690,7 +699,7 @@ async function step() {
   if (!work) {
     if (config.push && Date.now() - lastBuildCheck > config.buildCheckMinutes * 60_000) refreshBuild();
     // Nothing waiting: one chunk of the full suite on master. Returning true checks the inbox again first.
-    return regressionChunk();
+    return await regressionChunk();
   }
   log('work:', JSON.stringify(work));
   if (work.kind === 'install') {
