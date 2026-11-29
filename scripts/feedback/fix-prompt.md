@@ -22,7 +22,7 @@ Steps:
    - Don't chase a UI test that fails in code you didn't change, or one that fails only on one simulator. Note it in your summary and move on; the watcher's gate decides.
    - For a visible change, check the real screen once: the iOS simulator, or headless Chrome for web.
    - Commit everything on `{{BRANCH}}` with clear messages. Don't merge, push or switch branches. The watcher does that after checking your work.
-5. Write `{{REPORT_DIR}}/result.json` as your last action:
+5. Write `{{REPORT_DIR}}/result.json` as your last action, once nothing you started is still running (the watcher stops anything left behind, then runs its checks in this worktree):
    - Fixed: `{"outcome": "fixed", "summary": "<one or two plain sentences Eric will read on his phone>"}`
    - Need Eric: `{"outcome": "needs_you", "question": "<one short question with the options, readable on a phone>", "summary": "<what you found>"}`. Commit nothing half-done.
    - Nothing to change (a test report, something already working as intended, or already fixed on `master`): `{"outcome": "no_change", "summary": "<why, plainly>"}`. Commit nothing.

@@ -248,3 +248,13 @@ export function gateOutcome({ ok, timedOut, output = '' }) {
 
 /** A passed gate stands for exactly that code (the commit's tree) on exactly that master. */
 export const gateReusable = (pass, now) => Boolean(pass && pass.tree === now.tree && pass.base === now.base);
+
+/** Pids whose working folder is inside the worktree (from `lsof -d cwd -Fpn`), other than the watcher itself. */
+export function leftoverPids(lsofOutput, worktree, self) {
+  const pids = []; let pid = null;
+  for (const line of lsofOutput.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1));
+    else if (line.startsWith('n') && pid && pid !== self && (line.slice(1) === worktree || line.slice(1).startsWith(`${worktree}/`))) pids.push(pid);
+  }
+  return [...new Set(pids)];
+}

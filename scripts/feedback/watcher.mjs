@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
+  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, leftoverPids, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
   newFailures, nextWork, parseGitLog, parseIosFailures, placement, readResult, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
@@ -410,12 +410,23 @@ function cleanUp(id) {
 
 const WRAP_UP_PROMPT = 'You were stopped before writing result.json. Stop testing now: the watcher runs `npm run quality` and `npm run ios:verify` itself after you. Commit any finished work (discard half-done edits), then write result.json straight away.';
 
+/** Ends whatever a finished session left running in its worktree (a background ios:verify would share the gate's server and build cache). */
+function stopLeftovers(id, path) {
+  const pids = leftoverPids(run('lsof', ['-d', 'cwd', '-Fpn'], { check: false }).stdout, path, process.pid);
+  if (!pids.length) return;
+  log(id, `stopping ${pids.length} process(es) the session left running: ${pids.join(' ')}`);
+  for (const pid of pids) { try { process.kill(pid, 'SIGTERM'); } catch {} }
+  run('sleep', ['5'], { check: false });
+  for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch {} }
+}
+
 /** Runs (or resumes) the session until it fixes, asks, or gives up. */
 async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId, alreadyRan = null) {
   let prompt = firstPrompt;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let session = attempt === 0 && alreadyRan ? alreadyRan : await runClaude(id, path, prompt, sessionId);
     sessionId = session.sessionId;
+    stopLeftovers(id, path);
     setStatus(id, { state: 'fixing', sessionId, branch });
     let result = takeResult(reportDir);
     let wrappedUp = false;
