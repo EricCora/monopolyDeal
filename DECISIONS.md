@@ -261,3 +261,10 @@ Both real reports so far (20261118-235940-rno7, 20261127-080654-vpgu) hit the 90
 - The prompt now asks the session for `npm run quality` and only the UI tests it added or changed, once, then `result.json`. The limit drops to 60 minutes.
 - A session that stops without `result.json` but has commits gets one 10-minute wrap-up turn. Otherwise the report fails with the reason and the branch, not "ended without a result".
 - A stop kills the session's process group, so background `xcodebuild` runs don't outlive it.
+
+## 2026-11-28: The watcher retries what it caused, and never throws a fix's work away
+- **Retries:** a report that failed for a reason the session didn't decide (out of time, crashed, a watcher error, checks that kept failing) is tried again by itself after 15 minutes, up to three times, in the same worktree and session. The phone says so. Only a `failed` the session itself wrote is final. Records from before this field are read by their summary, so the two stuck reports are picked up without resubmitting.
+- **Work kept:** a report's worktree is reused, or its branch checked out again, instead of being reset to master; a branch is deleted only when master has all of it. (Before: a reply or a resume after a lost worktree reset the branch, and "no change" deleted a branch even with commits on it.)
+- **Measured cause of the time-outs** (transcripts): rno7 spent 58 of its 90 minutes in `ios:verify` runs, partly waiting for another `ios_verify` process; vpgu's new drag test passed on iPhone and failed on iPad, and each `--only` run on both took 10 to 34 minutes. So the prompt also steers UI tests away from gesture timing (a button or accessibility action next to the gesture, tested through that).
+- **With AgentRunner on the Mac,** `ios:verify` takes its heavy-job lock, so an iOS suite never runs alongside a hub check or another agent's; without AgentRunner nothing changes.
+- **Rejected:** running the watcher's gate through AgentRunner's sandbox. The fix session itself already runs unsandboxed with auto permissions, so it would add little, and `ios:verify` can't run in the sandbox until AgentRunner's simulator user exists.
