@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult, gateOutcome, gateReusable, leftoverPids, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  missingResult, gateOutcome, gateReusable, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -286,5 +286,19 @@ describe('report watcher leftovers', () => {
   it('finds every process still working in the worktree once the session has ended, but not the watcher', () => {
     const lsof = ['p100', 'fcwd', 'n/Users/x/work/fix-a', 'p200', 'fcwd', 'n/Users/x/work/fix-a/apps/ios', 'p300', 'fcwd', 'n/Users/x/work/fix-ab', 'p42', 'fcwd', 'n/Users/x/work/fix-a'].join('\n');
     expect(leftoverPids(lsof, '/Users/x/work/fix-a', 42)).toEqual([100, 200]);
+  });
+});
+
+describe('report watcher leftovers, narrowly', () => {
+  // The first version also stopped two unrelated shells whose working folder was the worktree. Only what the session
+  // could have started counts: begun after it started, with no terminal.
+  it('keeps processes from before the session, and anything attached to a terminal', () => {
+    const start = Date.parse('2026-11-29T08:28:58Z');
+    const rows = [
+      { pid: 1, startedAt: Date.parse('2026-11-29T08:30:00Z'), tty: '??' },
+      { pid: 2, startedAt: Date.parse('2026-11-29T07:00:00Z'), tty: '??' },
+      { pid: 3, startedAt: Date.parse('2026-11-29T08:31:00Z'), tty: 'ttys004' },
+    ];
+    expect(sessionLeftovers(rows, start)).toEqual([1]);
   });
 });
