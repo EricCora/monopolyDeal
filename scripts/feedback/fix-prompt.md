@@ -16,10 +16,13 @@ Steps:
    - For a bug, commit a failing test first, then the fix. Don't edit that test afterwards.
    - Ship it on both web and iOS when the thing he reported exists on both, matching `apps/ios/App`.
    - Never weaken, skip or delete a test to get a pass.
+   - Test at the lowest level that shows the bug: a TypeScript or DealKit test when the logic can be tested there (seconds, no simulator), a UI test for what only the screen shows.
    - Prefer UI tests that don't depend on gesture timing: they run on iPhone and iPad, and a drag that works on one can fail on the other. Where a gesture matters, also give it a button or an accessibility action, and test through that.
-4. Verify, then report back. You have about 60 minutes in all, and the watcher stops you after that. Write `result.json` as soon as your work is committed: the watcher then runs `npm run quality` and the full `npm run ios:verify` itself, retries failing UI tests, compares them with `master`, and sends any real failure back to you.
-   - Run `npm run quality`. If you touched `apps/ios/` or `src/engine/`, also run the UI tests you added or changed, once: `npm run ios:verify -- --only <Class/test>`. Don't run the whole iOS suite.
-   - Don't chase a UI test that fails in code you didn't change, or one that fails only on one simulator. Note it in your summary and move on; the watcher's gate decides.
+4. Verify with one command, then report back. You have about 60 minutes in all, and the watcher stops you after that.
+   - While you work, run just the UI test you're writing: `npm run verify -- --only <Class/test>` (both devices; add `--device phone` while iterating). `npx vitest run <file>` for web tests.
+   - When your work is committed, run `npm run verify` once. It reads your change and runs what it needs: `quality` always, DealKit when shared rules, multiplayer or saves changed, and the UI tests that reach the code you changed, plus a short smoke set, on iPhone and iPad. Don't pick tests yourself, and don't run `npm run ios:verify` (the whole suite, over an hour).
+   - When it passes on your committed work, the watcher reuses that result instead of running the same checks again, so the fix ships sooner. If you commit again afterwards, run it again.
+   - Don't chase a UI test that fails in code you didn't change: `npm run verify` reruns failures and compares them with `master`, and a failure `master` shares doesn't count against you. Note anything odd in your summary.
    - For a visible change, check the real screen once: the iOS simulator, or headless Chrome for web.
    - Commit everything on `{{BRANCH}}` with clear messages. Don't merge, push or switch branches. The watcher does that after checking your work.
 5. Write `{{REPORT_DIR}}/result.json` as your last action, once nothing you started is still running (the watcher stops anything left behind, then runs its checks in this worktree):

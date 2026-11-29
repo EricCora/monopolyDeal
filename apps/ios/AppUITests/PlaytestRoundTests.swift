@@ -16,14 +16,6 @@ final class PlaytestRoundTests: XCTestCase {
         add(attachment)
     }
 
-    private func firstExisting(_ identifiers: [String]) -> XCUIElement? {
-        for identifier in identifiers {
-            let element = app.buttons[identifier]
-            if isSafelyHittable(element) { return element }
-        }
-        return nil
-    }
-
     /// Taps where the control is right now. The turn clock can clear a prompt at any moment,
     /// and tapping the element itself would fail the test if it had just gone.
     private func tapWhereItIs(_ element: XCUIElement) {
@@ -33,18 +25,23 @@ final class PlaytestRoundTests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
-    /// One move for this seat, if it has one.
+    /// Taps the middle of a frame read a moment ago.
+    private func tap(at frame: CGRect) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
+
+    /// One move for this seat, if it has one, decided from one look at the screen (`ScreenLook`).
     private func playAStep() {
-        if let control = firstExisting(["confirm.play", "chooser.0", "action.draw", "payment.auto", "payment.submit", "counter.allow", "forced.give.0", "forced.take.0"]) {
-            tapWhereItIs(control)
+        let look = ScreenLook(app)
+        if let id = look.firstButton(["confirm.play", "chooser.0", "action.draw", "payment.auto", "payment.submit", "counter.allow", "forced.give.0", "forced.take.0"]) {
+            tapWhereItIs(app.buttons[id])
             return
         }
-        let playable = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'hand\\\\.[0-9]+' AND value == 'playable'")).firstMatch
-        if isSafelyHittable(playable) {
-            tapWhereItIs(playable)
+        if let card = look.first(matching: "hand\\.[0-9]+", value: "playable") {
+            tap(at: card.frame)
             return
         }
-        if let pass = firstExisting(["action.pass", "discard.0"]) { tapWhereItIs(pass) }
+        if let id = look.firstButton(["action.pass", "discard.0"]) { tapWhereItIs(app.buttons[id]) }
     }
 
     private func playUntil(_ done: XCUIElement, steps: Int) {

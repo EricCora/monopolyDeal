@@ -17,48 +17,41 @@ final class GameplayUITests: XCTestCase {
         app.launch()
     }
 
-    /// First available control of the given id prefixes, without waiting long on each.
-    private func firstExisting(_ identifiers: [String]) -> XCUIElement? {
-        for identifier in identifiers {
-            let element = app.buttons[identifier]
-            if isSafelyHittable(element) { return element }
-        }
-        return nil
-    }
-
+    /// Plays every move a player would, until someone wins. Each step decides from one look at the
+    /// screen (`ScreenLook`) and then taps that control as before.
     private func playToFinish(maxSteps: Int = 900) throws {
-        let winner = app.staticTexts["postgame.winner"]
+        let started = Date.now
+        var steps = 0
+        defer { print("playToFinish: \(steps) steps in \(Int(Date.now.timeIntervalSince(started))) s") }
         for _ in 0..<maxSteps {
-            if winner.exists { return }
-            if let control = firstExisting(["confirm.play", "chooser.0", "action.draw", "payment.auto"]) {
-                // Read this before tapping, because the button may be gone afterward.
-                let isAutoPay = control.identifier == "payment.auto"
-                control.tap()
-                if isAutoPay {
+            steps += 1
+            let look = ScreenLook(app)
+            if look.exists("postgame.winner") { return }
+            if let id = look.firstButton(["confirm.play", "chooser.0", "action.draw", "payment.auto"]) {
+                app.buttons[id].tap()
+                if id == "payment.auto" {
                     let submit = app.buttons["payment.submit"]
                     if submit.waitForExistence(timeout: 2) { submit.tap() }
                 }
                 continue
             }
-            if let control = firstExisting(["payment.submit", "counter.jsn", "counter.allow", "forced.give.0", "forced.take.0", "prompt.0"]) {
-                control.tap()
+            if let id = look.firstButton(["payment.submit", "counter.jsn", "counter.allow", "forced.give.0", "forced.take.0", "prompt.0"]) {
+                app.buttons[id].tap()
                 continue
             }
             // Play a card if one is playable, otherwise end the turn.
-            let playable = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'hand\\\\.[0-9]+' AND value == 'playable'")).firstMatch
-            if playable.exists {
-                playable.tap()
-                if firstExisting(["chooser.0", "confirm.play"]) != nil { continue }
+            if look.first(matching: "hand\\.[0-9]+", value: "playable") != nil {
+                app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'hand\\\\.[0-9]+' AND value == 'playable'")).firstMatch.tap()
                 continue
             }
-            if let pass = firstExisting(["action.pass"]) {
-                pass.tap()
+            if let id = look.firstButton(["action.pass"]) {
+                app.buttons[id].tap()
                 continue
             }
             // The bot is thinking.
-            _ = winner.waitForExistence(timeout: 0.2)
+            Thread.sleep(forTimeInterval: 0.2)
         }
-        XCTAssertTrue(winner.exists, "The game didn't finish within \(maxSteps) steps")
+        XCTAssertTrue(app.staticTexts["postgame.winner"].exists, "The game didn't finish within \(maxSteps) steps")
     }
 
     private func startPractice(_ option: String) {

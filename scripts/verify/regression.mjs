@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/**
+ * The full suite on master, a little at a time: `node scripts/verify/regression.mjs --repo <dir> --step`.
+ *
+ * Fixes ship after the checks their change needs (select.mjs). This catches what those didn't: each
+ * time master's app code changes, the whole suite runs on it in the background, one chunk per call
+ * (DealKit, then a few UI tests on one device), so the report watcher can take a new report between
+ * any two chunks instead of waiting an hour behind it. Results go to master-results.json, where
+ * `npm run verify` reads them to tell a change's failures from master's own.
+ *
+ * Prints `REGRESSION {json}`: { state: 'idle'|'running'|'complete', sha, chunk, newFailures }.
+ * newFailures lists tests that fail twice on this master and passed on the last complete run.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { git, readSources } from './changes.mjs';
+import { buildForTesting, cacheFor, runDealKit, runUiTests, shutdownSimulator, simulatorId, startServer, takeHeavyLock } from './ios.mjs';
+import { classifyPath, DEVICES, indexUiTests } from './select.mjs';
+
+const argv = process.argv.slice(2);
+const option = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+const repo = resolve(option('--repo') ?? process.cwd());
+const ref = option('--ref') ?? 'origin/master';
+const stateDir = process.env.MD_VERIFY_STATE ?? join(homedir(), 'Library/Application Support/MonopolyDealVerify');
+mkdirSync(stateDir, { recursive: true });
+const read = (file, fallback) => { try { return JSON.parse(readFileSync(join(stateDir, file), 'utf8')); } catch { return fallback; } };
+const write = (file, value) => writeFileSync(join(stateDir, file), `${JSON.stringify(value, null, 1)}\n`);
+const checkout = option('--checkout') ?? join(stateDir, 'regression-checkout');
+const say = (summary) => { console.log(`REGRESSION ${JSON.stringify(summary)}`); process.exit(0); };
+/** UI tests per chunk: enough that the start-up cost (about 20 s) is shared, few enough that a chunk stays short. */
+const CHUNK_TESTS = 6;
+
+if (option('--fetch') !== 'no') git(repo, 'fetch', '-q', 'origin', 'master');
+const sha = git(repo, 'rev-parse', ref);
+let state = read('regression.json', {});
+
+if (state.sha !== sha) {
+  // A new master. If nothing since the last complete run can change what the iOS suite sees, its results stand.
+  const last = state.lastComplete;
+  if (last?.sha) {
+    let files = null;
+    try { files = git(repo, 'diff', '--name-only', last.sha, sha).split('\n').filter(Boolean); } catch { /* history rewritten */ }
+    if (files && files.every((f) => classifyPath(f).tier === 'quality')) {
+      state = { sha, lastComplete: { ...last, sha, at: new Date().toISOString(), carriedFrom: last.sha } };
+      const known = read('master-results.json', {});
+      if (known[last.sha]) { known[sha] = known[last.sha]; write('master-results.json', known); }
+      write('regression.json', state);
+      say({ state: 'complete', sha, carried: true, newFailures: {} });
+    }
+  }
+  // Same checkout path each time, so builds are incremental.
+  if (!existsSync(checkout)) git(repo, 'worktree', 'add', '-q', '--detach', checkout, sha);
+  else { git(checkout, 'checkout', '-q', '--detach', '-f', sha); git(checkout, 'clean', '-qfd'); }
+  const tests = Object.keys(indexUiTests(readSources(checkout).uiTestFiles)).sort();
+  const chunks = [{ kind: 'dealkit', key: 'dealkit' }];
+  for (const [device, name] of Object.entries(DEVICES)) {
+    for (let i = 0; i < tests.length; i += CHUNK_TESTS) chunks.push({ kind: 'ui', device: name, tests: tests.slice(i, i + CHUNK_TESTS), key: `${device}:${i / CHUNK_TESTS}` });
+  }
+  state = { sha, startedAt: new Date().toISOString(), chunks, done: {}, lastComplete: state.lastComplete };
+  write('regression.json', state);
+}
+
+const next = state.chunks?.find((c) => !state.done[c.key]);
+if (!next) say({ state: 'idle', sha, newFailures: {} });
+
+const release = await takeHeavyLock({ task: `regression:${next.key}` });
+const lockfile = createHash('sha256').update(readFileSync(join(checkout, 'package-lock.json'))).digest('hex');
+if (state.npm !== lockfile || !existsSync(join(checkout, 'node_modules'))) {
+  const { spawnSync } = await import('node:child_process');
+  spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--silent'], { cwd: checkout, stdio: 'inherit' });
+  state.npm = lockfile;
+}
+const { dir: cache, port } = cacheFor(checkout);
+const server = await startServer(checkout, port);
+const started = Date.now();
+const known = read('master-results.json', {});
+const record = (device, test, failed) => { ((known[sha] ??= {})[device] ??= {})[test] = failed ? 'fail' : 'pass'; };
+
+if (next.kind === 'dealkit') {
+  const dk = runDealKit(checkout, cache, server.url);
+  state.done[next.key] = { ok: dk.ok, failed: dk.ok ? [] : (dk.failed.length ? dk.failed : ['*']), seconds: dk.seconds };
+  for (const t of state.done[next.key].failed) record('dealkit', t, true);
+} else {
+  if (state.built !== sha) {
+    const build = buildForTesting(checkout, cache);
+    if (!build.ok) {
+      state.done = Object.fromEntries(state.chunks.map((c) => [c.key, { ok: false, failed: ['*'], seconds: 0, reason: 'build failed' }]));
+      write('regression.json', state);
+      say({ state: 'complete', sha, newFailures: { build: ['the app or its UI tests do not build on master'] }, buildOutput: build.output.slice(-2000) });
+    }
+    state.built = sha;
+  }
+  const run = runUiTests({ checkout, cache, device: next.device, tests: next.tests, serverUrl: server.url });
+  let failed = run.failed;
+  if (failed.length && !failed.includes('*')) {
+    const again = runUiTests({ checkout, cache, device: next.device, tests: failed, serverUrl: server.url });
+    failed = failed.filter((t) => again.results[t]?.result !== 'Passed');
+  }
+  for (const [test, r] of Object.entries(run.results)) if (r.result === 'Passed' || r.result === 'Failed') record(next.device, test, failed.includes(test));
+  state.done[next.key] = { ok: !failed.length, failed, seconds: run.seconds, results: Object.fromEntries(Object.entries(run.results).map(([t, r]) => [t, r.seconds])) };
+  const isLastOnDevice = !state.chunks.some((c) => c.device === next.device && !state.done[c.key]);
+  if (isLastOnDevice) shutdownSimulator(simulatorId(next.device).udid);
+}
+server.stop();
+release();
+write('master-results.json', Object.fromEntries(Object.entries(known).slice(-30)));
+state.done[next.key].at = new Date().toISOString();
+const remaining = state.chunks.filter((c) => !state.done[c.key]).length;
+
+if (remaining) {
+  write('regression.json', state);
+  say({ state: 'running', sha, chunk: next.key, seconds: Math.round((Date.now() - started) / 1000), remaining, failed: state.done[next.key].failed });
+}
+
+// Complete: what fails now that didn't fail on the last complete run.
+const failures = {};
+for (const chunk of state.chunks) {
+  const where = chunk.kind === 'dealkit' ? 'dealkit' : chunk.device;
+  for (const t of state.done[chunk.key].failed) (failures[where] ??= []).push(t);
+}
+// The first complete run sets the baseline: what fails then is master's known state, not news.
+const before = state.lastComplete?.failures ?? failures;
+const newFailures = {};
+for (const [where, tests] of Object.entries(failures)) {
+  const fresh = tests.filter((t) => !(before[where] ?? []).includes(t));
+  if (fresh.length) newFailures[where] = fresh;
+}
+const total = Object.values(state.done).reduce((s, d) => s + (d.seconds ?? 0), 0);
+state.lastComplete = { sha, at: new Date().toISOString(), failures, previous: state.lastComplete?.sha, seconds: Math.round(total) };
+write('regression.json', state);
+say({ state: 'complete', sha, previous: state.lastComplete.previous, failures, newFailures, seconds: Math.round(total) });

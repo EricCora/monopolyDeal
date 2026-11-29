@@ -1,0 +1,185 @@
+// The iOS steps of verification, shared by `npm run verify` (run.mjs) and `npm run ios:verify`.
+// Each step returns what happened and how long it took; none of them exits the process.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+export const developerDir = '/Applications/Xcode.app/Contents/Developer';
+const directSimctl = '/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl';
+const seconds = (start) => Math.round((Date.now() - start) / 100) / 10;
+
+/** Build output per checkout, outside the repo (it may sync to iCloud). Same key as before, so caches carry over. */
+export function cacheFor(checkout) {
+  const id = createHash('sha256').update(checkout).digest();
+  return { dir: join(homedir(), 'Library/Caches/MonopolyDealBuild', id.toString('hex').slice(0, 8)), port: 8700 + (id[0] % 200) };
+}
+
+/**
+ * Holds AgentRunner's "heavy" lock while simulators or Swift builds run, so this never loads the
+ * 8 GB Mac at the same time as a hub check or another agent's iOS run. Without AgentRunner, or
+ * inside an AgentRunner job (AR_WHERE, which already holds it), it's a no-op.
+ * Returns a release function.
+ */
+export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 90 } = {}) {
+  const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
+  if (process.env.AR_WHERE || process.env.MD_HEAVY_HELD || !existsSync(lockModule)) return () => {};
+  try {
+    const { tryAcquire } = await import(lockModule);
+    const started = Date.now();
+    for (let said = false; ;) {
+      const got = tryAcquire('heavy', { repo: 'monopolyDeal', job: 'local', ...meta });
+      if (got.ok) {
+        const beat = setInterval(() => got.beat(), 30_000);
+        beat.unref();
+        let released = false;
+        const release = () => { if (!released) { released = true; clearInterval(beat); got.release(); } };
+        process.on('exit', release);
+        if (said) log(`(AgentRunner heavy lock acquired after ${seconds(started)} s)`);
+        // Children (xcodebuild reruns, baseline runs) know the lock is held by us.
+        process.env.MD_HEAVY_HELD = '1';
+        return () => { release(); delete process.env.MD_HEAVY_HELD; };
+      }
+      if (!said) { log(`Waiting for another heavy job on this Mac to finish (${got.why}).`); said = true; }
+      if (Date.now() - started > waitMinutes * 60_000) { log(`Gave up waiting for the heavy lock after ${waitMinutes} minutes; running anyway.`); return () => {}; }
+      await new Promise((r) => setTimeout(r, 10_000));
+    }
+  } catch (error) {
+    log(`(AgentRunner lock unavailable, running without it: ${error.message})`);
+    return () => {};
+  }
+}
+
+/** The room server the online tests play against, started from the checkout under test. */
+export async function startServer(checkout, port) {
+  const server = spawn('node', ['--import', 'tsx/esm', 'apps/server/src/index.ts'], {
+    cwd: checkout,
+    env: { ...process.env, PORT: String(port), MULTIPLAYER_ROOM_CREATION_MAX_PER_WINDOW: '1000' },
+    stdio: 'ignore',
+  });
+  const url = `http://localhost:${port}`;
+  const stop = () => server.kill();
+  process.on('exit', stop);
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    try {
+      if ((await fetch(`${url}/api/multiplayer/health`)).ok) return { url, stop };
+    } catch { /* still starting */ }
+    if (server.exitCode !== null) break;
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  stop();
+  throw new Error(`The room server did not start on port ${port}.`);
+}
+
+function runLogged(command, args, options, log) {
+  const start = Date.now();
+  const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, ...options });
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  if (log) log(output);
+  return { ok: result.status === 0, status: result.status, output, seconds: seconds(start) };
+}
+
+/**
+ * DealKit's Swift tests on macOS (no simulator): conformance with the TypeScript engine, fuzzed games,
+ * bots, saves, nearby play, and online matches against the room server. `--parallel` runs test
+ * classes in separate processes (measured: see docs/verification.md).
+ */
+export function runDealKit(checkout, cache, serverUrl, { parallel = true, log } = {}) {
+  const args = ['test', '-c', 'release', '-Xswiftc', '-enable-testing', '--scratch-path', join(cache, 'dealkit-release')];
+  if (parallel) args.push('--parallel');
+  const result = runLogged('swift', args, {
+    cwd: join(checkout, 'apps/ios/DealKit'),
+    env: { ...process.env, DEAL_TEST_SERVER_URL: serverUrl, DEAL_REPO_ROOT: checkout },
+  }, log);
+  const failed = [...result.output.matchAll(/Test Case '-\[DealKitTests\.(\w+) (\w+)\]' failed/g)].map((m) => `${m[1]}/${m[2]}`);
+  return { ...result, failed: [...new Set(failed)] };
+}
+
+const xcodebuildBase = (cache) => ['-project', 'MonopolyDeal.xcodeproj', '-scheme', 'MonopolyDeal', '-derivedDataPath', join(cache, 'dd')];
+
+/** Builds the app and its UI tests once; each device then runs them without building. */
+export function buildForTesting(checkout, cache, { log } = {}) {
+  return runLogged('xcodebuild', [...xcodebuildBase(cache), '-destination', 'generic/platform=iOS Simulator', 'build-for-testing', 'CODE_SIGNING_ALLOWED=NO', '-quiet'], { cwd: join(checkout, 'apps/ios') }, log);
+}
+
+/** Xcode can't use a simulator until its CoreSimulator component is current. */
+export function simulatorProblem(checkout) {
+  const result = spawnSync('xcodebuild', ['-project', 'MonopolyDeal.xcodeproj', '-scheme', 'MonopolyDeal', '-showdestinations'], { cwd: join(checkout, 'apps/ios'), encoding: 'utf8', timeout: 120_000 });
+  return `${result.stdout}${result.stderr}`.includes('CoreSimulator is out of date')
+    ? 'UI tests can\'t run: Xcode needs a newer simulator component. Install it with: sudo xcodebuild -runFirstLaunch' : null;
+}
+
+const simctl = (...args) => spawnSync(directSimctl, args, { encoding: 'utf8', env: { ...process.env, DEVELOPER_DIR: developerDir } });
+
+export function simulatorId(deviceName) {
+  const devices = JSON.parse(simctl('list', 'devices', 'available', '-j').stdout).devices;
+  const runtimes = Object.keys(devices).filter((name) => name.includes('iOS-27')).sort().reverse();
+  for (const runtime of runtimes) {
+    const device = devices[runtime].find((candidate) => candidate.name === deviceName);
+    if (device) return { udid: device.udid, booted: device.state === 'Booted' };
+  }
+  throw new Error(`No iOS 27 simulator named ${deviceName}.`);
+}
+
+/** Boots a simulator and waits until it's ready. */
+export function bootSimulator(udid) {
+  const start = Date.now();
+  simctl('bootstatus', udid, '-b');
+  return seconds(start);
+}
+
+/**
+ * Shuts down booted simulators other than `keep`. On 8 GB, a second booted simulator is about a gigabyte
+ * the one under test doesn't get (the old runner left the iPhone booted through the whole iPad run).
+ */
+export function shutdownOtherSimulators(keep) {
+  const devices = JSON.parse(simctl('list', 'devices', 'booted', '-j').stdout).devices;
+  const stopped = [];
+  for (const list of Object.values(devices)) {
+    for (const d of list) if (d.udid !== keep && d.state === 'Booted') { simctl('shutdown', d.udid); stopped.push(d.name); }
+  }
+  return stopped;
+}
+
+export const shutdownSimulator = (udid) => simctl('shutdown', udid);
+
+/** Per-test results from a result bundle: name → { result, seconds }. */
+export function bundleResults(bundle) {
+  const json = spawnSync('xcrun', ['xcresulttool', 'get', 'test-results', 'tests', '--path', bundle], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (json.status !== 0) return null;
+  const out = {};
+  const walk = (node, suite) => {
+    if (node.nodeType === 'Test Case') {
+      out[`${suite}/${node.name.replace(/\(\)$/, '')}`] = { result: node.result, seconds: Math.round((node.durationInSeconds ?? 0) * 10) / 10 };
+    }
+    for (const child of node.children ?? []) walk(child, node.nodeType === 'Test Suite' ? node.name : suite);
+  };
+  for (const node of JSON.parse(json.stdout).testNodes ?? []) walk(node, '');
+  return out;
+}
+
+/**
+ * Runs UI tests on one device from the last build-for-testing. `tests` is a list of "Class/test", or
+ * 'all'. Returns per-test results read from the result bundle; `failed` lists failures, or ['*'] when
+ * the run failed without naming one (a crash before any test, a build mismatch).
+ */
+export function runUiTests({ checkout, cache, device, tests, serverUrl, log }) {
+  const { udid } = simulatorId(device);
+  const stopped = shutdownOtherSimulators(udid);
+  const bootSeconds = bootSimulator(udid);
+  const bundles = join(cache, 'results');
+  mkdirSync(bundles, { recursive: true });
+  // Keep the last few bundles for inspection; they're large.
+  for (const old of readdirSync(bundles).sort().slice(0, -6)) rmSync(join(bundles, old), { recursive: true, force: true });
+  const bundle = join(bundles, `${new Date().toISOString().replace(/[:.]/g, '-')}-${device.replace(/\W+/g, '_')}.xcresult`);
+  const only = tests === 'all' ? [] : tests.map((t) => `-only-testing:MonopolyDealUITests/${t}`);
+  const run = runLogged('xcodebuild', [...xcodebuildBase(cache), '-destination', `id=${udid}`, 'test-without-building', '-resultBundlePath', bundle, '-quiet', ...only], {
+    cwd: join(checkout, 'apps/ios'),
+    env: { ...process.env, TEST_RUNNER_DEAL_TEST_SERVER_URL: serverUrl },
+  }, log);
+  const results = existsSync(bundle) ? bundleResults(bundle) ?? {} : {};
+  let failed = Object.entries(results).filter(([, r]) => r.result === 'Failed').map(([name]) => name);
+  if (!run.ok && failed.length === 0) failed = ['*'];
+  return { ok: run.ok, failed, results, seconds: run.seconds, bootSeconds, stoppedOthers: stopped, bundle, output: run.output };
+}

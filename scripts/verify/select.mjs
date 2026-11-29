@@ -213,7 +213,9 @@ export function indexUiTests(testFiles) {
 
 /** `identifier MATCHES 'hand\\.[0-9]+'` reads as the dynamic id "hand.\(n)". */
 function matchPatterns(body) {
-  return [...body.matchAll(/MATCHES '([a-z][A-Za-z0-9]*)\\\\\\\\\.\[0-9\]\+'/g)].map((m) => `${m[1]}.\\(n)`);
+  const predicate = [...body.matchAll(/MATCHES '([a-z][A-Za-z0-9]*)\\\\\\\\\.\[0-9\]\+'/g)];
+  const look = [...body.matchAll(/matching: "([a-z][A-Za-z0-9]*)\\\\\.\[0-9\]\+"/g)]; // ScreenLook.first(matching:)
+  return [...predicate, ...look].map((m) => `${m[1]}.\\(n)`);
 }
 
 const dynamicPrefix = (id) => (id.includes('\\(') ? id.slice(0, id.indexOf('\\(')) : null);

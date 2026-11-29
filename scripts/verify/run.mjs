@@ -1,0 +1,238 @@
+#!/usr/bin/env node
+/**
+ * `npm run verify`: checks a change with what it needs, chosen from the change itself.
+ *
+ *   npm run verify                    this checkout against where it left master
+ *   npm run verify -- --plan          only print what it would run, and why
+ *   npm run verify -- --only A/b,C/d  run just these UI tests (on both devices), to iterate; not recorded
+ *   npm run verify -- --full          everything (the background run on master uses this)
+ *   --checkout <dir>  verify another checkout with this copy's rules (the report watcher's gate)
+ *   --base <ref>      compare with this commit instead of the branch point with master
+ *   --json <file>     also write the result there
+ *   --device phone|pad  only that device (with --only)
+ *
+ * Tiers and their rules are in select.mjs; docs/verification.md explains them with measurements.
+ * The last line is `VERIFY_RESULT {json}`. Exit 0: passed. 1: a check failed. 2: couldn't run (infrastructure).
+ */
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { baseOf, changesSince, git, readSources } from './changes.mjs';
+import { buildForTesting, cacheFor, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
+import { DEVICES, plan as makePlan } from './select.mjs';
+
+const tools = resolve(import.meta.dirname, '../..');
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const option = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+const checkout = resolve(option('--checkout') ?? process.cwd());
+const started = Date.now();
+const seconds = (start) => Math.round((Date.now() - start) / 100) / 10;
+const log = (...parts) => console.log(...parts);
+const state = process.env.MD_VERIFY_STATE ?? join(homedir(), 'Library/Application Support/MonopolyDealVerify');
+mkdirSync(state, { recursive: true });
+const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(join(state, file), 'utf8')); } catch { return fallback; } };
+const writeJson = (file, value) => writeFileSync(join(state, file), `${JSON.stringify(value, null, 1)}\n`);
+
+// ---------- What changed, and what that needs ----------
+const base = baseOf(checkout, option('--base'));
+const head = git(checkout, 'rev-parse', 'HEAD');
+const dirty = git(checkout, 'status', '--porcelain', '--', '.', ':!.feedback').length > 0;
+const tree = git(checkout, 'rev-parse', 'HEAD^{tree}');
+const onlyTests = option('--only')?.split(',').filter(Boolean);
+const changes = changesSince(checkout, base);
+let plan = makePlan({ changes, ...readSources(checkout) });
+if (flag('--full')) plan = { ...plan, tier: 'full', dealkit: true, ui: { phone: plan.allTests, pad: plan.allTests }, reasons: ['--full: everything', ...plan.reasons] };
+if (onlyTests) {
+  const device = option('--device');
+  plan = { ...plan, tier: 'only', dealkit: false, ui: { phone: device === 'pad' ? [] : onlyTests, pad: device === 'phone' ? [] : onlyTests }, reasons: [`--only ${onlyTests.join(', ')}`] };
+}
+
+const deviceTests = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.length);
+log(`Verifying ${checkout === process.cwd() ? 'this checkout' : checkout} against ${base.slice(0, 9)}: ${changes.length} changed file(s), tier ${plan.tier}.`);
+for (const line of plan.reasons) log(`  ${line}`);
+log(`  → quality${plan.dealkit ? ', DealKit' : ''}${deviceTests.map(([d, t]) => `, ${t.length === plan.allTests.length ? 'all' : t.length} UI test(s) on ${DEVICES[d]}`).join('')}`);
+if (flag('--plan')) {
+  for (const [d, t] of deviceTests) if (t.length !== plan.allTests.length) log(`  ${DEVICES[d]}: ${t.join(', ')}`);
+  process.exit(0);
+}
+
+// ---------- Already verified? ----------
+// Keyed by the exact tree, the master it's measured against, and these rules: the same code checked by
+// the same rules gives the same answer, so a fix session's run counts for the report watcher's gate too.
+const toolHash = createHash('sha256');
+for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs']) toolHash.update(readFileSync(join(tools, file)));
+const runKey = `${tree}:${base}:${toolHash.digest('hex').slice(0, 12)}`;
+const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui });
+const recordable = !dirty && !onlyTests;
+const runs = readJson('runs.json', {});
+if (recordable && !flag('--force') && runs[runKey]?.ok && runs[runKey].plan === planKey) {
+  log(`Already verified: this exact code against this master passed the same checks at ${runs[runKey].at} (${runs[runKey].seconds} s then). --force reruns them.`);
+  finish({ ok: true, reused: runs[runKey].at });
+}
+if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is not recorded for reuse; commit first so the gate can reuse it)');
+
+// ---------- Run ----------
+const result = { ok: true, tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {} };
+const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s)` : ''}`); };
+
+function fail(reason, infra = false) {
+  result.ok = false;
+  result.reason = reason;
+  if (infra) result.infra = true;
+  finish(result);
+}
+
+function finish(summary) {
+  summary.seconds = seconds(started);
+  if (recordable && summary.reused === undefined && !summary.infra) {
+    const all = readJson('runs.json', {});
+    all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier };
+    // Keep the newest 200.
+    writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
+  }
+  if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
+  log(`\n${summary.ok ? 'verify passed' : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
+  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, reason: summary.reason })}`);
+  process.exit(summary.ok ? 0 : summary.infra ? 2 : 1);
+}
+
+if (plan.tier === 'none') finish(result);
+
+if (!onlyTests) {
+  const t = Date.now();
+  let quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' });
+  // Timing tests can fail on a busy Mac: one retry before blaming the change.
+  if (quality.status !== 0) { log('quality failed; retrying once'); quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' }); }
+  step('quality', { ok: quality.status === 0, seconds: seconds(t) });
+  if (quality.status !== 0) fail('npm run quality failed');
+}
+
+if (!plan.dealkit && !deviceTests.length) finish(result);
+
+const release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log });
+const { dir: cache, port } = cacheFor(checkout);
+let server;
+try {
+  const t = Date.now();
+  server = await startServer(checkout, Number(process.env.DEAL_VERIFY_PORT ?? port));
+  step('room server', { ok: true, seconds: seconds(t) });
+} catch (error) {
+  fail(error.message, true);
+}
+
+if (plan.dealkit) {
+  const dk = runDealKit(checkout, cache, server.url, { log: (out) => process.stdout.write(out.split('\n').filter((l) => /error|failed|Executed \d+ tests|warning: /i.test(l)).slice(-40).join('\n') + '\n') });
+  step('DealKit Swift tests', { ok: dk.ok, seconds: dk.seconds, failed: dk.failed });
+  if (!dk.ok) {
+    result.failures.dealkit = dk.failed.length ? dk.failed : ['*'];
+    if (!dk.failed.length) log(dk.output.slice(-4000));
+    fail(`DealKit tests failed: ${dk.failed.join(', ') || 'see output'}`);
+  }
+}
+
+if (deviceTests.length) {
+  const problem = simulatorProblem(checkout);
+  if (problem) fail(problem, true);
+  const t = Date.now();
+  const build = buildForTesting(checkout, cache);
+  step('app build (for testing)', { ok: build.ok, seconds: seconds(t) });
+  if (!build.ok) { log(build.output.slice(-6000)); fail('The app or its UI tests did not build'); }
+
+  for (const [device, tests] of deviceTests) {
+    const name = DEVICES[device];
+    const run = runUiTests({ checkout, cache, device: name, tests: tests.length === plan.allTests.length ? 'all' : tests, serverUrl: server.url });
+    result.uiTests[name] = run.results;
+    step(`UI tests on ${name}`, { ok: run.ok, seconds: run.seconds, boot: run.bootSeconds, tests: Object.keys(run.results).length, failed: run.failed, bundle: run.bundle });
+    for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}`);
+    if (run.failed.includes('*')) { log(run.output.slice(-4000)); result.failures[name] = ['*']; continue; }
+    if (!run.failed.length) continue;
+    // A UI test can fail once on a busy Mac. Rerun the failures once before believing them.
+    const again = runUiTests({ checkout, cache, device: name, tests: run.failed, serverUrl: server.url });
+    const still = run.failed.filter((t2) => again.failed.includes(t2) || again.failed.includes('*') || again.results[t2]?.result !== 'Passed');
+    step(`rerun of ${run.failed.length} failure(s) on ${name}`, { ok: !still.length, seconds: again.seconds, failed: still });
+    if (still.length) result.failures[name] = still;
+  }
+  server.stop();
+  // Leave the Mac's memory as it was: the simulator boots again in about the time measured in docs/verification.md.
+  if (!process.env.MD_KEEP_SIMULATOR) for (const name of Object.values(DEVICES)) shutdownSimulator(simulatorId(name).udid);
+
+  if (Object.keys(result.failures).length) {
+    const fresh = await notOnMaster(result.failures);
+    if (!Object.keys(fresh).length) {
+      log(`\nThese fail on master too, so they don't count against this change: ${JSON.stringify(result.failures)}`);
+      result.preExisting = result.failures;
+      result.failures = {};
+    } else {
+      result.failures = fresh;
+      recordMaster(result);
+      fail(`UI tests fail here but not on master: ${JSON.stringify(fresh)}`);
+    }
+  }
+}
+release();
+recordMaster(result);
+finish(result);
+
+// ---------- master's own results ----------
+
+/**
+ * Which failures master doesn't share. Master's results come first from the record (the background
+ * run on master, and earlier comparisons), so the same master commit is never run twice for a test;
+ * otherwise from a run of those tests on master, in a checkout kept for this so its build is incremental.
+ */
+async function notOnMaster(failures) {
+  const known = readJson('master-results.json', {});
+  const fresh = {};
+  const toRun = {};
+  for (const [device, tests] of Object.entries(failures)) {
+    for (const test of tests) {
+      const seen = known[base]?.[device]?.[test];
+      if (seen === 'fail') continue;
+      if (seen === 'pass' || test === '*') (fresh[device] ??= []).push(test);
+      else (toRun[device] ??= []).push(test);
+    }
+  }
+  if (!Object.keys(toRun).length) return fresh;
+  if (head === base) { for (const [d, t] of Object.entries(toRun)) (fresh[d] ??= []).push(...t); return fresh; }
+  const baseline = join(state, 'baseline-checkout');
+  const t = Date.now();
+  if (!existsSync(baseline)) git(checkout, 'worktree', 'add', '-q', '--detach', baseline, base);
+  else { git(baseline, 'checkout', '-q', '--detach', '-f', base); git(baseline, 'clean', '-qfd'); }
+  const { dir: baseCache } = cacheFor(baseline);
+  const build = buildForTesting(baseline, baseCache);
+  step('master build, to compare failures', { ok: build.ok, seconds: seconds(t) });
+  const bServer = await startServer(checkout, Number(process.env.DEAL_VERIFY_PORT ?? cacheFor(checkout).port) + 1);
+  for (const [device, tests] of Object.entries(toRun)) {
+    const run = build.ok ? runUiTests({ checkout: baseline, cache: baseCache, device, tests, serverUrl: bServer.url }) : { results: {}, failed: ['*'] };
+    step(`the same tests on master, ${device}`, { ok: true, seconds: run.seconds, failed: run.failed });
+    for (const test of tests) {
+      const onMaster = run.results[test]?.result;
+      const failedOnMaster = onMaster === 'Failed';
+      if (onMaster) ((known[base] ??= {})[device] ??= {})[test] = failedOnMaster ? 'fail' : 'pass';
+      if (!failedOnMaster) (fresh[device] ??= []).push(test);
+    }
+  }
+  bServer.stop();
+  shutdownSimulator(simulatorId(Object.keys(toRun).at(-1)).udid);
+  writeJson('master-results.json', trimMaster(known));
+  return fresh;
+}
+
+/** A run of master itself (the background run) records each test's result for later comparisons. */
+function recordMaster(summary) {
+  if (head !== base || dirty) return;
+  const known = readJson('master-results.json', {});
+  for (const [device, results] of Object.entries(summary.uiTests)) {
+    for (const [test, r] of Object.entries(results)) {
+      // A failure that passed on its rerun counts as a pass; one that failed twice, as a fail.
+      const failedTwice = [...(summary.failures[device] ?? []), ...(summary.preExisting[device] ?? [])].includes(test);
+      if (r.result === 'Passed' || r.result === 'Failed') ((known[base] ??= {})[device] ??= {})[test] = failedTwice ? 'fail' : 'pass';
+    }
+  }
+  writeJson('master-results.json', trimMaster(known));
+}
+
+const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));

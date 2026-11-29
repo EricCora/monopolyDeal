@@ -9,8 +9,8 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, leftoverPids, sessionLeftovers, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
-  newFailures, nextWork, parseGitLog, parseIosFailures, placement, readResult, retryStatus, stepFromEvent,
+  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, leftoverPids, sessionLeftovers, buildFromLog, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult,
+  nextWork, parseGitLog, placement, readResult, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -40,6 +40,8 @@ const config = {
   base: 'origin/master',
   /** Mac notifications (off for replays). */
   notify: true,
+  /** Run the whole suite on master in the background, a chunk at a time between reports (scripts/verify/regression.mjs). */
+  regression: true,
   ...JSON.parse(readFileSync(CONFIG_PATH, 'utf8')),
 };
 for (const key of ['deviceId', 'reportKey']) {
@@ -328,17 +330,8 @@ function verifyAndShip(id, path) {
     if (gateReusable(passes[id], now)) {
       log(id, `checks already passed for this exact code on this master (${passes[id].at}), not running them again`);
     } else {
-    setPhase(id, 'checks');
-    let quality = run('npm', ['run', 'quality'], { cwd: path, check: false, timeoutMinutes: 30, group: true });
-    // Timing tests can fail while the Mac is busy, so one retry before blaming the change.
-    if (!quality.ok) quality = run('npm', ['run', 'quality'], { cwd: path, check: false, timeoutMinutes: 30, group: true });
-    if (gateOutcome(quality).kind === 'infra') return { infra: 'npm run quality ran past 30 minutes.' };
-    if (!quality.ok) return `npm run quality failed:\n${quality.output.slice(-3000)}`;
-    if (needsIosVerify(changed)) {
-      setPhase(id, 'ios_checks');
-      const problem = iosGate(path);
-      if (problem) return problem;
-    }
+    const problem = gate(id, path);
+    if (problem) return problem;
     writePasses({ ...readPasses(), [id]: { ...now, at: new Date().toISOString() } });
     }
     if (!config.push) {
@@ -354,49 +347,30 @@ function verifyAndShip(id, path) {
 }
 
 /**
- * Runs ios:verify. UI tests that fail are run again once, and any still failing are run on
- * master too: only failures master doesn't share block the fix.
+ * The checks a fix needs, chosen from its change by the watcher's own copy of `npm run verify`
+ * (scripts/verify/run.mjs here, not the fix's: a fix doesn't choose its own checks). It runs quality,
+ * DealKit and the UI tests that reach the change, reruns failures once, and lets only failures master
+ * doesn't share block the fix. When the fix session already ran the same checks on this exact code, it
+ * reuses that result instead of running them again. Returns null, a problem for the session, or { infra }.
  */
-function iosGate(path) {
-  // The full suite on iPhone and iPad takes about 2.5 hours on the 8 GB Mac (measured 2026-11-28: 67 minutes on iPhone).
-  const full = run('npm', ['run', 'ios:verify'], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
-  if (full.ok) return null;
-  if (gateOutcome(full).kind === 'infra') return { infra: `The iOS checks ran past ${config.iosVerifyMinutes} minutes.` };
-  const failures = parseIosFailures(full.output);
-  if (!failures) return `npm run ios:verify failed before the UI tests:\n${full.output.slice(-3000)}`;
-  const recheck = (dir, tests) => {
-    const result = run('node', ['scripts/ios_verify.mjs', '--only', tests.join(',')], { cwd: dir, check: false, timeoutMinutes: 120, group: true });
-    if (result.timedOut) throw new GateTimeout('A rerun of the failing iOS tests ran past 120 minutes.');
-    return result.ok ? {} : parseIosFailures(result.output) ?? { all: ['*'] };
-  };
-  try {
-    return compareWithMaster(path, failures, full, recheck);
-  } catch (error) {
-    if (error instanceof GateTimeout) return { infra: error.message };
-    throw error;
-  }
-}
-class GateTimeout extends Error {}
-
-function compareWithMaster(path, failures, full, recheck) {
-  const named = failedTestNames(failures).filter((test) => test !== '*');
-  if (named.length !== failedTestNames(failures).length) return `npm run ios:verify failed without naming tests:\n${full.output.slice(-3000)}`;
-  const still = recheck(path, named);
-  if (!Object.keys(still).length) {
-    log('ios:verify: failures passed on a rerun:', named.join(', '));
+function gate(id, path) {
+  const verify = join(HERE, '../verify/run.mjs');
+  const planned = run('node', [verify, '--checkout', path, '--base', BASE, '--plan'], { cwd: path, check: false, timeoutMinutes: 5 });
+  const tier = /tier (\w+)\./.exec(planned.output)?.[1] ?? 'unknown';
+  const what = planned.output.split('\n').find((l) => l.trim().startsWith('→'))?.trim().replace(/^→ /, '') ?? '';
+  log(id, `checks: ${tier} (${what})`);
+  setStatus(id, { phase: tier === 'quality' ? 'checks' : 'ios_checks', step: `${tier} checks: ${what}`.slice(0, 160), stepAt: new Date().toISOString() });
+  const result = run('node', [verify, '--checkout', path, '--base', BASE], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
+  const line = result.output.split('\n').reverse().find((l) => l.startsWith('VERIFY_RESULT '));
+  const summary = line ? JSON.parse(line.slice('VERIFY_RESULT '.length)) : null;
+  if (gateOutcome(result).kind === 'infra' || summary?.infra) return { infra: summary?.reason ? `The checks couldn't run: ${summary.reason}.` : `The checks ran past ${config.iosVerifyMinutes} minutes.` };
+  if (summary?.ok) {
+    log(id, summary.reused ? `checks already passed on this exact code (${summary.reused})` : `checks passed in ${summary.seconds} s (${tier})`);
+    if (Object.keys(summary.preExisting ?? {}).length) log(id, "these also fail on master, so they don't block:", JSON.stringify(summary.preExisting));
     return null;
   }
-  const base = join(config.worktrees, 'baseline');
-  if (!existsSync(base)) git(config.repo, 'worktree', 'add', '-q', '--detach', base, BASE);
-  else git(base, 'checkout', '-q', '--detach', '-f', BASE);
-  if (!existsSync(join(base, 'node_modules'))) run('npm', ['ci', '--silent'], { cwd: base, timeoutMinutes: 15 });
-  const onMaster = recheck(base, failedTestNames(still));
-  const fresh = newFailures(still, onMaster);
-  if (!Object.keys(fresh).length) {
-    log('ios:verify: these also fail on master, so they don\'t block:', JSON.stringify(still));
-    return null;
-  }
-  return `npm run ios:verify has UI tests that fail on this branch but pass on master: ${JSON.stringify(fresh)}\n${full.output.slice(-2500)}`;
+  if (!summary) return `npm run verify failed before reporting a result:\n${result.output.slice(-3000)}`;
+  return `npm run verify failed (${tier} checks): ${summary.reason}\n${result.output.slice(-2500)}`;
 }
 
 function cleanUp(id) {
@@ -409,7 +383,7 @@ function cleanUp(id) {
   run('git', ['-C', config.repo, 'branch', '-D', branchFor(id)], { check: false });
 }
 
-const WRAP_UP_PROMPT = 'You were stopped before writing result.json. Stop testing now: the watcher runs `npm run quality` and `npm run ios:verify` itself after you. Commit any finished work (discard half-done edits), then write result.json straight away.';
+const WRAP_UP_PROMPT = 'You were stopped before writing result.json. Stop testing now: the watcher runs `npm run verify` itself after you. Commit any finished work (discard half-done edits), then write result.json straight away.';
 
 /** Ends whatever a finished session left running in its worktree (a background ios:verify would share the gate's server and build cache). */
 function stopLeftovers(id, path, sessionStart) {
@@ -504,7 +478,7 @@ function failInfra(id, summary, extra = {}) {
   if (!/try again by itself/.test(status.summary)) notify('Monopoly Deal: fix stopped', status.summary.slice(0, 160));
 }
 
-const RETRY_PROMPT = (summary) => `The watcher is trying this report again by itself. Last time: "${summary}". Your earlier commits are on this branch and any uncommitted edits are still in the worktree: keep what is good. Keep to the time guidance in your instructions (about 60 minutes): commit, write result.json, and let the watcher run the full checks. If a gesture-based UI test is unreliable on one device, test the same behaviour another way (for example an accessibility action or a button the gesture also has), never by weakening the test.`;
+const RETRY_PROMPT = (summary) => `The watcher is trying this report again by itself. Last time: "${summary}". Your earlier commits are on this branch and any uncommitted edits are still in the worktree: keep what is good. Keep to the time guidance in your instructions (about 60 minutes): commit, run `npm run verify` once, write result.json. If a gesture-based UI test is unreliable on one device, test the same behaviour another way (for example an accessibility action or a button the gesture also has), never by weakening the test.`;
 
 async function handleReport(id, resume, retry) {
   const existing = readIndex().reports[id];
@@ -651,6 +625,63 @@ function offerBuild() {
   log('build offered:', next.commit, pending.length ? `with fixes ${pending.join(', ')}` : '');
 }
 
+// MARK: The full suite on master, in the background
+
+/**
+ * Fixes ship after the checks their change needs. Between reports, the watcher runs the whole suite on
+ * master a chunk at a time (DealKit, then a few UI tests on one device), so a report never waits more
+ * than one chunk. A test that newly fails twice on master becomes a report like one from the phone:
+ * it is fixed the same way, and the phone shows it.
+ */
+let regressionPausedUntil = 0;
+function regressionChunk() {
+  if (!config.regression || Date.now() < regressionPausedUntil) return false;
+  if (!/AC Power/.test(run('pmset', ['-g', 'batt'], { check: false }).stdout)) { regressionPausedUntil = Date.now() + 15 * 60_000; return false; }
+  const script = join(HERE, '../verify/regression.mjs');
+  const r = run('node', [script, '--repo', config.repo, '--ref', BASE], { check: false, timeoutMinutes: 60, group: true });
+  const line = r.output.split('\n').reverse().find((l) => l.startsWith('REGRESSION '));
+  if (!line) {
+    log('regression: no result', r.timedOut ? '(timed out)' : '', r.output.slice(-600));
+    regressionPausedUntil = Date.now() + 30 * 60_000;
+    return false;
+  }
+  const result = JSON.parse(line.slice('REGRESSION '.length));
+  if (result.state === 'idle') { regressionPausedUntil = Date.now() + 5 * 60_000; return false; }
+  log(`regression on ${result.sha.slice(0, 8)}: ${result.state}${result.chunk ? ` ${result.chunk} (${result.seconds} s, ${result.remaining} left)` : ''}${result.carried ? ' (no iOS change since the last run)' : ''}`);
+  if (result.state === 'complete' && Object.keys(result.newFailures ?? {}).length) fileRegressionReport(result);
+  return true;
+}
+
+function fileRegressionReport(result) {
+  const failing = Object.entries(result.newFailures).map(([where, tests]) => `${tests.join(', ')} (${where})`).join('; ');
+  const key = `${result.sha}:${failing}`;
+  const known = listDir(join(config.inbox, 'reports')).some((rid) => {
+    try { return JSON.parse(readFileSync(join(config.inbox, 'reports', rid, 'report.json'), 'utf8')).regression === key; } catch { return false; }
+  });
+  if (known) return;
+  const now = new Date();
+  const id = `${now.toISOString().slice(0, 10).replaceAll('-', '')}-${now.toISOString().slice(11, 19).replaceAll(':', '')}-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
+  const commits = result.previous ? git(config.repo, 'log', '--format=%h %s', `${result.previous}..${result.sha}`).split('\n').slice(0, 20) : [];
+  const note = [
+    `Found by the background run of the full test suite on master ${result.sha.slice(0, 9)}: these tests fail twice there and passed on the previous full run (${(result.previous ?? 'none').slice(0, 9)}).`,
+    `Failing: ${failing}.`,
+    commits.length ? `Commits since that run:\n${commits.join('\n')}` : '',
+    'Find which change broke them and fix the code (not the tests). Run them with `npm run verify -- --only <Class/test>`.',
+  ].filter(Boolean).join('\n\n');
+  const dir = join(config.inbox, 'reports', id);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    pullInbox();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'report.json'), `${JSON.stringify({ id, receivedAt: now.toISOString(), note, platform: 'ios', source: 'regression', regression: key, meta: { commit: result.sha }, game: null, logs: [], hasScreenshot: false }, null, 2)}\n`);
+    run('git', ['-C', config.inbox, 'add', dir]);
+    run('git', ['-C', config.inbox, 'commit', '-q', '-m', `${id}: regression found on master`]);
+    if (run('git', ['-C', config.inbox, 'push', '-q'], { check: false }).ok) break;
+    run('git', ['-C', config.inbox, 'reset', '-q', '--hard', '@{u}']);
+  }
+  log(id, 'regression report filed:', failing);
+  notify('Monopoly Deal: a test broke on master', `${failing}. The watcher is fixing it as report ${id}.`);
+}
+
 // MARK: Loop
 
 async function step() {
@@ -658,7 +689,8 @@ async function step() {
   const work = nextWork(readIndex(), scanInbox());
   if (!work) {
     if (config.push && Date.now() - lastBuildCheck > config.buildCheckMinutes * 60_000) refreshBuild();
-    return false;
+    // Nothing waiting: one chunk of the full suite on master. Returning true checks the inbox again first.
+    return regressionChunk();
   }
   log('work:', JSON.stringify(work));
   if (work.kind === 'install') {
