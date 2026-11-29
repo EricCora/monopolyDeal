@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, leftoverPids, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
+  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, leftoverPids, sessionLeftovers, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
   newFailures, nextWork, parseGitLog, parseIosFailures, placement, readResult, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
@@ -221,6 +221,7 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
     const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let timedOut = false;
     let events = 0;
+    const startedAt = Date.now();
     activeGroup = child.pid;
     let current = sessionId;
     let text = '';
@@ -273,7 +274,7 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
       clearTimeout(timeout);
       activeGroup = null;
       if (code !== 0) log(id, `claude exited ${code}:`, stderr.slice(-800));
-      resolve({ sessionId: current, text, timedOut, minutes, code, events });
+      resolve({ sessionId: current, text, timedOut, minutes, code, events, startedAt });
     });
     child.on('error', (error) => {
       clearInterval(ticker);
@@ -411,8 +412,13 @@ function cleanUp(id) {
 const WRAP_UP_PROMPT = 'You were stopped before writing result.json. Stop testing now: the watcher runs `npm run quality` and `npm run ios:verify` itself after you. Commit any finished work (discard half-done edits), then write result.json straight away.';
 
 /** Ends whatever a finished session left running in its worktree (a background ios:verify would share the gate's server and build cache). */
-function stopLeftovers(id, path) {
-  const pids = leftoverPids(run('lsof', ['-d', 'cwd', '-Fpn'], { check: false }).stdout, path, process.pid);
+function stopLeftovers(id, path, sessionStart) {
+  const inTree = leftoverPids(run('lsof', ['-d', 'cwd', '-Fpn'], { check: false }).stdout, path, process.pid);
+  const rows = inTree.map((pid) => {
+    const [tty, ...lstart] = run('ps', ['-o', 'tty=,lstart=', '-p', String(pid)], { check: false }).stdout.trim().split(/\s+/);
+    return { pid, tty, startedAt: Date.parse(lstart.join(' ')) };
+  }).filter((r) => r.tty);
+  const pids = sessionLeftovers(rows, sessionStart);
   if (!pids.length) return;
   log(id, `stopping ${pids.length} process(es) the session left running: ${pids.join(' ')}`);
   for (const pid of pids) { try { process.kill(pid, 'SIGTERM'); } catch {} }
@@ -424,9 +430,10 @@ function stopLeftovers(id, path) {
 async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId, alreadyRan = null) {
   let prompt = firstPrompt;
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    const sessionStart = alreadyRan?.startedAt ?? Date.now();
     let session = attempt === 0 && alreadyRan ? alreadyRan : await runClaude(id, path, prompt, sessionId);
     sessionId = session.sessionId;
-    stopLeftovers(id, path);
+    stopLeftovers(id, path, session.startedAt ?? sessionStart);
     setStatus(id, { state: 'fixing', sessionId, branch });
     let result = takeResult(reportDir);
     let wrappedUp = false;

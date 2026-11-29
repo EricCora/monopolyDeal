@@ -258,3 +258,6 @@ export function leftoverPids(lsofOutput, worktree, self) {
   }
   return [...new Set(pids)];
 }
+
+/** Of the processes in the worktree, the ones the session could have started: begun after it, with no terminal. */
+export const sessionLeftovers = (rows, sessionStart) => rows.filter((r) => r.startedAt >= sessionStart && r.tty === '??').map((r) => r.pid);
