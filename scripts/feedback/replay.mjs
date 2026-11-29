@@ -60,7 +60,7 @@ stamp(`submitted ${original.id} as ${id} (HTTP ${submitted.status})`);
 const config = {
   deviceId: 'replay-no-device', reportKey: key, apiBase: api,
   inbox: join(dir, 'inbox'), inboxRemote: join(dir, 'remote.git'), worktrees: join(homedir(), 'Developer/monopolyDeal-replays', name),
-  gatePasses: join(dir, 'gate-passes.json'), base, push: false, notify: false, regression: false,
+  base, push: false, notify: false, regression: false,
 };
 writeFileSync(join(dir, 'config.json'), `${JSON.stringify(config, null, 1)}\n`, { mode: 0o600 });
 stamp('watcher starting (one report, no push)');

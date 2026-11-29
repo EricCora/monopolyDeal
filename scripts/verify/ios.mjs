@@ -20,9 +20,10 @@ export function cacheFor(checkout) {
  * Holds AgentRunner's "heavy" lock while simulators or Swift builds run, so this never loads the
  * 8 GB Mac at the same time as a hub check or another agent's iOS run. Without AgentRunner, or
  * inside an AgentRunner job (AR_WHERE, which already holds it), it's a no-op.
- * Returns a release function.
+ * Returns a release function, or null when the lock stayed taken for `waitMinutes`: then nothing may run
+ * (Eric's rule, shared with AgentRunner: a busy resource means "not run yet", never "run anyway").
  */
-export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 90 } = {}) {
+export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60 } = {}) {
   const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
   if (process.env.AR_WHERE || process.env.MD_HEAVY_HELD || !existsSync(lockModule)) return () => {};
   try {
@@ -42,13 +43,48 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 90 
         return () => { release(); delete process.env.MD_HEAVY_HELD; };
       }
       if (!said) { log(`Waiting for another heavy job on this Mac to finish (${got.why}).`); said = true; }
-      if (Date.now() - started > waitMinutes * 60_000) { log(`Gave up waiting for the heavy lock after ${waitMinutes} minutes; running anyway.`); return () => {}; }
+      if (Date.now() - started > waitMinutes * 60_000) { log(`The heavy lock stayed taken for ${waitMinutes} minutes (${got.why}); not running.`); return null; }
       await new Promise((r) => setTimeout(r, 10_000));
     }
   } catch (error) {
     log(`(AgentRunner lock unavailable, running without it: ${error.message})`);
     return () => {};
   }
+}
+
+/**
+ * What the results depend on besides the code: Xcode, the iOS simulator runtime, macOS, Node and Swift.
+ * A recorded result counts only under the same fingerprint, so an Xcode or simulator update reruns checks.
+ */
+let fingerprint;
+export function environmentFingerprint() {
+  if (fingerprint) return fingerprint;
+  const out = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8' }).stdout?.trim() ?? '';
+  const runtimes = (() => {
+    try { return JSON.parse(simctl('list', 'runtimes', '-j').stdout).runtimes.filter((r) => r.isAvailable && /iOS/.test(r.name)).map((r) => r.buildversion).sort().join(','); } catch { return ''; }
+  })();
+  const parts = [out('xcodebuild', ['-version']).replace(/\s+/g, ' '), runtimes, out('sw_vers', ['-buildVersion']), process.version, out('swift', ['--version']).split('\n')[0]];
+  fingerprint = createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 12);
+  return fingerprint;
+}
+
+/**
+ * For background work: takes the heavy lock only if it's free right now. Returns a release function, or
+ * { busy: why } so the caller steps aside instead of queueing ahead of a session or a report.
+ */
+export async function tryHeavyLockNow(meta) {
+  const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
+  if (process.env.AR_WHERE || !existsSync(lockModule)) return () => {};
+  const { tryAcquire } = await import(lockModule);
+  const got = tryAcquire('heavy', { repo: 'monopolyDeal', job: 'local', ...meta });
+  if (!got.ok) return { busy: got.why };
+  const beat = setInterval(() => got.beat(), 30_000);
+  beat.unref();
+  let released = false;
+  const release = () => { if (!released) { released = true; clearInterval(beat); got.release(); } };
+  process.on('exit', release);
+  process.env.MD_HEAVY_HELD = '1';
+  return release;
 }
 
 /** The room server the online tests play against, started from the checkout under test. */

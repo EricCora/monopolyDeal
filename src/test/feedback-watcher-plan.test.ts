@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult, gateOutcome, gateReusable, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  missingResult, gateOutcome, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  regressionFiling, MAX_REGRESSION_REPORTS_PER_DAY,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -268,17 +269,7 @@ describe('report watcher check outcomes', () => {
   });
 });
 
-// The full gate takes hours on the Mac. The same code on the same master never needs it twice (a retry, a dry run
-// followed by the live run).
-describe('report watcher gate reuse', () => {
-  const pass = { tree: 't1', base: 'm1', at: '2026-11-28T00:00:00Z' };
-  it('reuses a passed gate only for the same code on the same master', () => {
-    expect(gateReusable(pass, { tree: 't1', base: 'm1' })).toBe(true);
-    expect(gateReusable(pass, { tree: 't2', base: 'm1' })).toBe(false);
-    expect(gateReusable(pass, { tree: 't1', base: 'm2' })).toBe(false);
-    expect(gateReusable(null, { tree: 't1', base: 'm1' })).toBe(false);
-  });
-});
+// Reuse of a passed gate moved into scripts/verify/run.mjs, keyed also by rules and environment (verify-select tests).
 
 // 2026-11-29, vpgu dry run: the session reported "fixed" while its own background ios:verify still ran in the
 // worktree; the gate's ios:verify then shared its room server and build cache, and 17 DealKit tests failed.
@@ -300,5 +291,42 @@ describe('report watcher leftovers, narrowly', () => {
       { pid: 3, startedAt: Date.parse('2026-11-29T08:31:00Z'), tty: 'ttys004' },
     ];
     expect(sessionLeftovers(rows, start)).toEqual([1]);
+  });
+});
+
+describe('filing reports for failures the background run finds on master', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+  const failing = { 'iPhone 18 Pro Max': ['GameplayUITests/testMenusOpen'] };
+  const key = 'iPhone 18 Pro Max|GameplayUITests/testMenusOpen';
+
+  it('files a report for a new failure', () => {
+    expect(regressionFiling(failing, [], now)).toEqual({ file: [key], held: [] });
+  });
+
+  it('files nothing while a report for that test is still open', () => {
+    for (const status of [undefined, { state: 'fixing' }, { state: 'needs_you' }, { state: 'failed', summary: 'The fix session ended without a result.', retries: 1 }]) {
+      const result = regressionFiling(failing, [{ id: 'r1', tests: [key], at: ago(2), status }], now);
+      expect(result.file).toEqual([]);
+      expect(result.held[0].why).toContain('already on it');
+    }
+  });
+
+  it('holds a test that fails again soon after its report ended, for Eric, instead of looping', () => {
+    for (const state of ['fixed', 'no_change']) {
+      const result = regressionFiling(failing, [{ id: 'r1', tests: [key], at: ago(30), status: { state } }], now);
+      expect(result.file).toEqual([]);
+      expect(result.held[0].why).toContain('needs you');
+    }
+    // A week later it's a new regression.
+    expect(regressionFiling(failing, [{ id: 'r1', tests: [key], at: ago(24 * 8), status: { state: 'fixed' } }], now).file).toEqual([key]);
+  });
+
+  it('files at most two automatic reports a day', () => {
+    const others = [1, 2].map((n) => ({ id: `r${n}`, tests: [`dealkit|T/t${n}`], at: ago(n), status: { state: 'fixed' } }));
+    const result = regressionFiling(failing, others, now);
+    expect(result.file).toEqual([]);
+    expect(result.held[0].why).toContain('2 automatic reports today');
+    expect(MAX_REGRESSION_REPORTS_PER_DAY).toBe(2);
   });
 });

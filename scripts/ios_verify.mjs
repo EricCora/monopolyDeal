@@ -25,7 +25,11 @@ const onlyTests = onlyIndex >= 0 ? (process.argv[onlyIndex + 1] ?? '').split(','
 const step = (title) => console.log(`\n=== ${title}`);
 const echo = (output) => process.stdout.write(output);
 
-await takeHeavyLock({ task: 'ios:verify' });
+if (!(await takeHeavyLock({ task: 'ios:verify' }))) {
+  // Not run yet (EX_TEMPFAIL, as `ar lock --wait-min` uses): a busy Mac is never a pass or a failure.
+  console.log('\nios:verify did not run: another heavy job held the Mac.');
+  process.exit(75);
+}
 
 step('Starting a room server');
 const server = await startServer(root, Number(process.env.DEAL_VERIFY_PORT ?? port));

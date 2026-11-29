@@ -246,9 +246,6 @@ export function gateOutcome({ ok, timedOut, output = '' }) {
   return parseIosFailures(output) ? { kind: 'ui_failures' } : { kind: 'problem' };
 }
 
-/** A passed gate stands for exactly that code (the commit's tree) on exactly that master. */
-export const gateReusable = (pass, now) => Boolean(pass && pass.tree === now.tree && pass.base === now.base);
-
 /** Pids whose working folder is inside the worktree (from `lsof -d cwd -Fpn`), other than the watcher itself. */
 export function leftoverPids(lsofOutput, worktree, self) {
   const pids = []; let pid = null;
@@ -261,3 +258,37 @@ export function leftoverPids(lsofOutput, worktree, self) {
 
 /** Of the processes in the worktree, the ones the session could have started: begun after it, with no terminal. */
 export const sessionLeftovers = (rows, sessionStart) => rows.filter((r) => r.startedAt >= sessionStart && r.tty === '??').map((r) => r.pid);
+
+/** At most this many reports a day are filed by the background run on master; past it, Eric is told instead. */
+export const MAX_REGRESSION_REPORTS_PER_DAY = 2;
+/** A test whose regression report ended within this many days, and that fails again, goes to Eric, not to a new session. */
+export const REGRESSION_REFILE_DAYS = 7;
+
+/**
+ * Which of master's new failures become reports. The background run must not start a loop of
+ * automatic fixes: a failing test gets one open report at a time, a test that fails again soon after
+ * its report ended (fixed or not) is held for Eric, and only a few reports are filed a day.
+ * @param {Record<string, string[]>} newFailures where ('dealkit' or a device) → tests
+ * @param {{ id: string, tests: string[], at: string, status?: any }[]} earlier regression reports, with their index status
+ * @returns {{ file: string[], held: { test: string, why: string }[] }} tests as "where|Class/test"
+ */
+export function regressionFiling(newFailures, earlier, now = Date.now()) {
+  const keys = Object.entries(newFailures).flatMap(([where, tests]) => tests.map((t) => `${where}|${t}`));
+  const open = (r) => !r.status || ['received', 'fixing', 'needs_you'].includes(r.status.state)
+    || (r.status.state === 'failed' && failureKind(r.status) === 'infra' && (r.status.retries ?? 0) < MAX_RETRIES);
+  const recent = (r, days) => now - Date.parse(r.at) < days * 86_400_000;
+  const filedToday = earlier.filter((r) => recent(r, 1)).length;
+  const file = [];
+  const held = [];
+  for (const key of keys) {
+    const mine = earlier.filter((r) => r.tests.includes(key));
+    if (mine.some(open)) { held.push({ test: key, why: `report ${mine.find(open).id} is already on it` }); continue; }
+    const ended = mine.find((r) => recent(r, REGRESSION_REFILE_DAYS));
+    if (ended) { held.push({ test: key, why: `it failed again after report ${ended.id} (${ended.status?.state ?? 'ended'}), so it needs you` }); continue; }
+    file.push(key);
+  }
+  if (file.length && filedToday >= MAX_REGRESSION_REPORTS_PER_DAY) {
+    return { file: [], held: [...held, ...file.map((test) => ({ test, why: `already ${filedToday} automatic reports today` }))] };
+  }
+  return { file, held };
+}

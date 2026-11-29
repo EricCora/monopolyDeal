@@ -9,8 +9,8 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, gateReusable, leftoverPids, sessionLeftovers, buildFromLog, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult,
-  nextWork, parseGitLog, placement, readResult, retryStatus, stepFromEvent,
+  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, leftoverPids, sessionLeftovers, buildFromLog, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult,
+  nextWork, parseGitLog, placement, readResult, regressionFiling, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -304,11 +304,6 @@ function takeResult(reportDir) {
 /** The fix's own commits, recorded before the push so the build notes can list them under the report. */
 let shippedCommits = [];
 
-// Gate passes, in the watcher's own state folder (not the worktree the session works in).
-const passesFile = () => config.gatePasses ?? join(dirname(config.inbox), 'gate-passes.json');
-const readPasses = () => { try { return JSON.parse(readFileSync(passesFile(), 'utf8')); } catch { return {}; } };
-const writePasses = (passes) => writeFileSync(passesFile(), `${JSON.stringify(passes, null, 1)}\n`);
-
 /** Checks the fix the way CI would, then merges and pushes. Returns null, or what went wrong. */
 function verifyAndShip(id, path) {
   git(path, 'fetch', '-q', 'origin', 'master');
@@ -324,16 +319,9 @@ function verifyAndShip(id, path) {
     const changed = git(path, 'diff', '--name-only', `${BASE}...HEAD`).split('\n').filter(Boolean);
     const forbidden = forbiddenPaths(changed);
     if (forbidden.length) return `The branch commits report files, which must never reach the public repo: ${forbidden.join(', ')}. Remove them from the commits.`;
-    // The same code on the same master has passed the full gate already (a retry, or a dry run before this run).
-    const now = { tree: git(path, 'rev-parse', 'HEAD^{tree}'), base: git(path, 'rev-parse', BASE) };
-    const passes = readPasses();
-    if (gateReusable(passes[id], now)) {
-      log(id, `checks already passed for this exact code on this master (${passes[id].at}), not running them again`);
-    } else {
+    // A pass for this exact code, base, rules and environment is reused inside run.mjs (scripts/verify).
     const problem = gate(id, path);
     if (problem) return problem;
-    writePasses({ ...readPasses(), [id]: { ...now, at: new Date().toISOString() } });
-    }
     if (!config.push) {
       log('--no-push: verified, not pushing');
       return null;
@@ -355,12 +343,16 @@ function verifyAndShip(id, path) {
  */
 function gate(id, path) {
   const verify = join(HERE, '../verify/run.mjs');
-  const planned = run('node', [verify, '--checkout', path, '--base', BASE, '--plan'], { cwd: path, check: false, timeoutMinutes: 5 });
+  // A regression report's fix must pass the tests that failed on master, whatever else it changed.
+  let also = [];
+  try { also = (JSON.parse(readFileSync(join(path, '.feedback', id, 'report.json'), 'utf8')).tests ?? []).map((t) => (t.startsWith('dealkit|') ? 'dealkit' : t.split('|')[1])); } catch { /* not a regression report */ }
+  const alsoArgs = also.length ? ['--also', [...new Set(also)].join(',')] : [];
+  const planned = run('node', [verify, '--checkout', path, '--base', BASE, '--plan', ...alsoArgs], { cwd: path, check: false, timeoutMinutes: 5 });
   const tier = /tier (\w+)\./.exec(planned.output)?.[1] ?? 'unknown';
   const what = planned.output.split('\n').find((l) => l.trim().startsWith('→'))?.trim().replace(/^→ /, '') ?? '';
   log(id, `checks: ${tier} (${what})`);
   setStatus(id, { phase: tier === 'quality' ? 'checks' : 'ios_checks', step: `${tier} checks: ${what}`.slice(0, 160), stepAt: new Date().toISOString() });
-  const result = run('node', [verify, '--checkout', path, '--base', BASE], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
+  const result = run('node', [verify, '--checkout', path, '--base', BASE, ...alsoArgs], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
   const line = result.output.split('\n').reverse().find((l) => l.startsWith('VERIFY_RESULT '));
   const summary = line ? JSON.parse(line.slice('VERIFY_RESULT '.length)) : null;
   if (gateOutcome(result).kind === 'infra' || summary?.infra) return { infra: summary?.reason ? `The checks couldn't run: ${summary.reason}.` : `The checks ran past ${config.iosVerifyMinutes} minutes.` };
@@ -656,39 +648,56 @@ async function regressionChunk() {
   }
   const result = JSON.parse(line.slice('REGRESSION '.length));
   if (result.state === 'idle') { regressionPausedUntil = Date.now() + 5 * 60_000; return false; }
+  if (result.state === 'deferred') { log(`regression waits: ${result.why}`); regressionPausedUntil = Date.now() + 5 * 60_000; return false; }
   log(`regression on ${result.sha.slice(0, 8)}: ${result.state}${result.chunk ? ` ${result.chunk} (${result.seconds} s, ${result.remaining} left)` : ''}${result.carried ? ' (no iOS change since the last run)' : ''}`);
   if (result.state === 'complete' && Object.keys(result.newFailures ?? {}).length) fileRegressionReport(result);
   return true;
 }
 
-function fileRegressionReport(result) {
-  const failing = Object.entries(result.newFailures).map(([where, tests]) => `${tests.join(', ')} (${where})`).join('; ');
-  const key = `${result.sha}:${failing}`;
-  const known = listDir(join(config.inbox, 'reports')).some((rid) => {
-    try { return JSON.parse(readFileSync(join(config.inbox, 'reports', rid, 'report.json'), 'utf8')).regression === key; } catch { return false; }
+/** Regression reports filed so far, with their status, for regressionFiling(). */
+function earlierRegressionReports() {
+  const index = readIndex();
+  return listDir(join(config.inbox, 'reports')).flatMap((id) => {
+    try {
+      const report = JSON.parse(readFileSync(join(config.inbox, 'reports', id, 'report.json'), 'utf8'));
+      return report.source === 'regression' ? [{ id, tests: report.tests ?? [], at: report.receivedAt, status: index.reports[id] }] : [];
+    } catch { return []; }
   });
-  if (known) return;
+}
+
+function fileRegressionReport(result) {
+  const { file, held } = regressionFiling(result.newFailures, earlierRegressionReports());
+  for (const h of held) log(`regression on ${result.sha.slice(0, 8)}: not filing ${h.test}: ${h.why}`);
+  const forEric = held.filter((h) => /needs you|reports today/.test(h.why)).map((h) => h.test);
+  if (file.length) writeRegressionReport(result, file, null);
+  if (forEric.length) writeRegressionReport(result, forEric, 'These failed on master again after an automatic fix, or past the daily limit of automatic fixes, so the watcher stopped. Reply "try again" to let it fix them, or look yourself.');
+}
+
+/** One report for these tests (where|Class/test). With a question, it waits for Eric instead of starting a session. */
+function writeRegressionReport(result, tests, question) {
   const now = new Date();
   const id = `${now.toISOString().slice(0, 10).replaceAll('-', '')}-${now.toISOString().slice(11, 19).replaceAll(':', '')}-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
+  const failing = tests.map((t) => t.replace('|', ': ')).join('; ');
   const commits = result.previous ? git(config.repo, 'log', '--format=%h %s', `${result.previous}..${result.sha}`).split('\n').slice(0, 20) : [];
   const note = [
-    `Found by the background run of the full test suite on master ${result.sha.slice(0, 9)}: these tests fail twice there and passed on the previous full run (${(result.previous ?? 'none').slice(0, 9)}).`,
+    `Found by the background run of the full test suite on master ${result.sha.slice(0, 9)}: these fail twice there and passed on the previous full run (${(result.previous ?? 'none').slice(0, 9)}).`,
     `Failing: ${failing}.`,
     commits.length ? `Commits since that run:\n${commits.join('\n')}` : '',
-    'Find which change broke them and fix the code (not the tests). Run them with `npm run verify -- --only <Class/test>`.',
+    'Find which change broke them and fix the code (not the tests). Run them with `npm run verify -- --only <Class/test>`. The watcher ships the fix only when these tests pass.',
   ].filter(Boolean).join('\n\n');
   const dir = join(config.inbox, 'reports', id);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     pullInbox();
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'report.json'), `${JSON.stringify({ id, receivedAt: now.toISOString(), note, platform: 'ios', source: 'regression', regression: key, meta: { commit: result.sha }, game: null, logs: [], hasScreenshot: false }, null, 2)}\n`);
+    writeFileSync(join(dir, 'report.json'), `${JSON.stringify({ id, receivedAt: now.toISOString(), note, platform: 'ios', source: 'regression', tests, meta: { commit: result.sha }, game: null, logs: [], hasScreenshot: false }, null, 2)}\n`);
     run('git', ['-C', config.inbox, 'add', dir]);
     run('git', ['-C', config.inbox, 'commit', '-q', '-m', `${id}: regression found on master`]);
     if (run('git', ['-C', config.inbox, 'push', '-q'], { check: false }).ok) break;
     run('git', ['-C', config.inbox, 'reset', '-q', '--hard', '@{u}']);
   }
-  log(id, 'regression report filed:', failing);
-  notify('Monopoly Deal: a test broke on master', `${failing}. The watcher is fixing it as report ${id}.`);
+  if (question) setStatus(id, { state: 'needs_you', question, summary: note.slice(0, 600) });
+  log(id, `regression report filed${question ? ' (waiting for Eric)' : ''}:`, failing);
+  notify(question ? 'Monopoly Deal: tests on master need you' : 'Monopoly Deal: a test broke on master', question ? failing : `${failing}. The watcher is fixing it as report ${id}.`);
 }
 
 // MARK: Loop

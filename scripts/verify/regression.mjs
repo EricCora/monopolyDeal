@@ -8,7 +8,11 @@
  * any two chunks instead of waiting an hour behind it. Results go to master-results.json, where
  * `npm run verify` reads them to tell a change's failures from master's own.
  *
- * Prints `REGRESSION {json}`: { state: 'idle'|'running'|'complete', sha, chunk, newFailures }.
+ * It yields: it never waits for the heavy lock (another session's check, an AgentRunner job), and it doesn't
+ * start while a session has run `npm run verify` in the last 10 minutes; it says 'deferred' and the watcher
+ * asks again later.
+ *
+ * Prints `REGRESSION {json}`: { state: 'idle'|'deferred'|'running'|'complete', sha, chunk, newFailures }.
  * newFailures lists tests that fail twice on this master and passed on the last complete run.
  */
 import { createHash } from 'node:crypto';
@@ -16,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git, readSources } from './changes.mjs';
-import { buildForTesting, cacheFor, runDealKit, runUiTests, shutdownSimulator, simulatorId, startServer, takeHeavyLock } from './ios.mjs';
+import { buildForTesting, cacheFor, environmentFingerprint, runDealKit, runUiTests, shutdownSimulator, simulatorId, startServer, tryHeavyLockNow } from './ios.mjs';
 import { classifyPath, DEVICES, indexUiTests } from './select.mjs';
 
 const argv = process.argv.slice(2);
@@ -42,10 +46,11 @@ if (state.sha !== sha) {
   if (last?.sha) {
     let files = null;
     try { files = git(repo, 'diff', '--name-only', last.sha, sha).split('\n').filter(Boolean); } catch { /* history rewritten */ }
-    if (files && files.every((f) => classifyPath(f).tier === 'quality')) {
+    if (files && last.env === environmentFingerprint() && files.every((f) => classifyPath(f).tier === 'quality')) {
       state = { sha, lastComplete: { ...last, sha, at: new Date().toISOString(), carriedFrom: last.sha } };
       const known = read('master-results.json', {});
-      if (known[last.sha]) { known[sha] = known[last.sha]; write('master-results.json', known); }
+      const env = environmentFingerprint();
+      if (known[`${last.sha}:${env}`]) { known[`${sha}:${env}`] = known[`${last.sha}:${env}`]; write('master-results.json', known); }
       write('regression.json', state);
       say({ state: 'complete', sha, carried: true, newFailures: {} });
     }
@@ -65,7 +70,16 @@ if (state.sha !== sha) {
 const next = state.chunks?.find((c) => !state.done[c.key]);
 if (!next) say({ state: 'idle', sha, newFailures: {} });
 
-const release = await takeHeavyLock({ task: `regression:${next.key}` });
+// Yield to people: a session verifying now, or in the last 10 minutes (it's probably iterating).
+const activity = read('activity.json', null);
+if (activity) {
+  let alive = false;
+  try { process.kill(activity.pid, 0); alive = true; } catch { alive = false; }
+  const ago = (Date.now() - Date.parse(activity.at)) / 60_000;
+  if (alive || ago < 10) say({ state: 'deferred', sha, why: alive ? `npm run verify is running in ${activity.checkout}` : `a session verified ${Math.round(ago)} min ago` });
+}
+const release = await tryHeavyLockNow({ task: `regression:${next.key}` });
+if (typeof release !== 'function') say({ state: 'deferred', sha, why: `the heavy lock is in use: ${release.busy}` });
 const lockfile = createHash('sha256').update(readFileSync(join(checkout, 'package-lock.json'))).digest('hex');
 if (state.npm !== lockfile || !existsSync(join(checkout, 'node_modules'))) {
   const { spawnSync } = await import('node:child_process');
@@ -76,7 +90,8 @@ const { dir: cache, port } = cacheFor(checkout);
 const server = await startServer(checkout, port);
 const started = Date.now();
 const known = read('master-results.json', {});
-const record = (device, test, failed) => { ((known[sha] ??= {})[device] ??= {})[test] = failed ? 'fail' : 'pass'; };
+const masterKey = `${sha}:${environmentFingerprint()}`;
+const record = (device, test, failed) => { ((known[masterKey] ??= {})[device] ??= {})[test] = failed ? 'fail' : 'pass'; };
 
 if (next.kind === 'dealkit') {
   const dk = runDealKit(checkout, cache, server.url);
@@ -128,6 +143,6 @@ for (const [where, tests] of Object.entries(failures)) {
   if (fresh.length) newFailures[where] = fresh;
 }
 const total = Object.values(state.done).reduce((s, d) => s + (d.seconds ?? 0), 0);
-state.lastComplete = { sha, at: new Date().toISOString(), failures, previous: state.lastComplete?.sha, seconds: Math.round(total) };
+state.lastComplete = { sha, env: environmentFingerprint(), at: new Date().toISOString(), failures, previous: state.lastComplete?.sha, seconds: Math.round(total) };
 write('regression.json', state);
 say({ state: 'complete', sha, previous: state.lastComplete.previous, failures, newFailures, seconds: Math.round(total) });

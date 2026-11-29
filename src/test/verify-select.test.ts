@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  classifyPath, idLiterals, idsMatch, impactedIds, indexUiTests, plan, SMOKE_TESTS, swiftTopLevel, testsChanged,
+  classifyPath, idLiterals, idsMatch, impactedIds, indexUiTests, plan, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
@@ -243,5 +243,23 @@ describe('reading a diff', () => {
       { file: 'x.swift', lines: [4, 5, 12], deleted: false },
       { file: 'y.swift', lines: [1], deleted: true },
     ]);
+  });
+});
+
+describe('reusing a recorded pass', () => {
+  const now = { tree: 't1', base: 'm1', rules: 'r1', env: 'e1' };
+  const key = reuseKey(now);
+
+  it('changes with the code, the base, the rules or the environment', () => {
+    for (const field of ['tree', 'base', 'rules', 'env'] as const) {
+      expect(reuseKey({ ...now, [field]: 'other' }), field).not.toBe(key);
+    }
+  });
+
+  it('reuses only a pass of the same plan', () => {
+    expect(reusable({ ok: true, plan: 'p' }, 'p')).toBe(true);
+    expect(reusable({ ok: false, plan: 'p' }, 'p')).toBe(false);
+    expect(reusable({ ok: true, plan: 'p' }, 'bigger plan')).toBe(false);
+    expect(reusable(undefined, 'p')).toBe(false);
   });
 });

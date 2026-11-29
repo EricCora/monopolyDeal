@@ -10,6 +10,7 @@
  *   --base <ref>      compare with this commit instead of the branch point with master
  *   --json <file>     also write the result there
  *   --device phone|pad  only that device (with --only)
+ *   --also A/b,C/d    UI tests that must run whatever the change (a regression report's failing tests)
  *
  * Tiers and their rules are in select.mjs; docs/verification.md explains them with measurements.
  * The last line is `VERIFY_RESULT {json}`. Exit 0: passed. 1: a check failed. 2: couldn't run (infrastructure).
@@ -20,8 +21,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, changesSince, git, readSources } from './changes.mjs';
-import { buildForTesting, cacheFor, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
-import { DEVICES, plan as makePlan } from './select.mjs';
+import { buildForTesting, cacheFor, environmentFingerprint, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
+import { DEVICES, plan as makePlan, reusable, reuseKey } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -45,6 +46,13 @@ const onlyTests = option('--only')?.split(',').filter(Boolean);
 const changes = changesSince(checkout, base);
 let plan = makePlan({ changes, ...readSources(checkout) });
 if (flag('--full')) plan = { ...plan, tier: 'full', dealkit: true, ui: { phone: plan.allTests, pad: plan.allTests }, reasons: ['--full: everything', ...plan.reasons] };
+const alsoTests = option('--also')?.split(',').filter(Boolean) ?? [];
+if (alsoTests.length && !onlyTests) {
+  const uiAlso = alsoTests.filter((t) => t !== 'dealkit');
+  const add = (list) => [...new Set([...(list ?? []), ...uiAlso])].sort();
+  if (alsoTests.includes('dealkit')) plan = { ...plan, dealkit: true };
+  plan = { ...plan, tier: plan.tier === 'none' || plan.tier === 'quality' ? 'targeted' : plan.tier, ui: { phone: add(plan.ui?.phone), pad: add(plan.ui?.pad) }, reasons: [...plan.reasons, `--also ${alsoTests.join(', ')}: must run (they failed on master)`] };
+}
 if (onlyTests) {
   const device = option('--device');
   plan = { ...plan, tier: 'only', dealkit: false, ui: { phone: device === 'pad' ? [] : onlyTests, pad: device === 'phone' ? [] : onlyTests }, reasons: [`--only ${onlyTests.join(', ')}`] };
@@ -64,17 +72,27 @@ if (flag('--plan')) {
 // the same rules gives the same answer, so a fix session's run counts for the report watcher's gate too.
 const toolHash = createHash('sha256');
 for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs']) toolHash.update(readFileSync(join(tools, file)));
-const runKey = `${tree}:${base}:${toolHash.digest('hex').slice(0, 12)}`;
+// The environment counts too: an Xcode, simulator runtime, macOS, Node or Swift update reruns everything.
+const env = environmentFingerprint();
+const runKey = reuseKey({ tree, base, rules: toolHash.digest('hex').slice(0, 12), env });
+/** master's results are kept per commit and environment: a known failure under another Xcode proves nothing. */
+const masterKey = `${base}:${env}`;
+const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));
 const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui });
 const recordable = !dirty && !onlyTests;
 const runs = readJson('runs.json', {});
-if (recordable && !flag('--force') && runs[runKey]?.ok && runs[runKey].plan === planKey) {
+if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
   log(`Already verified: this exact code against this master passed the same checks at ${runs[runKey].at} (${runs[runKey].seconds} s then). --force reruns them.`);
   finish({ ok: true, reused: runs[runKey].at });
 }
 if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is not recorded for reuse; commit first so the gate can reuse it)');
 
 // ---------- Run ----------
+// Background work (the full suite on master) waits while sessions are verifying: it reads this mark.
+const markActivity = () => { if (!flag('--background')) writeJson('activity.json', { pid: process.pid, at: new Date().toISOString(), checkout }); };
+markActivity();
+process.on('exit', markActivity);
+
 const result = { ok: true, tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {} };
 const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s)` : ''}`); };
 
@@ -113,6 +131,7 @@ if (!onlyTests) {
 if (!plan.dealkit && !deviceTests.length) finish(result);
 
 const release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log });
+if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
 const { dir: cache, port } = cacheFor(checkout);
 let server;
 try {
@@ -189,7 +208,7 @@ async function notOnMaster(failures) {
   const toRun = {};
   for (const [device, tests] of Object.entries(failures)) {
     for (const test of tests) {
-      const seen = known[base]?.[device]?.[test];
+      const seen = known[masterKey]?.[device]?.[test];
       if (seen === 'fail') continue;
       if (seen === 'pass' || test === '*') (fresh[device] ??= []).push(test);
       else (toRun[device] ??= []).push(test);
@@ -211,7 +230,7 @@ async function notOnMaster(failures) {
     for (const test of tests) {
       const onMaster = run.results[test]?.result;
       const failedOnMaster = onMaster === 'Failed';
-      if (onMaster) ((known[base] ??= {})[device] ??= {})[test] = failedOnMaster ? 'fail' : 'pass';
+      if (onMaster) ((known[masterKey] ??= {})[device] ??= {})[test] = failedOnMaster ? 'fail' : 'pass';
       if (!failedOnMaster) (fresh[device] ??= []).push(test);
     }
   }
@@ -229,10 +248,9 @@ function recordMaster(summary) {
     for (const [test, r] of Object.entries(results)) {
       // A failure that passed on its rerun counts as a pass; one that failed twice, as a fail.
       const failedTwice = [...(summary.failures[device] ?? []), ...(summary.preExisting[device] ?? [])].includes(test);
-      if (r.result === 'Passed' || r.result === 'Failed') ((known[base] ??= {})[device] ??= {})[test] = failedTwice ? 'fail' : 'pass';
+      if (r.result === 'Passed' || r.result === 'Failed') ((known[masterKey] ??= {})[device] ??= {})[test] = failedTwice ? 'fail' : 'pass';
     }
   }
   writeJson('master-results.json', trimMaster(known));
 }
 
-const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));

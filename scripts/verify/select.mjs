@@ -297,3 +297,15 @@ export function plan({ changes, appSources, uiTestFiles }) {
   if (tier === 'full') dealkit = true;
   return { tier, dealkit, ui, why, reasons, smoke: SMOKE_TESTS, allTests };
 }
+
+// ---------- Reusing a result ----------
+
+/**
+ * A recorded pass stands for exactly this: the same tree (code, tests, package-lock.json and every
+ * other file), the same base on master, the same verification rules (a hash of scripts/verify) and
+ * the same environment (Xcode, simulator runtime, macOS, Node, Swift). Change any and it reruns.
+ */
+export const reuseKey = ({ tree, base, rules, env }) => [tree, base, rules, env].join(':');
+
+/** Whether a record can stand in for running the checks now. Uncommitted changes are never recorded. */
+export const reusable = (record, plan) => Boolean(record?.ok && record.plan === plan);
