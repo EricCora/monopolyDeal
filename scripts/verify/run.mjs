@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { baseOf, changesSince, git, readSources } from './changes.mjs';
+import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { buildForTesting, cacheFor, environmentFingerprint, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
 import { DEVICES, plan as makePlan, reusable, reuseKey } from './select.mjs';
 
@@ -44,7 +44,7 @@ const dirty = git(checkout, 'status', '--porcelain', '--', '.', ':!.feedback').l
 const tree = git(checkout, 'rev-parse', 'HEAD^{tree}');
 const onlyTests = option('--only')?.split(',').filter(Boolean);
 const changes = changesSince(checkout, base);
-let plan = makePlan({ changes, ...readSources(checkout) });
+let plan = makePlan({ changes, ...readSources(checkout), baseSources: baseSourcesFor(checkout, base, changes) });
 if (flag('--full')) plan = { ...plan, tier: 'full', dealkit: true, ui: { phone: plan.allTests, pad: plan.allTests }, reasons: ['--full: everything', ...plan.reasons] };
 const alsoTests = option('--also')?.split(',').filter(Boolean) ?? [];
 if (alsoTests.length && !onlyTests) {

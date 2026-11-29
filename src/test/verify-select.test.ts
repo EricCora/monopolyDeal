@@ -160,9 +160,78 @@ describe('tracing a change to the screens it shows on', () => {
 
   it("doesn't trace a wholly new member: its callers are in the diff", () => {
     const sources = { ...appSources, 'apps/ios/App/Model/Model.swift': appSources['apps/ios/App/Model/Model.swift'].replace('    func describe', '    func added() {}\n\n    func describe') };
-    const { ids, via } = impactedIds(sources, [{ file: 'apps/ios/App/Model/Model.swift', lines: [6] }]);
+    const { ids, via } = impactedIds(sources, [{ file: 'apps/ios/App/Model/Model.swift', lines: [6] }], { baseSources: appSources });
     expect(ids.size).toBe(0);
     expect(via.join()).toContain('GameSetup.added is new');
+  });
+});
+
+describe('tracing shared and indirect code (the cases a real change hits)', () => {
+  const sources = {
+    'apps/ios/App/Views/Table.swift': `import SwiftUI
+
+struct Avatar: View {
+    var name: String
+    var body: some View { Image(systemName: "cpu.fill") }
+}
+
+struct PromptPanel: View {
+    var session: Int
+    var body: some View { CounterPanel() }
+}
+
+struct CounterPanel: View {
+    var body: some View { Button("Allow") {}.accessibilityIdentifier("counter.allow") }
+}
+
+struct Table: View {
+    var body: some View { PromptPanel(session: 1).accessibilityIdentifier("table.menu") }
+}
+
+struct Lobby: View {
+    var body: some View { Avatar(name: "x").accessibilityIdentifier("home.stats") }
+}
+`,
+    'apps/ios/App/App.swift': `import SwiftUI
+
+@main
+struct DealApp: App {
+    @Environment(\\.scenePhase) private var scenePhase
+    var body: some Scene { WindowGroup { Text("") } }
+}
+`,
+  };
+  const testIds = ['counter.allow', 'home.stats', 'table.menu'];
+  const opts = { testIds, baseSources: sources };
+
+  it("ignores identifier-shaped strings no test touches, and keeps tracing past them", () => {
+    const { ids, via } = impactedIds(sources, [{ file: 'apps/ios/App/Views/Table.swift', lines: [5] }], opts);
+    expect([...ids]).toEqual(['home.stats']);
+    expect(via.join()).toContain('Lobby');
+  });
+
+  it('counts what a changed container builds, not only what it shows itself', () => {
+    const { ids } = impactedIds(sources, [{ file: 'apps/ios/App/Views/Table.swift', lines: [10] }], opts);
+    expect([...ids]).toContain('counter.allow');
+  });
+
+  it('traces a stored property through its type when nothing reads it by name', () => {
+    const { ids, unresolved } = impactedIds(sources, [{ file: 'apps/ios/App/Views/Table.swift', lines: [9] }], opts);
+    expect(unresolved).toEqual([]);
+    expect([...ids]).toContain('counter.allow');
+  });
+
+  it("escalates existing code no screen reaches, like the app's root", () => {
+    const { unresolved } = impactedIds(sources, [{ file: 'apps/ios/App/App.swift', lines: [5] }], opts);
+    expect(unresolved.length).toBeGreaterThan(0);
+  });
+
+  it('judges a declaration new only when the base version lacks it', () => {
+    const edited = sources['apps/ios/App/Views/Table.swift'];
+    const changedOneLine = impactedIds(sources, [{ file: 'apps/ios/App/Views/Table.swift', lines: [9] }], opts);
+    expect(changedOneLine.via.join()).not.toContain('is new');
+    const added = impactedIds(sources, [{ file: 'apps/ios/App/Views/Table.swift', lines: [9] }], { testIds, baseSources: { 'apps/ios/App/Views/Table.swift': edited.replace('    var session: Int\n', '') } });
+    expect(added.via.join()).toContain('PromptPanel.session is new');
   });
 });
 

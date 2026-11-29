@@ -112,17 +112,41 @@ const GENERIC_MEMBERS = new Set(['body', 'init', 'id', 'description', 'hash', 's
  * - A changed type that shows identifiers itself: those identifiers.
  * - Otherwise (a helper view, the model): the types that use what changed (the member's name when
  *   it's specific, else the type's), followed upwards until something shows identifiers.
+ * Only identifiers some UI test touches count: SF Symbol names ("cpu.fill") and settings keys look the same.
+ * A declaration is new when the base version of its file doesn't declare it.
  * Returns the identifiers, and anything it couldn't place (which escalates the plan).
  * @param {Record<string, string>} sources App Swift files, path → text (the changed version)
  * @param {{ file: string, lines: number[] }[]} changes
+ * @param {{ testIds?: string[], baseSources?: Record<string, string> }} context  all UI test identifiers;
+ *   the same files before the change (a file missing there is new). Without them, every literal counts
+ *   and nothing is new.
  */
-export function impactedIds(sources, changes) {
+export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
+  const shown = (text) => idLiterals(text).filter((id) => !testIds || testIds.some((t) => idsMatch(t, id)));
   const types = []; // every top-level declaration in the app, with its text
   for (const [file, text] of Object.entries(sources)) {
-    for (const span of swiftTopLevel(text)) types.push({ file, ...span, text: slice(text, span), ids: idLiterals(slice(text, span)) });
+    for (const span of swiftTopLevel(text)) types.push({ file, ...span, text: slice(text, span), ids: shown(slice(text, span)) });
   }
+  const baseDecls = (file) => {
+    if (!baseSources) return null;
+    const base = baseSources[file];
+    if (base === undefined) return { types: new Set(), members: new Map() };
+    const spans = swiftTopLevel(base);
+    return { types: new Set(spans.map((t) => t.name)), members: new Map(spans.map((t) => [t.name, new Set(swiftMembers(base, t).map((m) => m.name))])) };
+  };
   const ids = new Set();
   const via = [];
+  /** Identifiers of the views a type builds, two levels down: a change to a container changes what they show. */
+  const rendered = (type, depth = 2, out = new Set(), visited = new Set()) => {
+    if (depth === 0) return out;
+    for (const child of types) {
+      if (child === type || visited.has(child) || !/^[A-Z]/.test(child.name) || !new RegExp(`(?<![A-Za-z0-9_.])${child.name}\\(`).test(type.text)) continue;
+      visited.add(child);
+      child.ids.forEach((id) => out.add(id));
+      rendered(child, depth - 1, out, visited);
+    }
+    return out;
+  };
   const unresolved = [];
   const seen = new Set();
   const climb = (names, depth, from, owner) => {
@@ -130,7 +154,9 @@ export function impactedIds(sources, changes) {
     const users = types.filter((t) => !seen.has(`${t.file}:${t.start}`) && (owner
       ? mentions(t.text, owner) && names.some((n) => new RegExp(`\\.${n}(?![A-Za-z0-9_])`).test(t.text))
       : names.some((n) => mentions(t.text, n))));
-    if (!users.length) { via.push(`${from}: no screen uses it`); return; }
+    if (!users.length && owner) { climb([owner], depth, `${from} (through ${owner})`); return; }
+    // Existing code no screen reaches (the app's root, a service): it can't be placed, so it escalates.
+    if (!users.length) { unresolved.push(`${from}: no screen uses it`); return; }
     for (const user of users) {
       seen.add(`${user.file}:${user.start}`);
       if (user.ids.length) { user.ids.forEach((id) => ids.add(id)); via.push(`${from} → ${user.name}`); } else climb([user.name], depth + 1, `${from} → ${user.name}`);
@@ -139,8 +165,9 @@ export function impactedIds(sources, changes) {
   for (const { file, lines: changedLines } of changes) {
     const text = sources[file];
     const lines = [...new Set(changedLines)].sort((a, b) => a - b);
-    const changed = new Set(lines);
-    const isNew = (s) => { for (let n = s.start; n <= s.end; n += 1) if (!changed.has(n) && (text.split('\n')[n - 1] ?? '').trim()) return false; return true; };
+    const before = baseDecls(file);
+    const typeIsNew = (span) => Boolean(before && !before.types.has(span.name));
+    const memberIsNew = (span, member) => Boolean(before && before.types.has(span.name) && !before.members.get(span.name)?.has(member.name));
     if (text === undefined) { unresolved.push(`${file}: not readable`); continue; }
     const spans = swiftTopLevel(text);
     for (const line of lines) {
@@ -151,15 +178,17 @@ export function impactedIds(sources, changes) {
       }
       const key = `${file}:${span.start}`;
       const type = types.find((t) => t.file === file && t.start === span.start);
-      if (isNew(span)) { if (!seen.has(key)) via.push(`${span.name} is new: traced through the changed code that uses it`); seen.add(key); continue; }
+      if (typeIsNew(span)) { if (!seen.has(key)) via.push(`${span.name} is new: traced through the changed code that uses it`); seen.add(key); continue; }
       if (type.ids.length) { type.ids.forEach((id) => ids.add(id)); if (!seen.has(key)) via.push(`${span.name} shows ${type.ids.length} identifiers`); seen.add(key); continue; }
+      const down = rendered(type);
+      if (down.size && !seen.has(`${key}:down`)) { seen.add(`${key}:down`); down.forEach((id) => ids.add(id)); via.push(`${span.name} builds views showing ${down.size} identifiers`); }
       const member = swiftMembers(text, span).find((m) => line >= m.start && line <= m.end);
       const specific = member && !GENERIC_MEMBERS.has(member.name);
       const name = specific ? member.name : span.name;
       const memberKey = `${key}:${name}`;
       if (seen.has(memberKey)) continue;
       seen.add(memberKey);
-      if (specific && isNew(member)) { via.push(`${span.name}.${name} is new: traced through the changed code that uses it`); continue; }
+      if (specific && memberIsNew(span, member)) { via.push(`${span.name}.${name} is new: traced through the changed code that uses it`); continue; }
       if (specific) climb([name], 1, `${span.name}.${name}`, span.name);
       else climb([name], 1, span.name);
     }
@@ -253,10 +282,12 @@ export function testsChanged(index, file, lines) {
  *   changes: { file: string, lines: number[], deleted?: boolean }[],
  *   appSources: Record<string, string>,
  *   uiTestFiles: Record<string, string>,
+ *   baseSources?: Record<string, string>,  the changed app files as they were at the base (absent: new)
  * }} input
  */
-export function plan({ changes, appSources, uiTestFiles }) {
+export function plan({ changes, appSources, uiTestFiles, baseSources }) {
   const index = indexUiTests(uiTestFiles);
+  const testIds = [...new Set(Object.values(index).flatMap((t) => [...t.ids]))];
   const allTests = Object.keys(index).sort();
   let tier = changes.length ? 'quality' : 'none';
   let dealkit = false;
@@ -284,7 +315,7 @@ export function plan({ changes, appSources, uiTestFiles }) {
   if (appChanges.length) {
     const deleted = appChanges.filter((c) => c.deleted);
     if (deleted.length) { tier = higherTier(tier, 'broad'); reasons.push(`deleted app files (${deleted.map((c) => c.file).join(', ')}) can't be traced → broad`); }
-    const { ids, via, unresolved } = impactedIds(appSources, appChanges.filter((c) => !c.deleted));
+    const { ids, via, unresolved } = impactedIds(appSources, appChanges.filter((c) => !c.deleted), { testIds, baseSources });
     via.forEach((v) => reasons.push(`  ${v}`));
     if (unresolved.length) { tier = higherTier(tier, 'broad'); unresolved.forEach((u) => reasons.push(`  couldn't trace ${u} → broad`)); }
     add(testsTouching(index, ids), 'reaches the changed code');

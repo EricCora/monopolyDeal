@@ -67,3 +67,13 @@ export function readSources(cwd) {
     uiTestFiles: swiftFiles(join(cwd, 'apps/ios/AppUITests'), cwd),
   };
 }
+
+/** The changed app files as they were at `base`, to tell new declarations from changed ones. */
+export function baseSourcesFor(cwd, base, changes) {
+  const out = {};
+  for (const { file } of changes) {
+    if (!file.startsWith('apps/ios/App/') || !file.endsWith('.swift')) continue;
+    try { out[file] = git(cwd, 'show', `${base}:${file}`); } catch { /* new in this change */ }
+  }
+  return out;
+}
