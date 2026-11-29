@@ -24,12 +24,12 @@ Keep worktrees outside `~/Desktop` and `~/Documents`. iCloud offloads files ther
 | Room server | 8787 | `PORT=8790 MONOPOLY_DEAL_SNAPSHOT_PATH=/tmp/rooms-8790.json npm run dev:multiplayer-server` |
 | Web client's room server | localhost:8787 | `VITE_MULTIPLAYER_API_URL=http://localhost:8790 npm run dev -- --port 5180 --strictPort` |
 | `npm run quality` and tests | Safe in parallel | Nothing needed |
-| `npm run ios:verify --skip-ui` | Port and build folder are per checkout | `DEAL_VERIFY_PORT` overrides the port |
-| iOS UI tests and simulators | **One agent at a time** | They use named simulators, and the Mac has 8 GB of memory |
+| `npm run verify` | Port and build folder are per checkout; simulators wait for AgentRunner's heavy lock | `DEAL_VERIFY_PORT` overrides the port |
+| iOS UI tests and simulators | **One agent at a time** (the heavy lock enforces it) | They use named simulators, and the Mac has 8 GB of memory |
 | Installing on Eric's or Anna's iPhone | **One agent at a time** | Only from a commit that's on `master`. On Eric's phone, only through the report watcher: commit an empty `{}` to `control/install-requests/<time>.json` in the inbox repo. A plain Xcode build has no report key or build number, so the bug button stops sending |
 | Live site, Blob store | Shared | Don't run `npm run verify:turn-live` repeatedly: see Limits |
 
-Only run `npm run ios:verify` in full (with UI tests) if your agent is the only one using simulators.
+`npm run verify` and `npm run ios:verify` wait for the heavy lock, so two agents' simulator runs queue instead of colliding.
 
 ## Who owns what
 
@@ -75,7 +75,7 @@ Eric's priority is keeping free accounts free.
 
 ## Finishing a task
 
-1. Run `npm run quality`, and `npm run replay:verify` if rules or bots changed. For iOS changes, `npm run ios:verify -- --skip-ui`, plus UI tests when you hold the simulator.
+1. Commit, then run `npm run verify` (and `npm run replay:verify` if rules or bots changed).
 2. Add a `DECISIONS.md` entry for any rule or behavior choice, and update the docs your change makes untrue. `docs/README.md` lists which docs are current.
 3. Rebase on `origin/master` and rerun the checks if anything came in.
 4. Pushing, merging and deploying need Eric's go-ahead. A push to `master` deploys the web and room server straight away.

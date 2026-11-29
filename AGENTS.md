@@ -22,7 +22,7 @@ Build and maintain Monopoly Deal for web and iOS, with local pass-and-play, prac
 - Build/type-check: `npm run build`
 - Everything above: `npm run quality`
 - After a rule or bot change: `npm run traces:record`, `npm run replay:verify`
-- After an iOS change: `npm run ios:verify -- --skip-ui`, or `npm run ios:verify` with UI tests when no other agent is using the simulator
+- To check any change, web or iOS: `npm run verify`. It chooses the checks from the change (`-- --plan` shows them), takes AgentRunner's heavy lock around simulators, and reuses a pass for the same commit. `npm run ios:verify` is the whole iOS suite (over an hour on this Mac); the report watcher runs it on `master` in the background, so you shouldn't need to
 - After a change to turn-by-turn storage, once deployed: `npm run verify:turn-live`
 
 Always run `npm run test` after logic changes. Run `npm run build` before finishing larger refactors.

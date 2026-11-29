@@ -58,7 +58,7 @@ The TypeScript engine is the source of truth.
 
 1. Change `src/engine/` and its tests.
 2. Run `npm run traces:record` to re-record the games the Swift engine must match.
-3. Port the change to `DealKit/Sources/DealEngine`, until `npm run ios:verify` passes.
+3. Port the change to `DealKit/Sources/DealEngine`, until `npm run verify` passes.
 
 If a recorded game diverges, compare the two engines step by step:
 

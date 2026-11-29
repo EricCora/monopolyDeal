@@ -2,7 +2,7 @@
 
 Web and iOS apps with Classic and No Mercy variants: local pass-and-play, practice against bots and live online rooms, with cross-play in rooms.
 
-**Verification command:** `npm run quality` (lint, tests, build). CI runs it on every pull request, along with `npm run replay:verify`. After iOS changes, or any rule change, also run `npm run ios:verify`.
+**Verification command:** `npm run verify`. It reads your change and runs what it needs: `quality` (lint, tests, build) always, DealKit for rules, multiplayer and saves, and the UI tests that reach the changed code plus a smoke set on iPhone and iPad. Don't pick tests yourself; `npm run verify -- --plan` shows what it will run and why. Commit first so its pass is reused instead of rerun. CI runs `quality` and `replay:verify` on every pull request, and the report watcher runs the whole iOS suite on `master` in the background. `docs/verification.md` explains the tiers.
 
 ## Layout
 - `src/engine/`: pure, deterministic rules. Change rules here first, with a passing and a rejected case in the tests.
@@ -17,7 +17,7 @@ Web and iOS apps with Classic and No Mercy variants: local pass-and-play, practi
 - Several agents may be working at once. Use your own worktree and read `docs/PARALLEL_WORK.md` first. `docs/README.md` says which docs are current.
 - Every feature ships on web and iOS, with the UI matching `apps/ios/App`. Check real screens: headless Chrome for web, the simulator for iOS.
 - `AGENTS.md` has the invariants and the fuller guide. `DECISIONS.md` has rule and behavior decisions with their reasons.
-- A rule change goes in TypeScript first. Run `npm run traces:record`, then port it to `apps/ios/DealKit/Sources/DealEngine` until `npm run ios:verify` passes.
+- A rule change goes in TypeScript first. Run `npm run traces:record`, then port it to `apps/ios/DealKit/Sources/DealEngine` until `npm run verify` passes.
 - `src/test/engine-fuzz.test.ts` plays random games and fails on a freeze, a rejected legal move or a lost card. Add any seed that exposes a new failure.
 - `src/test/app.test.tsx` mocks `../engine` with an explicit list, so a new export from `src/engine/index.ts` used by `App.tsx` needs its own module or an updated mock.
 - After changing server, engine or bot code, run `npm run build:turn-api`, or `npm run quality` fails. The in-memory store in tests can't show how real storage behaves, so run `npm run verify:turn-live` after changing the store or deploying it.
