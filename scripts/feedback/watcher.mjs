@@ -55,7 +55,8 @@ const log = (...parts) => console.log(new Date().toISOString(), ...parts);
 
 // Long checks run in their own process group, all of which a timeout ends (spawnSync's own timeout ends only the
 // direct child: seen 2026-11-28, an xcodebuild outlived the ios:verify it belonged to). Exit 124 means timed out.
-const GROUP_TIMEOUT = 'my $s=shift; my $p=fork; if(!$p){setpgrp(0,0); exec @ARGV; exit 127} $SIG{ALRM}=sub{kill("TERM",-$p); sleep 10; kill("KILL",-$p); waitpid($p,0); exit 124}; alarm $s; waitpid($p,0); exit($? & 127 ? 128+($? & 127) : $?>>8)';
+// The group also ends if the watcher dies (a launchd restart mid-check would otherwise leave it running beside a new one).
+const GROUP_TIMEOUT = 'my $s=shift; my $pp=getppid(); my $p=fork; if(!$p){setpgrp(0,0); exec @ARGV; exit 127} my $end=time+$s; while(1){ if(waitpid($p,1)==$p){exit($? & 127 ? 128+($? & 127) : $?>>8)} if(time>$end || getppid()!=$pp){ kill("TERM",-$p); sleep 10; kill("KILL",-$p); waitpid($p,0); exit(time>$end ? 124 : 143)} sleep 1 }';
 
 function run(command, args, options = {}) {
   if (options.group) {
