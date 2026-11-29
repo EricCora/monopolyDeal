@@ -30,7 +30,9 @@ final class TurnOrderUITests: XCTestCase {
         // A table left open by an earlier run comes back as Continue.
         let resume = app.buttons["nearby.continue"]
         if resume.waitForExistence(timeout: 2) { resume.tap() } else { app.buttons["nearby.host"].tap() }
-        app.tap()
+        // Any touch lets the local-network alert's monitor run. Not `app.tap()`: that taps the middle of the
+        // screen, which on iPad is Close Table, and its dialog then swallowed the drag (seen 2026-11-29).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
         let addBot = app.buttons["nearby.addBot"]
         XCTAssertTrue(addBot.waitForExistence(timeout: 15))
 
