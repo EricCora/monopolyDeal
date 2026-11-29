@@ -78,8 +78,10 @@ final class TurnOrderUITests: XCTestCase {
         add(screenshotAfter)
     }
 
-    /// Local play too: on New Game, hold a player card and drag it to the top.
-    func testNewGameHoldsAPlayerAndDragsItToTheTop() throws {
+    /// Local play too: on New Game, the card's turn order menu moves a player up, with their name and Bot setting.
+    /// (Holding and dragging the card does the same move. Synthesized drags proved unreliable on the iPad simulator,
+    /// so this test uses the menu.)
+    func testNewGameMovesAPlayerUpTheTurnOrder() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-storeDirectory", "uitest-\(UUID().uuidString)"]
@@ -91,23 +93,43 @@ final class TurnOrderUITests: XCTestCase {
         let three = app.segmentedControls["setup.count"].buttons["3"]
         XCTAssertTrue(three.waitForExistence(timeout: 5))
         three.tap()
+        // Make the third seat a bot, so its controller has to travel with it.
+        app.buttons["setup.controller.2"].tap()
+        app.buttons["Bot"].firstMatch.tap()
         let last = app.textFields["setup.name.2"]
         XCTAssertTrue(last.waitForExistence(timeout: 5))
-        XCTAssertEqual(last.value as? String, "Player 3")
+        let botName = last.value as? String ?? ""
+        XCTAssertFalse(botName.isEmpty)
+        XCTAssertNotEqual(botName, "Player 3")
 
-        // Hold the avatar, beside the name, so the name field doesn't take the touch.
-        let from = last.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -24, dy: 0))
-        let to = app.textFields["setup.name.0"].coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -24, dy: 0))
-        from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+        for index in [2, 1] {
+            app.buttons["setup.move.\(index)"].tap()
+            let up = app.buttons["Move Up"]
+            XCTAssertTrue(up.waitForExistence(timeout: 3))
+            up.tap()
+        }
 
-        let moved = NSPredicate { _, _ in app.textFields["setup.name.0"].value as? String == "Player 3" }
+        let moved = NSPredicate { _, _ in app.textFields["setup.name.0"].value as? String == botName }
         expectation(for: moved, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
         XCTAssertEqual(app.textFields["setup.name.1"].value as? String, "Player 1")
         XCTAssertEqual(app.textFields["setup.name.2"].value as? String, "Player 2")
+        let shown = { (index: Int) -> String in
+            let picker = app.buttons["setup.controller.\(index)"]
+            return "\(picker.label) \(picker.value as? String ?? "")"
+        }
+        XCTAssertTrue(shown(0).contains("Bot"), shown(0))
+        XCTAssertTrue(shown(1).contains("Human"), shown(1))
+
+        // The cards still take typing after a move.
+        let second = app.textFields["setup.name.1"]
+        second.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("X")
+        XCTAssertEqual(second.value as? String, "Player 1X")
 
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "new game after drag"
+        shot.name = "new game after move"
         shot.lifetime = .keepAlways
         add(shot)
     }

@@ -438,6 +438,23 @@ struct SetupView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("setup.controller.\(index)")
+                if app.setup.playerCount > 1 {
+                    // The same move as holding and dragging the card, for anyone who'd rather tap.
+                    Menu {
+                        Button("Move Up", systemImage: "arrow.up") { moveSeat(index, by: -1) }
+                            .disabled(index == 0)
+                        Button("Move Down", systemImage: "arrow.down") { moveSeat(index, by: 1) }
+                            .disabled(index == app.setup.playerCount - 1)
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SoftWhite(0.75))
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Turn order")
+                    .accessibilityIdentifier("setup.move.\(index)")
+                }
             }
             if app.setup.controllers[index] == .bot {
                 Picker("Difficulty", selection: $app.setup.difficulties[index]) {
@@ -449,6 +466,12 @@ struct SetupView: View {
         }
         .padding(12)
         .glassPanel(cornerRadius: 16)
+    }
+
+    private func moveSeat(_ index: Int, by step: Int) {
+        withAnimation(.snappy) {
+            if app.setup.move(index, by: step) { app.feedback(.tap) }
+        }
     }
 
     private func ruleStepper(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {

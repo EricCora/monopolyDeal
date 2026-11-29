@@ -60,6 +60,16 @@ struct GameSetup {
         return true
     }
 
+    /// Moves the seat at `index` one place up (`by: -1`) or down (`by: 1`) in the turn order.
+    @discardableResult
+    mutating func move(_ index: Int, by step: Int) -> Bool {
+        var order = Array(seatIds.prefix(playerCount))
+        let target = index + step
+        guard order.indices.contains(index), order.indices.contains(target) else { return false }
+        order.swapAt(index, target)
+        return reorder(order)
+    }
+
     var players: [PlayerConfig] {
         let starting = BotNames.startingNames((0..<playerCount).map { (names[$0], controllers[$0]) })
         return (0..<playerCount).map { index in
