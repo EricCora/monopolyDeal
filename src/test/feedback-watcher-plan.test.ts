@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  missingResult, gateOutcome, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -253,5 +253,17 @@ describe('report watcher lock', () => {
     expect(isWatcherCommand('/opt/homebrew/opt/node@22/bin/node /Users/x/Developer/monopolyDeal/scripts/feedback/watcher.mjs')).toBe(true);
     expect(isWatcherCommand('/usr/libexec/trustd')).toBe(false);
     expect(isWatcherCommand('')).toBe(false);
+  });
+});
+
+// 2026-11-28 replay of the See All report: the gate's full iOS suite took 67 minutes on iPhone alone, ran past its
+// 90-minute cap on iPad, and the watcher sent "ios:verify failed before the UI tests" back to the session as if the
+// fix were at fault (and left xcodebuild running). A check that runs out of time is the infrastructure's problem.
+describe('report watcher check outcomes', () => {
+  it('treats a check that ran out of time as an infrastructure problem, never as the fix failing', () => {
+    expect(gateOutcome({ ok: false, timedOut: true, output: 'partial' })).toEqual({ kind: 'infra' });
+    expect(gateOutcome({ ok: true, timedOut: false, output: '' })).toEqual({ kind: 'pass' });
+    expect(gateOutcome({ ok: false, timedOut: false, output: 'IOS_VERIFY_UI_FAILURES {"iPhone":["A/b"]}' }).kind).toBe('ui_failures');
+    expect(gateOutcome({ ok: false, timedOut: false, output: 'build error' }).kind).toBe('problem');
   });
 });
