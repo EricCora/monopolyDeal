@@ -238,3 +238,10 @@ export const branchToDelete = ({ commitsAhead }) => commitsAhead === 0;
 
 /** The lock holder is a watcher only if its command line says so (a reused pid after a reboot isn't). */
 export const isWatcherCommand = (command) => /scripts\/feedback\/watcher\.mjs/.test(command ?? '');
+
+/** What a check's run means for the fix: passed, ran out of time (the infrastructure's problem), named UI failures, or a problem in the fix. */
+export function gateOutcome({ ok, timedOut, output = '' }) {
+  if (ok) return { kind: 'pass' };
+  if (timedOut) return { kind: 'infra' };
+  return parseIosFailures(output) ? { kind: 'ui_failures' } : { kind: 'problem' };
+}

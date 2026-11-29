@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  LOG_LENGTH, MAX_ERRORS, branchToDelete, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
+  LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, buildFromLog, failedTestNames, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult, needsIosVerify,
   newFailures, nextWork, parseGitLog, parseIosFailures, placement, readResult, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
@@ -29,6 +29,8 @@ const config = {
   fixTimeoutMinutes: 60,
   /** Time for the one wrap-up turn a session gets when it stopped without writing result.json. */
   wrapUpMinutes: 10,
+  /** The gate's full iOS suite (iPhone and iPad). */
+  iosVerifyMinutes: 180,
   /** Fewest seconds between two progress writes for one report: each is a commit to the inbox. */
   progressSeconds: 30,
   /** How often an idle watcher checks master for app changes to offer as a build. */
@@ -51,7 +53,18 @@ const BASE = config.base;
 
 const log = (...parts) => console.log(new Date().toISOString(), ...parts);
 
+// Long checks run in their own process group, all of which a timeout ends (spawnSync's own timeout ends only the
+// direct child: seen 2026-11-28, an xcodebuild outlived the ios:verify it belonged to). Exit 124 means timed out.
+const GROUP_TIMEOUT = 'my $s=shift; my $p=fork; if(!$p){setpgrp(0,0); exec @ARGV; exit 127} $SIG{ALRM}=sub{kill("TERM",-$p); sleep 10; kill("KILL",-$p); waitpid($p,0); exit 124}; alarm $s; waitpid($p,0); exit($? & 127 ? 128+($? & 127) : $?>>8)';
+
 function run(command, args, options = {}) {
+  if (options.group) {
+    const minutes = options.timeoutMinutes ?? 30;
+    const r = run('/usr/bin/perl', ['-e', GROUP_TIMEOUT, String(minutes * 60), command, ...args], { ...options, group: false, check: false, timeoutMinutes: minutes + 2 });
+    const timedOut = r.status === 124;
+    if (options.check !== false && !r.ok) throw new Error(`${command} ${args.slice(0, 3).join(' ')} failed (${timedOut ? 'timed out' : r.status}): ${r.output.slice(-1500)}`);
+    return { ...r, timedOut };
+  }
   const result = spawnSync(command, args, {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -64,7 +77,7 @@ function run(command, args, options = {}) {
   if (options.check !== false && result.status !== 0) {
     throw new Error(`${command} ${args.slice(0, 3).join(' ')} failed (${result.status ?? result.signal}): ${output.slice(-1500)}`);
   }
-  return { ok: result.status === 0, output, stdout: result.stdout ?? '' };
+  return { ok: result.status === 0, output, stdout: result.stdout ?? '', status: result.status, timedOut: result.error?.code === 'ETIMEDOUT' };
 }
 const git = (cwd, ...args) => run('git', ['-C', cwd, ...args]).stdout.trim();
 
@@ -303,9 +316,10 @@ function verifyAndShip(id, path) {
     const forbidden = forbiddenPaths(changed);
     if (forbidden.length) return `The branch commits report files, which must never reach the public repo: ${forbidden.join(', ')}. Remove them from the commits.`;
     setPhase(id, 'checks');
-    let quality = run('npm', ['run', 'quality'], { cwd: path, check: false, timeoutMinutes: 30 });
+    let quality = run('npm', ['run', 'quality'], { cwd: path, check: false, timeoutMinutes: 30, group: true });
     // Timing tests can fail while the Mac is busy, so one retry before blaming the change.
-    if (!quality.ok) quality = run('npm', ['run', 'quality'], { cwd: path, check: false, timeoutMinutes: 30 });
+    if (!quality.ok) quality = run('npm', ['run', 'quality'], { cwd: path, check: false, timeoutMinutes: 30, group: true });
+    if (gateOutcome(quality).kind === 'infra') return { infra: 'npm run quality ran past 30 minutes.' };
     if (!quality.ok) return `npm run quality failed:\n${quality.output.slice(-3000)}`;
     if (needsIosVerify(changed)) {
       setPhase(id, 'ios_checks');
@@ -329,14 +343,27 @@ function verifyAndShip(id, path) {
  * master too: only failures master doesn't share block the fix.
  */
 function iosGate(path) {
-  const full = run('npm', ['run', 'ios:verify'], { cwd: path, check: false, timeoutMinutes: 90 });
+  // The full suite on iPhone and iPad takes about 2.5 hours on the 8 GB Mac (measured 2026-11-28: 67 minutes on iPhone).
+  const full = run('npm', ['run', 'ios:verify'], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
   if (full.ok) return null;
+  if (gateOutcome(full).kind === 'infra') return { infra: `The iOS checks ran past ${config.iosVerifyMinutes} minutes.` };
   const failures = parseIosFailures(full.output);
   if (!failures) return `npm run ios:verify failed before the UI tests:\n${full.output.slice(-3000)}`;
   const recheck = (dir, tests) => {
-    const result = run('node', ['scripts/ios_verify.mjs', '--only', tests.join(',')], { cwd: dir, check: false, timeoutMinutes: 60 });
+    const result = run('node', ['scripts/ios_verify.mjs', '--only', tests.join(',')], { cwd: dir, check: false, timeoutMinutes: 120, group: true });
+    if (result.timedOut) throw new GateTimeout('A rerun of the failing iOS tests ran past 120 minutes.');
     return result.ok ? {} : parseIosFailures(result.output) ?? { all: ['*'] };
   };
+  try {
+    return compareWithMaster(path, failures, full, recheck);
+  } catch (error) {
+    if (error instanceof GateTimeout) return { infra: error.message };
+    throw error;
+  }
+}
+class GateTimeout extends Error {}
+
+function compareWithMaster(path, failures, full, recheck) {
   const named = failedTestNames(failures).filter((test) => test !== '*');
   if (named.length !== failedTestNames(failures).length) return `npm run ios:verify failed without naming tests:\n${full.output.slice(-3000)}`;
   const still = recheck(path, named);
@@ -413,6 +440,11 @@ async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId,
       return;
     }
     const problem = verifyAndShip(id, path);
+    if (problem?.infra) {
+      // Not the fix's fault: try the checks again later, with the work kept, instead of sending the session after it.
+      failInfra(id, `${problem.infra} The fix itself is kept on its branch.`, { sessionId, branch, checksOnly: true, fixSummary: result.summary });
+      return;
+    }
     if (!problem) {
       const commit = git(path, 'rev-parse', 'HEAD');
       const commits = config.push ? shippedCommits : [];
@@ -448,6 +480,14 @@ async function handleReport(id, resume, retry) {
     setStatus(id, { state: 'fixing', phase: 'starting', failure: undefined, retryAfter: undefined, retries: (existing?.retries ?? 0) + 1 });
     const place = prepareWorktree(id);
     const last = existing?.summary?.replace(/ It will try again.*$/, '') ?? '';
+    if (existing?.checksOnly && place.kept > 0) {
+      // Only the checks ran out of time: run them again on the kept fix, without waking the session.
+      log(id, 'retrying the checks only');
+      setStatus(id, { checksOnly: undefined });
+      writeFileSync(join(place.reportDir, 'result.json'), JSON.stringify({ outcome: 'fixed', summary: existing.fixSummary ?? '' }));
+      await driveFix(id, place, null, existing.sessionId, { sessionId: existing.sessionId, timedOut: false, events: 0, code: 0 });
+      return;
+    }
     if (existing?.sessionId) {
       // The same session, if Claude still has it (it keeps what it learned); otherwise a fresh one on the kept work.
       const first = await runClaude(id, place.path, RETRY_PROMPT(last), existing.sessionId);
