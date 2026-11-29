@@ -32,6 +32,10 @@ mkdirSync(stateDir, { recursive: true });
 const read = (file, fallback) => { try { return JSON.parse(readFileSync(join(stateDir, file), 'utf8')); } catch { return fallback; } };
 const write = (file, value) => writeFileSync(join(stateDir, file), `${JSON.stringify(value, null, 1)}\n`);
 const checkout = option('--checkout') ?? join(stateDir, 'regression-checkout');
+// For experiments only (a planted regression, with MD_VERIFY_STATE pointing elsewhere): a subset of the suite.
+const subset = option('--tests')?.split(',').filter(Boolean);
+const devices = option('--devices')?.split(',') ?? Object.keys(DEVICES);
+const withDealKit = !argv.includes('--no-dealkit');
 const say = (summary) => { console.log(`REGRESSION ${JSON.stringify(summary)}`); process.exit(0); };
 /** UI tests per chunk: enough that the start-up cost (about 20 s) is shared, few enough that a chunk stays short. */
 const CHUNK_TESTS = 6;
@@ -58,9 +62,9 @@ if (state.sha !== sha) {
   // Same checkout path each time, so builds are incremental.
   if (!existsSync(checkout)) git(repo, 'worktree', 'add', '-q', '--detach', checkout, sha);
   else { git(checkout, 'checkout', '-q', '--detach', '-f', sha); git(checkout, 'clean', '-qfd'); }
-  const tests = Object.keys(indexUiTests(readSources(checkout).uiTestFiles)).sort();
-  const chunks = [{ kind: 'dealkit', key: 'dealkit' }];
-  for (const [device, name] of Object.entries(DEVICES)) {
+  const tests = Object.keys(indexUiTests(readSources(checkout).uiTestFiles)).sort().filter((t) => !subset || subset.includes(t));
+  const chunks = withDealKit ? [{ kind: 'dealkit', key: 'dealkit' }] : [];
+  for (const [device, name] of Object.entries(DEVICES).filter(([d]) => devices.includes(d))) {
     for (let i = 0; i < tests.length; i += CHUNK_TESTS) chunks.push({ kind: 'ui', device: name, tests: tests.slice(i, i + CHUNK_TESTS), key: `${device}:${i / CHUNK_TESTS}` });
   }
   state = { sha, startedAt: new Date().toISOString(), chunks, done: {}, lastComplete: state.lastComplete };
