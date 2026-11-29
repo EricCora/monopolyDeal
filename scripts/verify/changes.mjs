@@ -35,10 +35,13 @@ export function baseOf(cwd, base) {
   throw new Error('No master to compare with; pass --base.');
 }
 
+/** Folders that are never part of a change: a report's files (.feedback) and AgentRunner's results (.ar). */
+export const notPartOfAChange = (file) => /^\.(feedback|ar)\//.test(file);
+
 /** Committed and uncommitted changes since `base`, plus untracked files. */
 export function changesSince(cwd, base) {
-  const changes = parseDiff(git(cwd, 'diff', '-U0', '--no-color', '--no-ext-diff', base, '--'));
-  const untracked = git(cwd, 'ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean);
+  const changes = parseDiff(git(cwd, 'diff', '-U0', '--no-color', '--no-ext-diff', base, '--', '.', ':!.feedback', ':!.ar'));
+  const untracked = git(cwd, 'ls-files', '--others', '--exclude-standard').split('\n').filter((f) => f && !notPartOfAChange(f));
   for (const file of untracked) {
     const n = readFileSync(join(cwd, file), 'utf8').split('\n').length;
     changes.push({ file, lines: Array.from({ length: n }, (_, i) => i + 1), deleted: false });

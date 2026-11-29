@@ -6,7 +6,7 @@ import {
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
-import { parseDiff } from '../../scripts/verify/changes.mjs';
+import { notPartOfAChange, parseDiff } from '../../scripts/verify/changes.mjs';
 
 const uiTests = {
   'apps/ios/AppUITests/Smoke.swift': `import XCTest
@@ -337,5 +337,13 @@ describe('reusing a recorded pass', () => {
     expect(reusable({ ok: false, plan: 'p' }, 'p')).toBe(false);
     expect(reusable({ ok: true, plan: 'p' }, 'bigger plan')).toBe(false);
     expect(reusable(undefined, 'p')).toBe(false);
+  });
+});
+
+describe('what counts as part of a change', () => {
+  it("leaves out a report's files and AgentRunner's results, even where they aren't ignored", () => {
+    expect(notPartOfAChange('.feedback/20261129-120000-abcd/report.json')).toBe(true);
+    expect(notPartOfAChange('.ar/results/x.json')).toBe(true);
+    expect(notPartOfAChange('src/App.tsx')).toBe(false);
   });
 });

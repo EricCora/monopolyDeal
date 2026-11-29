@@ -220,7 +220,8 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
   setPhase(id, 'working');
   return new Promise((resolve) => {
     // Its own process group, so a stop also ends the builds and simulators it started in the background.
-    const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    // The session's `npm run verify` measures against the same base as the gate, so the gate can reuse its pass.
+    const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, MD_VERIFY_BASE: BASE } });
     let timedOut = false;
     let events = 0;
     const startedAt = Date.now();

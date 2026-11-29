@@ -38,7 +38,8 @@ const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(join
 const writeJson = (file, value) => writeFileSync(join(state, file), `${JSON.stringify(value, null, 1)}\n`);
 
 // ---------- What changed, and what that needs ----------
-const base = baseOf(checkout, option('--base'));
+// MD_VERIFY_BASE: set by the report watcher for its fix sessions, so they measure against the gate's base.
+const base = baseOf(checkout, option('--base') ?? process.env.MD_VERIFY_BASE);
 const head = git(checkout, 'rev-parse', 'HEAD');
 const dirty = git(checkout, 'status', '--porcelain', '--', '.', ':!.feedback').length > 0;
 const tree = git(checkout, 'rev-parse', 'HEAD^{tree}');
