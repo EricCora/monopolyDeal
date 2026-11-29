@@ -44,9 +44,12 @@ final class TurnOrderUITests: XCTestCase {
             easy.tap()
         }
         XCTAssertTrue(seats.element(boundBy: 2).waitForExistence(timeout: 5))
-        let host = seats.element(boundBy: 0).label
-        let lastIndex = seats.count - 1
-        let lastBot = seats.element(boundBy: lastIndex).label
+        // The seats as the screen shows them, top first. The query's order isn't the screen's (seen 2026-11-29:
+        // Ivy, Eric, Theo for a roster showing Eric, Ivy, Theo), and the host's row reports a frame as tall
+        // as the whole roster, so rows are placed by their top edge.
+        func onScreen() -> [XCUIElement] { seats.allElementsBoundByIndex.sorted { $0.frame.minY < $1.frame.minY } }
+        let host = onScreen()[0].label
+        let lastBot = onScreen()[onScreen().count - 1].label
         XCTAssertTrue(host.contains("Host"), host)
         XCTAssertNotEqual(lastBot, host)
 
@@ -56,14 +59,18 @@ final class TurnOrderUITests: XCTestCase {
         add(screenshotBefore)
 
         // Drop it on the middle of the first row: it lands in that row's place.
-        let from = seats.element(boundBy: lastIndex).coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
-        let to = seats.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        let rows = onScreen()
+        let rowHeight = rows.map(\.frame.height).min() ?? 30
+        let first = rows[0].frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let from = rows[rows.count - 1].coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        let to = origin.withOffset(CGVector(dx: first.minX + first.width * 0.35, dy: first.minY + rowHeight / 2))
         from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
 
-        let moved = NSPredicate { _, _ in seats.element(boundBy: 0).label == lastBot }
+        let moved = NSPredicate { _, _ in onScreen().first?.label == lastBot }
         expectation(for: moved, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
-        XCTAssertEqual(seats.element(boundBy: 1).label, host)
+        XCTAssertEqual(onScreen()[1].label, host)
 
         let screenshotAfter = XCTAttachment(screenshot: app.screenshot())
         screenshotAfter.name = "after"

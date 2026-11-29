@@ -94,7 +94,7 @@ markActivity();
 process.on('exit', markActivity);
 
 const result = { ok: true, tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {} };
-const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s)` : ''}`); };
+const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s${fields.boot !== undefined ? `, simulator ready after ${fields.boot} s` : ''})` : ''}`); };
 
 function fail(reason, infra = false) {
   result.ok = false;
@@ -168,6 +168,8 @@ if (deviceTests.length) {
     for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}`);
     if (run.failed.includes('*')) { log(run.output.slice(-4000)); result.failures[name] = ['*']; continue; }
     if (!run.failed.length) continue;
+    // Iterating on a test (--only): report it as it ran, without the rerun and master comparison the gate does.
+    if (onlyTests) { result.failures[name] = run.failed; continue; }
     // A UI test can fail once on a busy Mac. Rerun the failures once before believing them.
     const again = runUiTests({ checkout, cache, device: name, tests: run.failed, serverUrl: server.url });
     const still = run.failed.filter((t2) => again.failed.includes(t2) || again.failed.includes('*') || again.results[t2]?.result !== 'Passed');
@@ -178,6 +180,7 @@ if (deviceTests.length) {
   // Leave the Mac's memory as it was: the simulator boots again in about the time measured in docs/verification.md.
   if (!process.env.MD_KEEP_SIMULATOR) for (const name of Object.values(DEVICES)) shutdownSimulator(simulatorId(name).udid);
 
+  if (Object.keys(result.failures).length && onlyTests) fail(`--only: failed ${JSON.stringify(result.failures)}`);
   if (Object.keys(result.failures).length) {
     const fresh = await notOnMaster(result.failures);
     if (!Object.keys(fresh).length) {
