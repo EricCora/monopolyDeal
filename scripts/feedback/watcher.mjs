@@ -639,7 +639,8 @@ async function regressionChunk() {
   const blocked = await backgroundBlocker();
   if (blocked) { log(`regression waits: ${blocked}`); regressionPausedUntil = Date.now() + 15 * 60_000; return false; }
   const script = join(HERE, '../verify/regression.mjs');
-  const r = run('node', [script, '--repo', config.repo, '--ref', BASE], { check: false, timeoutMinutes: 60, group: true });
+  // regressionArgs and regressionState are for experiments only (a planted regression on a few tests, in its own state folder).
+  const r = run('node', [script, '--repo', config.repo, '--ref', BASE, ...(config.regressionArgs ?? [])], { check: false, timeoutMinutes: 60, group: true, env: config.regressionState ? { MD_VERIFY_STATE: config.regressionState } : undefined });
   const line = r.output.split('\n').reverse().find((l) => l.startsWith('REGRESSION '));
   if (!line) {
     log('regression: no result', r.timedOut ? '(timed out)' : '', r.output.slice(-600));
