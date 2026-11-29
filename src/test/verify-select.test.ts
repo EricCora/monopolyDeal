@@ -274,6 +274,13 @@ describe('the plan', () => {
     expect(full.ui.pad.length).toBe(7);
   });
 
+  it("doesn't count the declaring type as a user of its own member", () => {
+    const sources = { ...appSources, 'apps/ios/App/Model/Model.swift': appSources['apps/ios/App/Model/Model.swift'].replace('        names.joined()', '        store.describe()') };
+    const { ids, unresolved } = impactedIds(sources, [{ file: 'apps/ios/App/Model/Model.swift', lines: [7] }], { baseSources: sources });
+    expect(unresolved).toEqual([]);
+    expect([...ids]).toEqual(['chooser.\\(index)']);
+  });
+
   it('escalates what it can\'t trace instead of skipping it', () => {
     expect(run([{ file: 'apps/ios/App/Views/Gone.swift', lines: [1], deleted: true }]).tier).toBe('broad');
     expect(run([{ file: 'apps/ios/App/Views/Unknown.swift', lines: [1] }]).tier).toBe('broad');

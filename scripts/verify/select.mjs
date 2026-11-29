@@ -189,7 +189,8 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
       if (seen.has(memberKey)) continue;
       seen.add(memberKey);
       if (specific && memberIsNew(span, member)) { via.push(`${span.name}.${name} is new: traced through the changed code that uses it`); continue; }
-      if (specific) climb([name], 1, `${span.name}.${name}`, span.name);
+      // The declaring type isn't its own user: `store.restoreSlot(` inside AppModel isn't AppModel.restoreSlot.
+      if (specific) { seen.add(key); climb([name], 1, `${span.name}.${name}`, span.name); seen.delete(key); }
       else climb([name], 1, span.name);
     }
   }
