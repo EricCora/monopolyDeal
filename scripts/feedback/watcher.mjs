@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
   LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, leftoverPids, sessionLeftovers, buildFromLog, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult,
-  nextWork, parseGitLog, placement, readResult, regressionFiling, resumeGate, retryStatus, stepFromEvent,
+  nextWork, parseGitLog, placement, readResult, regressionChecks, regressionFiling, resumeGate, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -206,6 +206,15 @@ function prepareWorktree(id) {
   return { path, branch, reportDir, kept: commitsAhead, where };
 }
 
+function checksForReport(id, path) {
+  try {
+    const report = JSON.parse(readFileSync(join(path, '.feedback', id, 'report.json'), 'utf8'));
+    return regressionChecks(report);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Runs the fix session, streaming its events so the app can show what it's doing. Resolves when
  * the session exits, with its id (known from the first event) and its final reply.
@@ -220,8 +229,9 @@ function runClaude(id, cwd, prompt, sessionId, minutes = config.fixTimeoutMinute
   setPhase(id, 'working');
   return new Promise((resolve) => {
     // Its own process group, so a stop also ends the builds and simulators it started in the background.
-    // The session's `npm run verify` measures against the same base as the gate, so the gate can reuse its pass.
-    const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, MD_VERIFY_BASE: BASE } });
+    // The session and gate verify against the same base and require the same regression checks.
+    const env = { ...process.env, MD_VERIFY_BASE: BASE, MD_VERIFY_ALSO: checksForReport(id, cwd).join(',') };
+    const child = spawn(config.claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
     let timedOut = false;
     let events = 0;
     const startedAt = Date.now();
@@ -345,9 +355,8 @@ function verifyAndShip(id, path) {
 function gate(id, path) {
   const verify = join(HERE, '../verify/run.mjs');
   // A regression report's fix must pass the tests that failed on master, whatever else it changed.
-  let also = [];
-  try { also = (JSON.parse(readFileSync(join(path, '.feedback', id, 'report.json'), 'utf8')).tests ?? []).map((t) => (t.startsWith('dealkit|') ? 'dealkit' : t)); } catch { /* not a regression report */ }
-  const alsoArgs = also.length ? ['--also', [...new Set(also)].join(',')] : [];
+  const also = checksForReport(id, path);
+  const alsoArgs = also.length ? ['--also', also.join(',')] : [];
   const planned = run('node', [verify, '--checkout', path, '--base', BASE, '--plan', ...alsoArgs], { cwd: path, check: false, timeoutMinutes: 5 });
   const tier = /tier (\w+)\./.exec(planned.output)?.[1] ?? 'unknown';
   const what = planned.output.split('\n').find((l) => l.trim().startsWith('→'))?.trim().replace(/^→ /, '') ?? '';

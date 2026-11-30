@@ -268,6 +268,13 @@ export const sessionLeftovers = (rows, sessionStart) => rows.filter((r) => r.sta
 
 /** At most this many reports a day are filed by the background run on master; past it, Eric is told instead. */
 export const MAX_REGRESSION_REPORTS_PER_DAY = 2;
+// Keep the reporting device for UI tests. A DealKit failure requires the whole Swift package suite.
+export function regressionChecks(report) {
+  if (report?.source !== 'regression' || !Array.isArray(report.tests)) return [];
+  return [...new Set(report.tests.filter((test) => typeof test === 'string')
+    .map((test) => test.startsWith('dealkit|') ? 'dealkit' : test))];
+}
+
 /** A test whose regression report ended within this many days, and that fails again, goes to Eric, not to a new session. */
 export const REGRESSION_REFILE_DAYS = 7;
 

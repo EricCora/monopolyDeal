@@ -52,7 +52,8 @@ const onlyTests = option('--only')?.split(',').filter(Boolean);
 const changes = changesSince(checkout, base);
 let plan = makePlan({ changes, ...readSources(checkout), baseSources: baseSourcesFor(checkout, base, changes) });
 if (flag('--full')) plan = { ...plan, tier: 'full', dealkit: true, ui: { phone: plan.allTests, pad: plan.allTests }, reasons: ['--full: everything', ...plan.reasons] };
-const alsoTests = option('--also')?.split(',').filter(Boolean) ?? [];
+const also = option('--also') ?? process.env.MD_VERIFY_ALSO ?? '';
+const alsoTests = onlyTests ? [] : also.split(',').filter(Boolean);
 const requiredUi = Object.fromEntries(Object.values(DEVICES).map((name) => [name, alsoTests.flatMap((entry) => {
   if (entry === 'dealkit') return [];
   const [device, test] = entry.split('|');
