@@ -147,6 +147,27 @@ describe('tracing a change to the screens it shows on', () => {
     expect([...ids]).toEqual(['saves.inProgress']);
   });
 
+  it('uses only the identifiers of the changed part of a view, unless the part is its body', () => {
+    const sources = { 'apps/ios/App/Views/Home.swift': `import SwiftUI
+
+struct HomeView: View {
+    var body: some View {
+        VStack { continueCard; menu }
+    }
+
+    private var continueCard: some View {
+        Button("See All") {}.accessibilityIdentifier("home.seeAll")
+    }
+
+    private var menu: some View {
+        Button("Stats") {}.accessibilityIdentifier("home.stats")
+    }
+}
+` };
+    expect([...impactedIds(sources, [{ file: 'apps/ios/App/Views/Home.swift', lines: [9] }]).ids]).toEqual(['home.seeAll']);
+    expect([...impactedIds(sources, [{ file: 'apps/ios/App/Views/Home.swift', lines: [5] }]).ids].sort()).toEqual(['home.seeAll', 'home.stats']);
+  });
+
   it('follows a helper view up to the screen that shows it', () => {
     const { ids, via } = impactedIds(appSources, [{ file: 'apps/ios/App/Views/Home.swift', lines: [19] }]);
     expect([...ids]).toEqual(['saves.inProgress']);
