@@ -53,6 +53,13 @@ export function readResult(json) {
   };
 }
 
+/** Resume checks only when their pending fix survived the interruption. */
+export function resumeGate(status, commitsAhead) {
+  return status?.checksOnly && commitsAhead > 0
+    ? { outcome: 'fixed', summary: status.fixSummary ?? '' }
+    : null;
+}
+
 /**
  * What to do when a session ends without writing result.json: it ran out of time or crashed.
  * Committed work gets one short wrap-up turn rather than being thrown away; otherwise the report

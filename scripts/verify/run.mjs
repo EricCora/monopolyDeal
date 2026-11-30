@@ -10,7 +10,7 @@
  *   --base <ref>      compare with this commit instead of the branch point with master
  *   --json <file>     also write the result there
  *   --device phone|pad  only that device (with --only)
- *   --also A/b,C/d    UI tests that must run whatever the change (a regression report's failing tests)
+ *   --also A/b,C/d    UI tests that must pass (optionally prefixed with the simulator name and |)
  *
  * Tiers and their rules are in select.mjs; docs/verification.md explains them with measurements.
  * The last line is `VERIFY_RESULT {json}`. Exit 0: passed. 1: a check failed. 2: couldn't run (infrastructure).
@@ -22,7 +22,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, keepSimulatorBriefly, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
-import { DEVICES, plan as makePlan, reusable, reuseKey } from './select.mjs';
+import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -53,11 +53,15 @@ const changes = changesSince(checkout, base);
 let plan = makePlan({ changes, ...readSources(checkout), baseSources: baseSourcesFor(checkout, base, changes) });
 if (flag('--full')) plan = { ...plan, tier: 'full', dealkit: true, ui: { phone: plan.allTests, pad: plan.allTests }, reasons: ['--full: everything', ...plan.reasons] };
 const alsoTests = option('--also')?.split(',').filter(Boolean) ?? [];
+const requiredUi = Object.fromEntries(Object.values(DEVICES).map((name) => [name, alsoTests.flatMap((entry) => {
+  if (entry === 'dealkit') return [];
+  const [device, test] = entry.split('|');
+  return test === undefined ? [device] : device === name ? [test] : [];
+})]));
 if (alsoTests.length && !onlyTests) {
-  const uiAlso = alsoTests.filter((t) => t !== 'dealkit');
-  const add = (list) => [...new Set([...(list ?? []), ...uiAlso])].sort();
+  const add = (device) => [...new Set([...(plan.ui?.[device] ?? []), ...requiredUi[DEVICES[device]]])].sort();
   if (alsoTests.includes('dealkit')) plan = { ...plan, dealkit: true };
-  plan = { ...plan, tier: plan.tier === 'none' || plan.tier === 'quality' ? 'targeted' : plan.tier, ui: { phone: add(plan.ui?.phone), pad: add(plan.ui?.pad) }, reasons: [...plan.reasons, `--also ${alsoTests.join(', ')}: must run (they failed on master)`] };
+  plan = { ...plan, tier: plan.tier === 'none' || plan.tier === 'quality' ? 'targeted' : plan.tier, ui: { phone: add('phone'), pad: add('pad') }, reasons: [...plan.reasons, `--also ${alsoTests.join(', ')}: must run (they failed on master)`] };
 }
 if (onlyTests) {
   const device = option('--device');
@@ -87,7 +91,7 @@ const runKey = reuseKey({ tree, base, rules: toolHash.digest('hex').slice(0, 12)
 /** master's results are kept per commit and environment: a known failure under another Xcode proves nothing. */
 const masterKey = `${base}:${env}`;
 const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));
-const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui });
+const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
 const recordable = !dirty && !onlyTests;
 const runs = readJson('runs.json', {});
 if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
@@ -163,6 +167,13 @@ function finish(summary) {
   process.exit(summary.ok ? 0 : summary.infra ? 2 : 1);
 }
 
+for (const entry of alsoTests) {
+  const [device, test] = entry.split('|');
+  if (entry === 'dealkit') continue;
+  if ((test !== undefined && !Object.values(DEVICES).includes(device)) || !plan.allTests.includes(test ?? device)) {
+    fail(`Required UI test is missing or has an unknown device: ${entry}`);
+  }
+}
 if (plan.tier === 'none') finish(result);
 
 if (!onlyTests) {
@@ -216,13 +227,15 @@ if (deviceTests.length) {
     step(`UI tests on ${name}`, { ok: run.ok, seconds: run.seconds, boot: run.bootSeconds, tests: Object.keys(run.results).length, failed: run.failed, bundle: run.bundle });
     for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}`);
     if (run.failed.includes('*')) { log(run.output.slice(-4000)); result.failures[name] = ['*']; continue; }
-    if (!run.failed.length) continue;
+    const required = requiredUi[name];
+    const checksToRetry = [...new Set([...run.failed, ...requiredUiFailures(required, run.results)])];
+    if (!checksToRetry.length) continue;
     // Iterating on a test (--only): report it as it ran, without the rerun and master comparison the gate does.
     if (onlyTests) { result.failures[name] = run.failed; continue; }
     // A UI test can fail once on a busy Mac. Rerun the failures once before believing them.
-    const again = runUiTests({ checkout, cache, device: name, tests: run.failed, serverUrl: server.url });
-    const still = run.failed.filter((t2) => again.failed.includes(t2) || again.failed.includes('*') || again.results[t2]?.result !== 'Passed');
-    step(`rerun of ${run.failed.length} failure(s) on ${name}`, { ok: !still.length, seconds: again.seconds, failed: still });
+    const again = runUiTests({ checkout, cache, device: name, tests: checksToRetry, serverUrl: server.url });
+    const still = checksToRetry.filter((test) => again.failed.includes('*') || again.results[test]?.result !== 'Passed');
+    step(`rerun of ${checksToRetry.length} failure(s) on ${name}`, { ok: !still.length, seconds: again.seconds, failed: still });
     if (still.length) result.failures[name] = still;
   }
   server.stop();
@@ -241,7 +254,7 @@ if (deviceTests.length) {
     } else {
       result.failures = fresh;
       recordMaster(result);
-      fail(`UI tests fail here but not on master: ${JSON.stringify(fresh)}`);
+      fail(`Required or newly failing UI tests: ${JSON.stringify(fresh)}`);
     }
   }
 }
@@ -263,9 +276,11 @@ async function notOnMaster(failures) {
   for (const [device, tests] of Object.entries(failures)) {
     for (const test of tests) {
       const seen = known[masterKey]?.[device]?.[test];
-      if (seen === 'fail') continue;
-      if (seen === 'pass' || test === '*') (fresh[device] ??= []).push(test);
-      else (toRun[device] ??= []).push(test);
+      if (requiredUi[device]?.includes(test) || seen === 'pass' || test === '*') {
+        (fresh[device] ??= []).push(test);
+      } else if (seen !== 'fail') {
+        (toRun[device] ??= []).push(test);
+      }
     }
   }
   if (!Object.keys(toRun).length) return fresh;
@@ -277,14 +292,21 @@ async function notOnMaster(failures) {
   const { dir: baseCache } = cacheFor(baseline);
   const build = buildForTesting(baseline, baseCache);
   step('master build, to compare failures', { ok: build.ok, seconds: seconds(t) });
-  const bServer = await startServer(checkout, Number(process.env.DEAL_VERIFY_PORT ?? cacheFor(checkout).port) + 1);
+  const lockHash = createHash('sha256').update(readFileSync(join(baseline, 'package-lock.json'))).digest('hex');
+  const installed = join(baseline, 'node_modules/.verify-lock-hash');
+  if (!existsSync(installed) || readFileSync(installed, 'utf8') !== lockHash) {
+    const setup = spawnSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: baseline, stdio: 'inherit' });
+    if (setup.status !== 0) fail('Could not install dependencies to verify the baseline', true);
+    writeFileSync(installed, lockHash);
+  }
+  const bServer = await startServer(baseline, Number(process.env.DEAL_VERIFY_PORT ?? cacheFor(checkout).port) + 1);
   for (const [device, tests] of Object.entries(toRun)) {
     const run = build.ok ? runUiTests({ checkout: baseline, cache: baseCache, device, tests, serverUrl: bServer.url }) : { results: {}, failed: ['*'] };
     step(`the same tests on master, ${device}`, { ok: true, seconds: run.seconds, failed: run.failed });
     for (const test of tests) {
       const onMaster = run.results[test]?.result;
       const failedOnMaster = onMaster === 'Failed';
-      if (onMaster) ((known[masterKey] ??= {})[device] ??= {})[test] = failedOnMaster ? 'fail' : 'pass';
+      if (onMaster === 'Passed' || failedOnMaster) ((known[masterKey] ??= {})[device] ??= {})[test] = failedOnMaster ? 'fail' : 'pass';
       if (!failedOnMaster) (fresh[device] ??= []).push(test);
     }
   }

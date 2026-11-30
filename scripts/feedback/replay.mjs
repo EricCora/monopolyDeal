@@ -16,8 +16,8 @@
  *
  * Nothing is pushed to GitHub, deployed or installed. Verification state (MD_VERIFY_STATE) is the replay's own.
  */
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -88,16 +88,32 @@ const config = {
 writeFileSync(join(dir, 'config.json'), `${JSON.stringify(config, null, 1)}\n`, { mode: 0o600 });
 stamp(`watcher starting (one report, ${mirror ? 'pushing to the local mirror' : 'no push'})`);
 const started = Date.now();
-const watcher = spawnSync('node', [join(here, 'scripts/feedback/watcher.mjs'), '--once', ...(mirror ? [] : ['--no-push'])], { cwd: here, env: { ...process.env, FEEDBACK_CONFIG: join(dir, 'config.json'), MD_VERIFY_STATE: state }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-writeFileSync(join(dir, 'watcher.log'), `${watcher.stdout}${watcher.stderr}`);
+const watcherLog = join(dir, 'watcher.log');
+writeFileSync(watcherLog, '');
+const child = spawn('node', [join(here, 'scripts/feedback/watcher.mjs'), '--once', ...(mirror ? [] : ['--no-push'])], {
+  cwd: here,
+  env: { ...process.env, FEEDBACK_CONFIG: join(dir, 'config.json'), MD_VERIFY_STATE: state },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const stopWatcher = () => child.kill();
+process.on('SIGTERM', stopWatcher);
+process.on('SIGINT', stopWatcher);
+for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => appendFileSync(watcherLog, chunk));
+const watcherCode = await new Promise((done, fail) => {
+  child.once('close', done);
+  child.once('error', fail);
+});
+process.off('SIGTERM', stopWatcher);
+process.off('SIGINT', stopWatcher);
+const watchOutput = readFileSync(watcherLog, 'utf8');
 const minutes = Math.round((Date.now() - started) / 600) / 100;
-stamp(`watcher finished after ${minutes} min (exit ${watcher.status})`);
-console.log(watcher.stdout.split('\n').filter((l) => /^\d{4}-/.test(l)).map((l) => `  ${l.slice(0, 400)}`).join('\n'));
+stamp(`watcher finished after ${minutes} min (exit ${watcherCode})`);
+console.log(watchOutput.split('\n').filter((l) => /^\d{4}-/.test(l)).map((l) => `  ${l.slice(0, 400)}`).join('\n'));
 const status = await (await fetch(`${api}/status`, { headers: { 'X-Report-Key': key } })).json();
 console.log('\nWhat the phone would show:', JSON.stringify(status.reports[id], null, 1));
 
 // Where the time went, from the watcher's log and the verification record.
-const at = (re) => { const line = watcher.stdout.split('\n').find((l) => re.test(l)); return line ? Date.parse(line.slice(0, 24)) : null; };
+const at = (re) => { const line = watchOutput.split('\n').find((l) => re.test(l)); return line ? Date.parse(line.slice(0, 24)) : null; };
 const minutesBetween = (a, b) => (a && b ? Math.round((b - a) / 600) / 100 : null);
 const received = Date.parse(JSON.parse(execFileSync('git', ['-C', join(dir, 'remote.git'), 'show', `main:reports/${id}/report.json`], { encoding: 'utf8' })).receivedAt);
 const picked = at(/ work: /);

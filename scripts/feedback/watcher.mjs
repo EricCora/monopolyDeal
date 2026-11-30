@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
   LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, leftoverPids, sessionLeftovers, buildFromLog, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult,
-  nextWork, parseGitLog, placement, readResult, regressionFiling, retryStatus, stepFromEvent,
+  nextWork, parseGitLog, placement, readResult, regressionFiling, resumeGate, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -134,7 +134,7 @@ function updateIndex(change, message) {
 }
 
 /** Progress lines only mean something while a report is being fixed. */
-const DONE = { phase: undefined, step: undefined, stepAt: undefined };
+const DONE = { phase: undefined, step: undefined, stepAt: undefined, checksOnly: undefined, fixSummary: undefined };
 
 function setStatus(id, status) {
   const progress = status.state && status.state !== 'fixing' ? DONE : {};
@@ -346,7 +346,7 @@ function gate(id, path) {
   const verify = join(HERE, '../verify/run.mjs');
   // A regression report's fix must pass the tests that failed on master, whatever else it changed.
   let also = [];
-  try { also = (JSON.parse(readFileSync(join(path, '.feedback', id, 'report.json'), 'utf8')).tests ?? []).map((t) => (t.startsWith('dealkit|') ? 'dealkit' : t.split('|')[1])); } catch { /* not a regression report */ }
+  try { also = (JSON.parse(readFileSync(join(path, '.feedback', id, 'report.json'), 'utf8')).tests ?? []).map((t) => (t.startsWith('dealkit|') ? 'dealkit' : t)); } catch { /* not a regression report */ }
   const alsoArgs = also.length ? ['--also', [...new Set(also)].join(',')] : [];
   const planned = run('node', [verify, '--checkout', path, '--base', BASE, '--plan', ...alsoArgs], { cwd: path, check: false, timeoutMinutes: 5 });
   const tier = /tier (\w+)\./.exec(planned.output)?.[1] ?? 'unknown';
@@ -438,6 +438,7 @@ async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId,
       notify('Monopoly Deal: fix failed', result.summary);
       return;
     }
+    setStatus(id, { checksOnly: true, fixSummary: result.summary });
     const problem = verifyAndShip(id, path);
     if (problem?.infra) {
       // Not the fix's fault: try the checks again later, with the work kept, instead of sending the session after it.
@@ -457,6 +458,7 @@ async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId,
       if (config.push) cleanUp(id);
       return;
     }
+    setStatus(id, { ...DONE, phase: 'starting' });
     log(id, 'verification problem:', problem.slice(0, 400));
     prompt = `The watcher checked your work and it can't merge yet:\n\n${problem}\n\nFix this on the same branch, commit, and write result.json again.`;
   }
@@ -475,18 +477,18 @@ const RETRY_PROMPT = (summary) => `The watcher is trying this report again by it
 
 async function handleReport(id, resume, retry) {
   const existing = readIndex().reports[id];
-  if (retry) {
-    setStatus(id, { state: 'fixing', phase: 'starting', failure: undefined, retryAfter: undefined, retries: (existing?.retries ?? 0) + 1 });
+  if (retry || (resume && existing?.checksOnly)) {
+    setStatus(id, { state: 'fixing', phase: 'starting', failure: undefined, retryAfter: undefined, retries: (existing?.retries ?? 0) + Number(Boolean(retry)) });
     const place = prepareWorktree(id);
     const last = existing?.summary?.replace(/ It will try again.*$/, '') ?? '';
-    if (existing?.checksOnly && place.kept > 0) {
-      // Only the checks ran out of time: run them again on the kept fix, without waking the session.
+    const pendingFix = resumeGate(existing, place.kept);
+    if (pendingFix) {
       log(id, 'retrying the checks only');
-      setStatus(id, { checksOnly: undefined });
-      writeFileSync(join(place.reportDir, 'result.json'), JSON.stringify({ outcome: 'fixed', summary: existing.fixSummary ?? '' }));
+      writeFileSync(join(place.reportDir, 'result.json'), JSON.stringify(pendingFix));
       await driveFix(id, place, null, existing.sessionId, { sessionId: existing.sessionId, timedOut: false, events: 0, code: 0 });
       return;
     }
+    setStatus(id, { checksOnly: undefined, fixSummary: undefined });
     if (existing?.sessionId) {
       // The same session, if Claude still has it (it keeps what it learned); otherwise a fresh one on the kept work.
       const first = await runClaude(id, place.path, RETRY_PROMPT(last), existing.sessionId);

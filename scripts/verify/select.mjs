@@ -21,6 +21,11 @@ export const SMOKE_TESTS = [
 
 export const DEVICES = { phone: 'iPhone 18 Pro Max', pad: 'iPad Pro 13-inch (M5)' };
 
+/** An explicitly required check has to run and pass on the affected device. */
+export function requiredUiFailures(required, first, retry = {}) {
+  return required.filter((test) => first[test]?.result !== 'Passed' && retry[test]?.result !== 'Passed');
+}
+
 const TIER_RANK = { none: 0, quality: 1, dealkit: 2, targeted: 3, broad: 4, full: 5 };
 export const higherTier = (a, b) => (TIER_RANK[a] >= TIER_RANK[b] ? a : b);
 
