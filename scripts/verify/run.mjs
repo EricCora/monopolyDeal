@@ -16,8 +16,8 @@
  * The last line is `VERIFY_RESULT {json}`. Exit 0: passed. 1: a check failed. 2: couldn't run (infrastructure).
  */
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
@@ -35,7 +35,12 @@ const log = (...parts) => console.log(...parts);
 const state = process.env.MD_VERIFY_STATE ?? join(homedir(), 'Library/Application Support/MonopolyDealVerify');
 mkdirSync(state, { recursive: true });
 const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(join(state, file), 'utf8')); } catch { return fallback; } };
-const writeJson = (file, value) => writeFileSync(join(state, file), `${JSON.stringify(value, null, 1)}\n`);
+const writeJson = (file, value) => {
+  const path = join(state, file);
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(value, null, 1)}\n`);
+  renameSync(temporary, path);
+};
 
 // ---------- What changed, and what that needs ----------
 // MD_VERIFY_BASE: set by the report watcher for its fix sessions, so they measure against the gate's base.
@@ -91,6 +96,43 @@ if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
 }
 if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is not recorded for reuse; commit first so the gate can reuse it)');
 
+// Claim a run atomically so two simultaneous invocations cannot both begin the same checks.
+const attempt = randomUUID();
+const owner = { pid: process.pid, attempt };
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+if (recordable) {
+  const claimKey = createHash('sha256').update(JSON.stringify([checkout, runKey, planKey])).digest('hex').slice(0, 24);
+  let claim = join(state, `running-${claimKey}`);
+  for (;;) {
+    try {
+      symlinkSync(JSON.stringify(owner), claim);
+      process.on('exit', () => unlinkSync(claim));
+      const latest = readJson('runs.json', {})[runKey];
+      if (!flag('--force') && reusable(latest, planKey)) {
+        finish({ ok: true, reused: latest.at });
+      }
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+    let other;
+    try { other = JSON.parse(readlinkSync(claim)); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    if (isAlive(other.pid)) {
+      log('The same checks are already running for this code. Waiting for that result.');
+      while (isAlive(other.pid)) await new Promise((resolve) => setTimeout(resolve, 500));
+      const record = readJson('runs.json', {})[runKey];
+      if (record?.attempt === other.attempt && record.plan === planKey) {
+        finish({ ok: record.ok, reused: record.at, failures: record.failures, preExisting: record.preExisting, reason: record.reason });
+      }
+      log('That run ended without a result; checking again.');
+      try { readlinkSync(claim); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    }
+    // A killed owner may leave its claim. Contend for the same successor without racing to remove it.
+    claim = join(state, `running-${claimKey}-${other.attempt}`);
+  }
+}
+
 // ---------- Run ----------
 // Background work (the full suite on master) waits while sessions are verifying: it reads this mark.
 const markActivity = () => { if (!flag('--background')) writeJson('activity.json', { pid: process.pid, at: new Date().toISOString(), checkout }); };
@@ -111,7 +153,7 @@ function finish(summary) {
   summary.seconds = seconds(started);
   if (recordable && summary.reused === undefined && !summary.infra) {
     const all = readJson('runs.json', {});
-    all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier };
+    all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting };
     // Keep the newest 200.
     writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
   }
