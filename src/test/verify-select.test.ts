@@ -99,6 +99,10 @@ describe('which checks a path needs', () => {
     ['apps/ios/App/Views/Menus/HomeView.swift', 'targeted'],
     ['apps/ios/AppUITests/SmokeTests.swift', 'targeted'],
     ['src/engine/reducer.ts', 'broad'],
+    ['packages/shared/multiplayer.ts', 'targeted'],
+    ['packages/shared/protocol.ts', 'targeted'],
+    ['src/ai/rollout.ts', 'targeted'],
+    ['packages/shared/PROTOCOL_COMPATIBILITY.md', 'quality'],
     ['apps/ios/DealKit/Sources/DealEngine/Engine.swift', 'broad'],
     ['apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', 'full'],
     ['apps/ios/DealKit/Package.swift', 'full'],
@@ -115,7 +119,7 @@ describe('which checks a path needs', () => {
   });
 
   it('runs DealKit for rules, multiplayer, saves and the room server', () => {
-    for (const file of ['src/engine/a.ts', 'apps/ios/DealKit/Sources/DealOnline/Room.swift', 'apps/ios/DealKit/Sources/DealStats/Store.swift', 'apps/server/src/gameService.ts']) {
+    for (const file of ['src/engine/a.ts', 'apps/ios/DealKit/Sources/DealOnline/Room.swift', 'apps/ios/DealKit/Sources/DealStats/Store.swift', 'apps/server/src/gameService.ts', 'packages/shared/multiplayer.ts', 'packages/shared/protocol.ts', 'src/ai/rollout.ts']) {
       expect(classifyPath(file).dealkit).toBe(true);
     }
     expect(classifyPath('apps/ios/App/Views/Menus/HomeView.swift').dealkit).toBeFalsy();
