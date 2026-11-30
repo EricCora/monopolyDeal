@@ -298,3 +298,8 @@ When a SwiftUI member builds a view and shows identifiers the tests recognize, s
 ## 2026-11-30: An interrupted gate keeps the finished fix and requires its regression checks
 
 The watcher saves a pending gate before verifying a committed fix. A restart resumes checks on the kept commits. The gate requires each named background regression test to pass on the device that reported it, even if the baseline already failed it. Baseline comparisons get the baseline room server and its own dependencies so they don't exercise the candidate server.
+
+
+## 2026-11-30: The report submission test taps the first line of the note
+
+The isolated iPhone submission failed before the HTTP request. XCTest located the landscape form's multiline field, then reported that the center tap left it without keyboard focus. The test now taps inside the first line and keeps the same typing, send and cleared-note assertions.

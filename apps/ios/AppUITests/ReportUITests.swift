@@ -49,7 +49,9 @@ final class ReportUITests: XCTestCase {
 
         // Sends a real report when a test run asks for one (see scripts/feedback/README.md).
         if let text = ProcessInfo.processInfo.environment["REPORT_E2E_NOTE"], !text.isEmpty {
-            note.tap()
+            // Place the insertion point in the first line. The multiline field's center
+            // can land in its empty region in landscape without focusing the keyboard.
+            note.coordinate(withNormalizedOffset: CGVector(dx: 0.10, dy: 0.20)).tap()
             note.typeText(text)
             app.buttons["report.send"].tap()
             // A sent report clears the note field.
