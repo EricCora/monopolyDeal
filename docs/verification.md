@@ -177,7 +177,14 @@ The fix session's own verification was cut off at about 30 minutes during the iP
 
 The room playthrough matched `timer.slider`, an identifier shared with local setup, although the change was to local seat order. The selector kept the wider coverage because the setup view body changed. The measured 10-to-30-minute goal was reached on See All. This broader replay took longer even in the final gate.
 
-<!-- ACCEPTANCE-REGRESSION -->
+## Background regression demo
+
+An isolated two-test iPhone baseline passed at `17dfa25`. The mirror advanced to a planted bug at `821cc26` that removed the refresh after undoing a save deletion. The background check observed the save test fail twice, in 101.9 and 50.0 seconds, while the menu test passed. After admission, detection and report filing took 6 minutes. AgentRunner deferred the run earlier when the idle simulator left memory pressure high.
+
+The watcher filed one report, and the fix session restored the refresh at `79e3c93`. The final watcher gate required the reported iPhone check and ran seven selected checks per device. All passed, including an iPad retry after XCTest could not tap Delete on the first attempt. The gate took 14 min 59 s. From picking up the report to publishing `fixed` and offering the build from the local mirror took **23 min 28 s**.
+
+Feeding the same failure to the filing policy with the saved in-progress report returned “already on it.” With the completed status, it returned “needs you” and declined another automatic fix. The live demo exercised the real regression runner, report generation, watcher-owned verification and Git mirror publication.
+
 
 ## Planted regressions
 Five bugs were planted on throwaway branches (`plant/*`, never merged), one per kind of risk. Each went through `npm run verify` exactly as the report gate runs it, against this branch.
@@ -219,4 +226,6 @@ Five bugs were planted on throwaway branches (`plant/*`, never merged), one per 
 
 - On the 8 GB Mac, overlapping two full TypeScript runs with the inherited simulator gate caused timing failures. Serial reruns passed on the historical replay base (677 tests) and on this branch (`npm run verify` on the quality tier, 723 tests, 66.9 seconds including lint and build).
 
-<!-- ACCEPTANCE-LIMITS -->
+- macOS maintenance sleep interrupted an overnight quality run and caused four test timeouts. The serial retry passed all 728 tests, lint and build. The regression demo used a temporary sleep assertion and released it on completion.
+- The full-suite timing comes from the earlier benchmark with the optimized iOS runner. The last watcher and selector changes were exercised through the replays, the end-to-end regression demo and the quality suite. A fresh comprehensive run at the final tip remains unmeasured.
+- Production deployment and a physical iPhone install were outside these isolated runs. The original inbox reports and their recovered worktrees were preserved.
