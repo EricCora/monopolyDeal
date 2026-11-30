@@ -179,7 +179,26 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
       const key = `${file}:${span.start}`;
       const type = types.find((t) => t.file === file && t.start === span.start);
       if (typeIsNew(span)) { if (!seen.has(key)) via.push(`${span.name} is new: traced through the changed code that uses it`); seen.add(key); continue; }
-      if (type.ids.length) { type.ids.forEach((id) => ids.add(id)); if (!seen.has(key)) via.push(`${span.name} shows ${type.ids.length} identifiers`); seen.add(key); continue; }
+      // Narrow view builders and keep the entire screen for shared state, actions, and body.
+      if (type.ids.length) {
+        const part = swiftMembers(text, span).find((m) => line >= m.start && line <= m.end);
+        const partText = part ? slice(text, part) : '';
+        const viewBuilder = part && new RegExp(`\\b(?:var ${part.name}\\s*:|func ${part.name}\\([^\\n]*?\\)\\s*->)\\s*some View\\s*\\{`).test(partText);
+        if (viewBuilder && !GENERIC_MEMBERS.has(part.name)) {
+          const own = new Set([...shown(partText), ...rendered({ text: partText })]);
+          if (own.size) {
+            own.forEach((id) => ids.add(id));
+            if (!seen.has(`${key}:${part.name}`)) via.push(`${span.name}.${part.name} shows ${own.size} identifiers`);
+            seen.add(`${key}:${part.name}`);
+            continue;
+          }
+        }
+        const all = new Set([...type.ids, ...rendered(type)]);
+        all.forEach((id) => ids.add(id));
+        if (!seen.has(key)) via.push(`${span.name} shows ${all.size} identifiers`);
+        seen.add(key);
+        continue;
+      }
       const down = rendered(type);
       if (down.size && !seen.has(`${key}:down`)) { seen.add(`${key}:down`); down.forEach((id) => ids.add(id)); via.push(`${span.name} builds views showing ${down.size} identifiers`); }
       const member = swiftMembers(text, span).find((m) => line >= m.start && line <= m.end);
