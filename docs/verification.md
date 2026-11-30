@@ -39,6 +39,12 @@ Measured 2026-11-29: the full `npm run ios:verify` as handed over (`ff2ab61`, wh
 - `npm run quality` (lint 7 s, 662 TypeScript tests 23 s, type-check 6 s, web build 2 s) and `npm ci` (3 s) were never the problem.
 
 
+### The lower-level checks
+
+The serial Swift benchmark log records every test duration. The largest classes were engine conformance at 108.2 seconds, online integration at 85.0 seconds and engine fuzzing at 82.3 seconds. The 1,000-game conformance replay alone took 108.1 seconds. The lobby disconnect recovery test took 30.2 seconds because it waits for the real disconnect window.
+
+In a serially scheduled run of the current branch's TypeScript quality tier, lint, Vitest and build took 65.1 seconds in total. The three longest test files were engine fuzzing (30.4 seconds, 5 tests), engine conformance (27.5 seconds, 2 tests) and the app integration suite (27.2 seconds, 61 tests). Vitest overlaps files, so those durations cannot be added to get wall time. The known timings and raw Swift and iOS results are in [the benchmark logs](handoff/2026-11-30-fast-verify/bench/).
+
 ## After
 ### The whole suite, same 29 tests on each device
 Measured 2026-11-29/30 with `npm run ios:verify` on this branch, run the same way as the "before" run.
