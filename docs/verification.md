@@ -6,10 +6,70 @@ Measured on Eric's M1 MacBook Pro, 8 GB, Xcode 27 and iOS 27 simulators, 2026-11
 `npm run verify` reads a change and runs what it needs. A web change gets `quality` (about 40 s). An iOS screen change gets `quality`, then the UI tests that reach the changed code plus a five-test smoke set, on iPhone and then iPad. Rules, multiplayer and saves add DealKit. Rule changes add the whole UI suite on iPhone. Build settings, the verification tooling, and anything the rules can't place get everything. Fix sessions, ordinary sessions and the report watcher's gate all use the same command. The gate reuses a session's pass for the same commit. After a fix ships, the watcher runs the whole suite on `master` in the background, a chunk at a time between reports, and files a report if something newly breaks.
 
 ## Before (the pipeline as handed over)
-<!-- BEFORE -->
+Measured 2026-11-29: the full `npm run ios:verify` as handed over (`ff2ab61`, which is `master` plus the watcher fixes), in a new checkout, with nothing else running.
+
+| Step | Time |
+|---|---|
+| Room server, DealKit (47 s build, 319 s of tests run one after another), app build | 7 min |
+| UI tests, iPhone 18 Pro Max (29 tests) | 70 min |
+| UI tests, iPad Pro 13-inch (29 tests) | 80 min |
+| **Whole suite** | **2 h 37 min** |
+
+- Failures: the lobby drag test on both devices, the home-screen audit on both ("the app has no process ID": a launch failure), and `testAMatchInTheHistoryOpensItsLogAndReplay` on iPhone. All three are on `master` too: this checkout has no app changes.
+- **Four tests took most of it:** they play whole games through the screen. They took 51 of 67 test-minutes on iPhone (76%) and 63 of 77 on iPad (81%).
+
+| Test | iPhone | iPad |
+|---|---|---|
+| `GameplayUITests/testClassicGamePlaysToAWinner` | 17.9 min | 17.5 min |
+| `GameplayUITests/testNoMercyGamePlaysToAWinner` | 15.4 min | 15.9 min |
+| `PlaytestRoundTests/testLocalGameScreens` | 12.3 min | 12.7 min |
+| `PlaytestRoundTests/testRoomWithABotAndTheLobbyBetweenMatches` | 5.7 min | 16.8 min |
+| the other 25 | 16.2 min | 14.5 min |
+
+**What a report cost end to end (from the AgentRunner session's replays, 2026-11-28 to 29):**
+- See All: 21 minutes of fixing, then 2 h 50 min of checks.
+- Rearrange players: about 3.5 hours from pickup to "fixed".
+
+**Why it took so long:**
+- **Every iOS change ran every UI test on both devices.** Each failure was then rerun, and run again on `master` in a second checkout built from cold.
+- **Each new fix worktree built from cold:** DealKit 6.3 min and the app 61 s (measured).
+- **The session ran `npm run quality` and its own UI tests with `--only`,** which built and ran both devices again. The gate then repeated all of it.
+- **The game-playing tests decided each move with about a dozen accessibility queries.** Each query walks the whole screen's tree; `isSafelyHittable` takes two snapshots per control.
+- **Simulators:** the iPhone stayed booted through the whole iPad run, on 8 GB.
+- `npm run quality` (lint 7 s, 662 TypeScript tests 23 s, type-check 6 s, web build 2 s) and `npm ci` (3 s) were never the problem.
+
 
 ## After
-<!-- AFTER -->
+### The whole suite, same 29 tests on each device
+Measured 2026-11-29/30 with `npm run ios:verify` on this branch, run the same way as the "before" run.
+
+| Step | Before | After |
+|---|---|---|
+| DealKit (147 tests) | 319 s, one class at a time | 134 s, classes in parallel |
+| App build | in a cold checkout, 61 s | incremental, 7 s |
+| UI tests, iPhone | 70 min | 27 min |
+| UI tests, iPad | 80 min | 26 min |
+| **Whole suite** | **2 h 37 min** | **56 min** |
+| Failures | drag test (both), home audit (both), match history (iPhone) | drag test (iPhone; see below) |
+
+**Per test (minutes; ✓ passed, ✗ failed):**
+
+| Test | iPhone before | iPhone after | iPad before | iPad after |
+|---|---|---|---|---|
+| `testClassicGamePlaysToAWinner` | 17.9 ✓ | 2.1 ✓ | 17.5 ✓ | 1.8 ✓ |
+| `testNoMercyGamePlaysToAWinner` | 15.4 ✓ | 1.2 ✓ | 15.9 ✓ | 1.5 ✓ |
+| `testLocalGameScreens` | 12.3 ✓ | 2.2 ✓ | 12.7 ✓ | 2.5 ✓ |
+| `testRoomWithABotAndTheLobbyBetweenMatches` | 5.7 ✓ | 5.4 ✓ | 16.8 ✓ | 4.0 ✓ |
+| `testHomeScreenPassesTheAudit` | 4.2 ✗ | 0.6 ✓ | 1.7 ✗ | 1.6 ✓ |
+| `testAMatchInTheHistoryOpensItsLogAndReplay` | 1.7 ✗ | 1.9 ✓ | 2.0 ✓ | 2.0 ✓ |
+| `testTheHostHoldsABotAndDragsItToTheTop` | 0.3 ✗ | 0.6 ✗ | 0.4 ✗ | 0.6 ✓ |
+| the other 22 (each within ±0.3 min of before) | 9.9 | 10.8 | 10.4 | 10.8 |
+
+- **Coverage is the same.** The same 29 tests ran on each device (two device-specific tests skip on the other device, as before), with the same assertions. The game tests make the same moves through the same controls; they decide each move from one snapshot instead of a dozen queries. The drag test gained assertions.
+- **The game-playing optimization, measured on its own** (the four tests alone, before against after, on the same Mac): iPhone 51.3 → 8.9 min, iPad 62.9 → 13.7 min. The two "plays to a winner" tests print their step count and time (`playToFinish: N steps in S s`).
+- **The home audit:** it failed before because the app had no process ID. That was the first test after a cold simulator boot, and it waited 4 minutes. Now the runner boots the simulator before testing, and it passed on both devices.
+
+<!-- AFTER-REPORTS -->
 
 ## The tiers
 Chosen by `scripts/verify/select.mjs` from the diff against where the branch left `master`. `npm run verify -- --plan` prints the choice and every reason. Each tier includes the ones above it.
