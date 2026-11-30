@@ -50,7 +50,8 @@ export function classifyPath(file) {
     [/^apps\/ios\/DealKit\/Sources\/DealStats\//, { tier: 'targeted', dealkit: true, ui: 'impact', ids: ['saves.', 'stats.', 'home.continue', 'match.', 'replay.'], area: 'saves and stats (Swift)' }],
     [/^apps\/ios\/DealKit\/Tests\//, { tier: 'dealkit', dealkit: true, area: 'Swift package tests' }],
     [/^apps\/ios\/DealKit\//, { tier: 'full', area: 'Swift package (unrecognised part)' }],
-    [/^(apps\/server\/|api\/)/, { tier: 'targeted', dealkit: true, ui: 'impact', ids: ['online.', 'room.'], area: 'room server (the iOS online tests play against it)' }],
+    [/^packages\/shared\/.*\.ts$/, { tier: 'targeted', dealkit: true, ui: 'impact', ids: ['online.', 'room.', 'nearby.'], area: 'shared multiplayer protocol' }],
+    [/^(apps\/server\/|api\/|src\/ai\/)/, { tier: 'targeted', dealkit: true, ui: 'impact', ids: ['online.', 'room.'], area: 'room server or its bot logic (the iOS online tests play against it)' }],
     // The app: its UI tests are found from what the changed code shows on screen.
     [/^apps\/ios\/AppUITests\/.*\.swift$/, { tier: 'targeted', ui: 'self', area: 'iOS UI tests' }],
     [/^apps\/ios\/App\/Assets\.xcassets\//, { tier: 'targeted', ui: 'smoke', area: 'iOS assets' }],
