@@ -103,7 +103,7 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 
 
 ## Replays of the two original reports
-The first See All replay used the broader selector. The watcher picked it up about 4 seconds after submission. The fix was committed about 6 minutes after pickup. The session spent about an hour in total, including multiple verification invocations, before handing it to the gate. No reusable result had been saved. The gate selected 22 tests on each device and retried two failures on each. The watcher stopped before publishing a verdict and kept both commits.
+The first See All replay used the broader selector. The watcher picked it up about 4 seconds after submission. The fix was committed about 6 minutes after pickup. The session spent about an hour in total, including multiple verification invocations, before handing it to the gate. No reusable result had been saved. The gate selected 22 tests on each device and retried two failures on each. The watcher stopped before publishing a verdict and kept both commits. The abandoned verification process was stopped after capturing its result bundles, so it released the shared lock.
 
 | First See All attempt | iPhone | iPad |
 |---|---:|---:|
@@ -112,6 +112,10 @@ The first See All replay used the broader selector. The watcher picked it up abo
 | Still failing after retry | Match history and lobby drag | Lobby drag |
 
 These times come from Xcode result bundles and exclude builds, boot and baseline comparison. Replanning that same fix with the member-aware selector selects six tests per device, including the See All regression test and five smoke tests. The preserved rearrange-players fix selects 12 per device, including its turn-order test, the smoke set and tests that use the changed setup screen and its children.
+
+## Restart recovery
+
+A local fixture used the real report API and watcher, with a stand-in fix session and local Git mirror. The API accepted the report with HTTP 201. The watcher wrote `fixing` with phase `checks` and started the gate. Stopping the watcher with SIGKILL ended its check process. A restart reused the same committed fix, retried checks, published `fixed` and offered the build. The mirror moved to that commit. The fix session was invoked once.
 
 <!-- ACCEPTANCE-REPLAYS -->
 
@@ -152,5 +156,7 @@ Five bugs were planted on throwaway branches (`plant/*`, never merged), one per 
 - The lobby drag test is still intermittent. The room playthrough varied from 2.3 to 8.5 minutes after optimization. Its bot game starts without a fixed seed.
 - A cold iPhone test took 129 to 200 seconds on this Mac, compared with 54 seconds on a booted simulator. An idle simulator held about 3.4 GB.
 - The Vercel deployment sample was 34 to 37 seconds from push to ready. Render time and real-phone install time have no measurement in this benchmark. Acceptance uses a local inbox and a bare Git mirror.
+
+- On the 8 GB Mac, overlapping two full TypeScript runs with the inherited simulator gate caused timing failures. Serial reruns passed on the historical replay base (677 tests) and on this branch (`npm run verify` on the quality tier, 723 tests, 66.9 seconds including lint and build).
 
 <!-- ACCEPTANCE-LIMITS -->
