@@ -117,6 +117,10 @@ These times come from Xcode result bundles and exclude builds, boot and baseline
 
 A local fixture used the real report API and watcher, with a stand-in fix session and local Git mirror. The API accepted the report with HTTP 201. The watcher wrote `fixing` with phase `checks` and started the gate. Stopping the watcher with SIGKILL ended its check process. A restart reused the same committed fix, retried checks, published `fixed` and offered the build. The mirror moved to that commit. The fix session was invoked once.
 
+## iPhone report submission
+
+`ReportUITests/testButtonOpensTheReportSheetOverTheTable` ran on the iPhone 18 Pro Max simulator against the local report handler. The first run stopped before sending because XCTest did not focus the multiline field in landscape. The retry tapped inside the first line, kept the original assertions, and passed. The endpoint returned HTTP 201 and stored both `report.json` and `screenshot.jpg` in the local Git inbox. Build and test took 169 seconds with the existing build directory. The simulator accepted the loopback HTTP URL with the shipping transport settings.
+
 <!-- ACCEPTANCE-REPLAYS -->
 
 ## Planted regressions
