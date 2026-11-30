@@ -84,7 +84,7 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 
 **How UI tests are chosen (no list to maintain):**
 - Each UI test is indexed by the screen identifiers it touches (`"home.seeAll"`), including those of the helpers it calls.
-- A changed view contributes the identifiers it shows, and those of the views it builds, two levels down. Only identifiers some test touches count: an SF Symbol name like `"cpu.fill"` looks the same but isn't one.
+- A change inside a view-building member can use that member's identifiers and the views it builds, two levels down. Changes to the view's body, shared state or actions use the whole view. Only identifiers some test touches count: an SF Symbol name like `"cpu.fill"` looks the same but isn't one.
 - Model code, and views that show nothing a test touches, are traced upwards through the types that use what changed, until something a test touches is found.
 - Code that is new since the base isn't traced, because its callers are in the same diff.
 - Existing code that no screen reaches (the app's root, a service) escalates to broad.
@@ -93,7 +93,7 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 
 **Results are never checked twice:**
 - A pass is recorded under the tree, the base, the rules (a hash of `scripts/verify`) and the environment (Xcode, simulator runtime, macOS, Node, Swift). Any change reruns the checks, and uncommitted work is never recorded.
-- The watcher's gate therefore reuses the fix session's own `npm run verify`.
+- The watcher's gate reuses the fix session's own `npm run verify`. An identical concurrent run in the same checkout waits for the active result. A two-process fixture verified one successful run and one failing run with its normal retry. Both callers got the same verdict.
 - `master`'s per-test results are kept per commit and environment. They come from the background run and from earlier comparisons, so a failure is compared with `master` without running `master` again.
 
 **Sharing the Mac:**
@@ -103,7 +103,17 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 
 
 ## Replays of the two original reports
-<!-- REPLAYS -->
+The first See All replay used the broader selector. The watcher picked it up about 4 seconds after submission. The fix was committed about 6 minutes after pickup. The session spent about an hour in total, including multiple verification invocations, before handing it to the gate. No reusable result had been saved. The gate selected 22 tests on each device and retried two failures on each. The watcher stopped before publishing a verdict and kept both commits.
+
+| First See All attempt | iPhone | iPad |
+|---|---:|---:|
+| 22 selected tests, summed test time | 801 s | 1,437 s |
+| Two retry tests, summed test time | 121 s | 103 s |
+| Still failing after retry | Match history and lobby drag | Lobby drag |
+
+These times come from Xcode result bundles and exclude builds, boot and baseline comparison. Replanning that same fix with the member-aware selector selects six tests per device, including the See All regression test and five smoke tests. The preserved rearrange-players fix selects 12 per device, including its turn-order test, the smoke set and tests that use the changed setup screen and its children.
+
+<!-- ACCEPTANCE-REPLAYS -->
 
 ## Planted regressions
 Five bugs were planted on throwaway branches (`plant/*`, never merged), one per kind of risk. Each went through `npm run verify` exactly as the report gate runs it, against this branch.
@@ -138,4 +148,9 @@ Five bugs were planted on throwaway branches (`plant/*`, never merged), one per 
 
 
 ## Limits and what isn't measured
-<!-- LIMITS -->
+- Selector tracing uses Swift declaration spans and accessibility identifiers. It widens the plan when it cannot place existing code. The full background suite remains the backstop for interactions across screens.
+- The lobby drag test is still intermittent. The room playthrough varied from 2.3 to 8.5 minutes after optimization. Its bot game starts without a fixed seed.
+- A cold iPhone test took 129 to 200 seconds on this Mac, compared with 54 seconds on a booted simulator. An idle simulator held about 3.4 GB.
+- The Vercel deployment sample was 34 to 37 seconds from push to ready. Render time and real-phone install time have no measurement in this benchmark. Acceptance uses a local inbox and a bare Git mirror.
+
+<!-- ACCEPTANCE-LIMITS -->

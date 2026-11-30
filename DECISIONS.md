@@ -289,3 +289,12 @@ Both real reports so far (20261118-235940-rno7, 20261127-080654-vpgu) hit the 90
 - **DealKit:** `swift test --parallel`, with results read from its xUnit file (in parallel, the log names neither passes nor failures). Measured: all 147 tests in 134 s, against 327 s one after another; a run that reports no tests isn't a pass. The conformance replay already used half the cores, so it's still the longest class.
 - **Simulators:** measured with one short UI test on iPhone: 129 to 200 s from a shut-down simulator, 54 s from a booted one. An idle booted simulator holds about 3.4 GB of the 8 GB (free memory 72% → 30%). So the last one stays up for 10 minutes (a session's check is followed by the gate's, or one background chunk by the next), a run starts with whichever device is booted, and only one is ever booted.
 - **Rejected:** keeping simulators booted all the time (the memory), shortening the server's 20-second disconnect window for the two 30-second DealKit tests (production code, and in parallel they don't set the wall time).
+
+
+## 2026-11-30: A view member can narrow checks, and duplicate invocations share a verdict
+
+When a SwiftUI member builds a view and shows identifiers the tests recognize, select its checks and those of the child views it builds. Body, shared state and actions still select the entire view. The same See All diff went from 22 to six tests on each device. An atomic claim joins identical runs in one checkout and returns the active run's verdict. The fixer waits for the final verification result before handing off to the watcher.
+
+## 2026-11-30: An interrupted gate keeps the finished fix and requires its regression checks
+
+The watcher saves a pending gate before verifying a committed fix. A restart resumes checks on the kept commits. The gate requires each named background regression test to pass on the device that reported it, even if the baseline already failed it. Baseline comparisons get the baseline room server and its own dependencies so they don't exercise the candidate server.
