@@ -27,7 +27,7 @@ Build and maintain Monopoly Deal for web and iOS, with local pass-and-play, prac
 - To check any change, web or iOS: `npm run verify`. It chooses the checks from the change (`-- --plan` shows them), takes AgentRunner's heavy lock around simulators, and reuses a pass for the same commit. `npm run ios:verify` is the whole iOS suite (over an hour on this Mac); the report watcher runs it on `master` in the background, so you shouldn't need to
 - After a change to turn-by-turn storage, once deployed: `npm run verify:turn-live`
 
-Always run `npm run test` after logic changes. Run `npm run build` before finishing larger refactors.
+Always run `npm run test` after logic changes. Run `npm run build` before finishing larger refactors. For work started by the feedback watcher, use focused checks while editing. The watcher runs the final `npm run verify` gate after it receives the committed fix.
 
 ## 3) Source Of Truth
 

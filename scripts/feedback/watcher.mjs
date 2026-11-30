@@ -482,7 +482,7 @@ function failInfra(id, summary, extra = {}) {
   if (!/try again by itself/.test(status.summary)) notify('Monopoly Deal: fix stopped', status.summary.slice(0, 160));
 }
 
-const RETRY_PROMPT = (summary) => `The watcher is trying this report again by itself. Last time: "${summary}". Your earlier commits are on this branch and any uncommitted edits are still in the worktree: keep what is good. Keep to the time guidance in your instructions (about 60 minutes): commit, run \`npm run verify\` once, write result.json. If a gesture-based UI test is unreliable on one device, test the same behaviour another way (for example an accessibility action or a button the gesture also has), never by weakening the test.`;
+const RETRY_PROMPT = (summary) => `The watcher is trying this report again by itself. Last time: "${summary}". Your earlier commits are on this branch and any uncommitted edits are still in the worktree: keep what is good. Use focused checks while editing. Commit and write result.json so the watcher can run the final gate within its own time limit. If a gesture-based UI test is unreliable on one device, test the same behaviour another way (for example an accessibility action or a button the gesture also has), never by weakening the test.`;
 
 async function handleReport(id, resume, retry) {
   const existing = readIndex().reports[id];
