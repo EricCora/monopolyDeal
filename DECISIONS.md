@@ -303,3 +303,12 @@ The watcher saves a pending gate before verifying a committed fix. A restart res
 ## 2026-11-30: The report submission test taps the first line of the note
 
 The isolated iPhone submission failed before the HTTP request. XCTest located the landscape form's multiline field, then reported that the center tap left it without keyboard focus. The test now taps inside the first line and keeps the same typing, send and cleared-note assertions.
+
+
+## 2026-11-30: The watcher owns the final report gate
+
+The rearrange-players replay lost its in-progress verification after the fix session reached its 30-minute shell limit, even though the iPhone checks had passed. The fix session now runs focused checks, commits and returns the fix to the watcher. The watcher runs the same automatic plan with its own deadline. Ordinary coding sessions still use the same verification command. A regression report's required test and device are available to both entry points.
+
+## 2026-11-30: Room protocol and server bot code trigger cross-platform checks
+
+The Swift room client mirrors the TypeScript protocol, and the room server imports the TypeScript bot. Edits to those inputs now select DealKit and relevant multiplayer UI checks on both simulators. The compatibility documentation remains a web quality check.

@@ -3,7 +3,7 @@
 Measured on Eric's M1 MacBook Pro, 8 GB, Xcode 27 and iOS 27 simulators, 2026-11-29. Spec: `docs/specs/2026-11-29-fast-verify.md`. Decisions: `DECISIONS.md` (2026-11-29).
 
 ## In one paragraph
-`npm run verify` reads a change and runs what it needs. A web change gets `quality` (about 40 s). An iOS screen change gets `quality`, then the UI tests that reach the changed code plus a five-test smoke set, on iPhone and then iPad. Rules, multiplayer and saves add DealKit. Rule changes add the whole UI suite on iPhone. Build settings, the verification tooling, and anything the rules can't place get everything. Fix sessions, ordinary sessions and the report watcher's gate all use the same command. The gate reuses a session's pass for the same commit. After a fix ships, the watcher runs the whole suite on `master` in the background, a chunk at a time between reports, and files a report if something newly breaks.
+`npm run verify` reads a change and runs what it needs. A web change gets `quality` (about 40 s). An iOS screen change gets `quality`, then the UI tests that reach the changed code plus a five-test smoke set, on iPhone and then iPad. Rules, multiplayer and saves add DealKit. Rule changes add the whole UI suite on iPhone. Build settings, the verification tooling, and anything the rules can't place get everything. Ordinary sessions and the report watcher's gate use the same command. Report fix sessions run focused checks while editing and hand committed fixes to the watcher. An existing exact pass can still be reused. After a fix ships, the watcher runs the whole suite on `master` in the background, a chunk at a time between reports, and files a report if something newly breaks.
 
 ## Before (the pipeline as handed over)
 Measured 2026-11-29: the full `npm run ios:verify` as handed over (`ff2ab61`, which is `master` plus the watcher fixes), in a new checkout, with nothing else running.
@@ -83,7 +83,7 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 | Tier | When | What runs |
 |---|---|---|
 | quality | always | `npm run quality`: lint, 700+ TypeScript tests (engine, fuzz, conformance traces, app, watcher, selector), web build. About 40 s. |
-| DealKit | Swift rules, bots, saves (`DealStats`), multiplayer (`DealOnline`, `DealNearby`), the room server, `src/engine` | The Swift package tests on macOS, no simulator: conformance with 1,000 recorded TypeScript games, fuzzing, bots, saves, and online matches against a real room server. |
+| DealKit | Swift rules, bots, saves, multiplayer, shared room protocol, the room server and its bot logic, `src/engine` | The Swift package tests on macOS, no simulator: conformance with 1,000 recorded TypeScript games, fuzzing, bots, saves, and online matches against a real room server. |
 | targeted | any app or UI test change | The UI tests that reach the changed code, plus the smoke set, on iPhone then iPad. |
 | broad | rules (`src/engine`, `DealEngine`, `DealAI`), deleted app files, anything it can't trace | Every UI test on iPhone, the targeted set on iPad, and DealKit. |
 | full | build settings (`.pbxproj`, `Info.plist`, schemes, `Package.swift`), the verification tooling, any path no rule knows | Everything on both devices. |
@@ -97,9 +97,9 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 - A changed UI test runs itself. A changed helper in a test file runs every test in that file.
 - **Smoke set** (about 2 minutes per device): `testMenusOpen`, `testPassAndPlayHidesHandsUntilRevealed`, `testSavedGameSurvivesRelaunch`, `testCreatesAnOnlineRoom` and `testTappingACardStillOpensItsOptions`. Together they cover launch, every menu, a local turn, a save across relaunch, an online room, and the hand.
 
-**Results are never checked twice:**
+**Verification results can be reused:**
 - A pass is recorded under the tree, the base, the rules (a hash of `scripts/verify`) and the environment (Xcode, simulator runtime, macOS, Node, Swift). Any change reruns the checks, and uncommitted work is never recorded.
-- The watcher's gate reuses the fix session's own `npm run verify`. An identical concurrent run in the same checkout waits for the active result. A two-process fixture verified one successful run and one failing run with its normal retry. Both callers got the same verdict.
+- The watcher owns final verification and can reuse an exact pass when one already exists. An identical concurrent run in the same checkout waits for the active result. A two-process fixture verified one successful run and one failing run with its normal retry. Both callers got the same verdict.
 - `master`'s per-test results are kept per commit and environment. They come from the background run and from earlier comparisons, so a failure is compared with `master` without running `master` again.
 
 **Sharing the Mac:**
@@ -155,7 +155,29 @@ The first targeted invocation retried two different failures in the historical w
 
 All 12 checks passed. Device wall time includes runner, app and device overhead. The web regression failed before the implementation and passed after it.
 
-<!-- ACCEPTANCE-REPLAYS -->
+## Fresh rearrange-players replay
+
+The watcher resumed the fix after the T3 Code interruption and published `fixed` at local mirror commit `3ad92b1`. Pickup to fixed was **71 min 38 s**, versus about **3 h 30 min** in the earlier replay. The final gate took **31 min 16 s**, including web quality and 11 UI checks per device. All 22 UI checks passed.
+
+The fix session's own verification was cut off at about 30 minutes during the iPad run, so it never wrote a reusable result. The watcher ran the complete plan under its own deadline. The final workflow assigns that gate to the watcher from the start, with the agent running focused checks while editing. This timing includes both the T3 interruption and the canceled verification. No separate clean timing for this report under the final handoff policy was measured.
+
+| Selected UI test | iPhone | iPad |
+|---|---:|---:|
+| Creates an online room | 47.9 s | 29.4 s |
+| Opens the menus | 25.5 s | 24.9 s |
+| Hides hands until revealed | 25.1 s | 20.2 s |
+| Shows rent and timer controls | 16.5 s | 11.1 s |
+| Restores a save after relaunch | 31.2 s | 22.1 s |
+| Plays and replays a speed game | 117.9 s | 112.1 s |
+| Opens card options on tap | 23.3 s | 19.5 s |
+| Moves a bot to the start of the local turn order | 23.5 s | 15.7 s |
+| Opens a log and replay from match history | 134.0 s | 116.1 s |
+| Plays a local game | 136.4 s | 163.3 s |
+| Plays an online room with a bot | 348.6 s | 180.0 s |
+
+The room playthrough matched `timer.slider`, an identifier shared with local setup, although the change was to local seat order. The selector kept the wider coverage because the setup view body changed. The measured 10-to-30-minute goal was reached on See All. This broader replay took longer even in the final gate.
+
+<!-- ACCEPTANCE-REGRESSION -->
 
 ## Planted regressions
 Five bugs were planted on throwaway branches (`plant/*`, never merged), one per kind of risk. Each went through `npm run verify` exactly as the report gate runs it, against this branch.
