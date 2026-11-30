@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
   missingResult, gateOutcome, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
-  regressionFiling, resumeGate, MAX_REGRESSION_REPORTS_PER_DAY,
+  regressionChecks, regressionFiling, resumeGate, MAX_REGRESSION_REPORTS_PER_DAY,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -337,5 +337,13 @@ describe('interrupted gate', () => {
       .toEqual({ outcome: 'fixed', summary: 'Fixed the bug' });
     expect(resumeGate({ checksOnly: true, fixSummary: 'Fixed the bug' }, 0)).toBeNull();
     expect(resumeGate({ phase: 'fixing', sessionId: 'a' }, 2)).toBeNull();
+  });
+});
+
+describe('regression verification context', () => {
+  it('keeps the device for UI checks and requires DealKit for Swift failures', () => {
+    expect(regressionChecks({ source: 'regression', tests: ['iPad Pro 13-inch (M5)|GameplayUITests/testMenusOpen', 'dealkit|ExampleTests/testSave', 'dealkit|ExampleTests/testLoad'] }))
+      .toEqual(['iPad Pro 13-inch (M5)|GameplayUITests/testMenusOpen', 'dealkit']);
+    expect(regressionChecks({ source: 'web', tests: ['dealkit|ExampleTests/testSave'] })).toEqual([]);
   });
 });
