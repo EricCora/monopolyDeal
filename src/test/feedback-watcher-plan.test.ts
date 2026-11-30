@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
   missingResult, gateOutcome, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
-  regressionFiling, MAX_REGRESSION_REPORTS_PER_DAY,
+  regressionFiling, resumeGate, MAX_REGRESSION_REPORTS_PER_DAY,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -328,5 +328,14 @@ describe('filing reports for failures the background run finds on master', () =>
     expect(result.file).toEqual([]);
     expect(result.held[0].why).toContain('2 automatic reports today');
     expect(MAX_REGRESSION_REPORTS_PER_DAY).toBe(2);
+  });
+});
+
+describe('interrupted gate', () => {
+  it('recovers a finished session only when its committed fix was kept', () => {
+    expect(resumeGate({ checksOnly: true, fixSummary: 'Fixed the bug' }, 2))
+      .toEqual({ outcome: 'fixed', summary: 'Fixed the bug' });
+    expect(resumeGate({ checksOnly: true, fixSummary: 'Fixed the bug' }, 0)).toBeNull();
+    expect(resumeGate({ phase: 'fixing', sessionId: 'a' }, 2)).toBeNull();
   });
 });

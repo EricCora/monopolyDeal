@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  classifyPath, idLiterals, idsMatch, impactedIds, indexUiTests, plan, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
+  classifyPath, idLiterals, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
@@ -366,5 +366,19 @@ describe('what counts as part of a change', () => {
     expect(notPartOfAChange('.feedback/20261129-120000-abcd/report.json')).toBe(true);
     expect(notPartOfAChange('.ar/results/x.json')).toBe(true);
     expect(notPartOfAChange('src/App.tsx')).toBe(false);
+  });
+});
+
+describe('required regression tests', () => {
+  it('requires each named check to pass on the affected device, including after a retry', () => {
+    const required = ['passed', 'passedOnRetry', 'failed', 'skipped', 'missing'];
+    const first = {
+      passed: { result: 'Passed' },
+      passedOnRetry: { result: 'Failed' },
+      failed: { result: 'Failed' },
+      skipped: { result: 'Skipped' },
+    };
+    expect(requiredUiFailures(required, first, { passedOnRetry: { result: 'Passed' } }))
+      .toEqual(['failed', 'skipped', 'missing']);
   });
 });
