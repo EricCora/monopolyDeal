@@ -121,6 +121,34 @@ A local fixture used the real report API and watcher, with a stand-in fix sessio
 
 `ReportUITests/testButtonOpensTheReportSheetOverTheTable` ran on the iPhone 18 Pro Max simulator against the local report handler. The first run stopped before sending because XCTest did not focus the multiline field in landscape. The retry tapped inside the first line, kept the original assertions, and passed. The endpoint returned HTTP 201 and stored both `report.json` and `screenshot.jpg` in the local Git inbox. Build and test took 169 seconds with the existing build directory. The simulator accepted the loopback HTTP URL with the shipping transport settings.
 
+## Fresh See All replay
+
+The app report was replayed from the historical build with the new verification tooling. The watcher published `fixed` and offered the build from its local mirror at `260254c`.
+
+| Stage | Measured time |
+|---|---:|
+| Submission to pickup | 5.4 s |
+| Coding session, including all its checks | 25 min 25 s |
+| Standalone iPhone check during the session | 8 min 53 s, including lock wait, cold build and app launch |
+| First targeted invocation, which stopped on web tests | 1 min 47 s |
+| Successful targeted invocation | 11 min 44 s |
+| Gate and local mirror push | 3.2 s |
+| **Pickup to fixed** | **25 min 34 s, down from about 3 h 11 min** |
+
+The first targeted invocation retried two different failures in the historical web suite while the submission test occupied the Mac. The next invocation passed without an app change between the runs. It reused the iOS build, which took 1.7 seconds to update. The watcher reused the complete pass and ran no UI tests again.
+
+| Selected UI test | iPhone | iPad |
+|---|---:|---:|
+| Creates an online room | 21.4 s | 120.8 s |
+| Opens the menus | 25.0 s | 50.9 s |
+| Hides hands until revealed | 26.7 s | 26.8 s |
+| Restores a save after relaunch | 39.6 s | 36.2 s |
+| See All lists the in-progress game | 35.5 s | 31.5 s |
+| Opens card options on tap | 17.2 s | 16.1 s |
+| **Device wall time** | **204.6 s** | **427.8 s** |
+
+All 12 checks passed. Device wall time includes runner, app and device overhead. The web regression failed before the implementation and passed after it.
+
 <!-- ACCEPTANCE-REPLAYS -->
 
 ## Planted regressions
