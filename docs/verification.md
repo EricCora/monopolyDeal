@@ -106,7 +106,36 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 <!-- REPLAYS -->
 
 ## Planted regressions
-<!-- PLANTS -->
+Five bugs were planted on throwaway branches (`plant/*`, never merged), one per kind of risk. Each went through `npm run verify` exactly as the report gate runs it, against this branch.
+
+| Plant | Kind of change | Plan chosen | Caught by | Time to the verdict |
+|---|---|---|---|---|
+| A: `AppModel.restoreSlot` stops refreshing the list | shared state, reached only through the model | targeted: 7 UI tests per device | `testDeletingSavesNeedsNoDialogAndUndoBringsThemBack` on both devices, twice each, passing on `master` | 23 min (8.5 of them running `master`, which the background run's record normally answers) |
+| B: `DealStore.restoreSlot` loses the slot | saves (DealKit) | targeted + DealKit | `StatsAndStoreTests/testADeletedSlotComesBackUnchanged` | 3.2 min |
+| C: the Swift hand limit off by one | rules (Swift) | broad + DealKit | `EngineConformanceTests/testRecordedGamesReplayIdentically` | 1.6 min |
+| D: the TypeScript hand limit off by one, bundle rebuilt | rules (TypeScript), cross-platform | broad + DealKit | `engine-conformance.test.ts` in `quality` | 1 min |
+| F: web Saved Games hides the game in progress | web only | quality | 3 Saved Games tests in `quality` | 1 min |
+
+**What the plants found in the selector, before any of these passed:**
+- **Plant A at first selected the whole suite.** `AppModel` called `store.restoreSlot(`, so it was taken as a user of its own member, and tracing spread everywhere. A type isn't its own user now (tested).
+- **First drafts of D and F were caught for the wrong reason.** D was stopped by the out-of-date API bundle check, and F by lint on a constant condition. Both were rewritten as realistic changes, and the right tests caught them.
+
+**Probing real files found these too (fixed, each with a unit test):**
+- `PlayerAvatar` and `AppModel` were taken for screens because of strings like `"cpu.fill"`.
+- An edited one-line property in `PromptPanel` looked like new code.
+- `PromptPanel`'s own prompts live in child panels, which weren't counted.
+- The app's root fell through to the smoke set instead of escalating.
+
+| A change to | Plan now |
+|---|---|
+| `SavedGamesView` | 7 tests per device |
+| `SetupView` | 9 |
+| `AppModel.saveToNewSlot` | 7 |
+| `PromptPanel` | 21 |
+| `CardView`, `PlayerAvatar`, `NearbyVault` | broad (used too widely to narrow) |
+| `MonopolyDealApp` | broad |
+| a `.pbxproj` or `Info.plist`, or an unknown path | full |
+
 
 ## Limits and what isn't measured
 <!-- LIMITS -->
