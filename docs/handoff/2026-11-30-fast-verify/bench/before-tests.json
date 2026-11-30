@@ -1,0 +1,238 @@
+{
+ "phone": {
+  "AccessibilityAuditTests/testHomeScreenPassesTheAudit": [
+   "Failed",
+   252.92600095272064
+  ],
+  "AccessibilityAuditTests/testTablePassesTheAudit": [
+   "Passed",
+   33.820828914642334
+  ],
+  "GameplayUITests/testClassicGamePlaysToAWinner": [
+   "Passed",
+   1074.719370007515
+  ],
+  "GameplayUITests/testCreatesAnOnlineRoom": [
+   "Passed",
+   24.31517803668976
+  ],
+  "GameplayUITests/testDeletingSavesNeedsNoDialogAndUndoBringsThemBack": [
+   "Passed",
+   45.43399000167847
+  ],
+  "GameplayUITests/testHandCardNamesStayOnScreen": [
+   "Passed",
+   14.897399067878723
+  ],
+  "GameplayUITests/testHoldingTheHandDoesNotPlayACard": [
+   "Passed",
+   30.240725994110107
+  ],
+  "GameplayUITests/testIPadTableWorksInLandscape": [
+   "Skipped",
+   0.15434110164642334
+  ],
+  "GameplayUITests/testMenusOpen": [
+   "Passed",
+   21.165823936462402
+  ],
+  "GameplayUITests/testNoMercyGamePlaysToAWinner": [
+   "Passed",
+   923.6164499521255
+  ],
+  "GameplayUITests/testOpponentsTurnOffersNoDrawOrEndTurn": [
+   "Passed",
+   24.236298084259033
+  ],
+  "GameplayUITests/testPassAndPlayHidesHandsUntilRevealed": [
+   "Passed",
+   15.66145396232605
+  ],
+  "GameplayUITests/testPhoneTableNeverShowsTheUprightLayoutWhileTurning": [
+   "Passed",
+   12.086320042610168
+  ],
+  "GameplayUITests/testRentAndTimerControlsAppear": [
+   "Passed",
+   10.137115001678467
+  ],
+  "GameplayUITests/testRetryPlaysFromTheRecordedTurnAndReturnsToThePausedReplay": [
+   "Passed",
+   40.63559901714325
+  ],
+  "GameplayUITests/testSavedGameSurvivesRelaunch": [
+   "Passed",
+   25.336117029190063
+  ],
+  "GameplayUITests/testSeeAllListsTheGameInProgress": [
+   "Passed",
+   28.08080005645752
+  ],
+  "GameplayUITests/testSpeedGameRunsItsClockThenABotMovesAndTheGameCanBeWatchedBack": [
+   "Passed",
+   111.11404693126678
+  ],
+  "GameplayUITests/testTappingACardStillOpensItsOptions": [
+   "Passed",
+   20.084532022476196
+  ],
+  "GodModeUITests/testHoldingTheTableTogglesChoosingTheDraw": [
+   "Passed",
+   59.95479893684387
+  ],
+  "PlaytestRoundTests/testAMatchInTheHistoryOpensItsLogAndReplay": [
+   "Failed",
+   99.15020203590393
+  ],
+  "PlaytestRoundTests/testLocalGameScreens": [
+   "Passed",
+   737.1041909456253
+  ],
+  "PlaytestRoundTests/testRoomWithABotAndTheLobbyBetweenMatches": [
+   "Passed",
+   339.0369189977646
+  ],
+  "ReportUITests/testButtonOpensTheReportSheetOverTheTable": [
+   "Passed",
+   23.56760799884796
+  ],
+  "ReportUITests/testButtonStaysHiddenWhenSwitchedOff": [
+   "Passed",
+   7.155792951583862
+  ],
+  "ReportUITests/testInstalledBuildReopensTheSavedGame": [
+   "Passed",
+   27.218604922294617
+  ],
+  "ReportUITests/testNewerBuildListsWhatItBrings": [
+   "Passed",
+   11.052788972854614
+  ],
+  "ReportUITests/testOlderBuildIsNotOfferedAndAFixShowsItsProgress": [
+   "Passed",
+   12.564028024673462
+  ],
+  "TurnOrderUITests/testTheHostHoldsABotAndDragsItToTheTop": [
+   "Failed",
+   17.876261949539185
+  ]
+ },
+ "pad": {
+  "AccessibilityAuditTests/testHomeScreenPassesTheAudit": [
+   "Failed",
+   102.56801104545593
+  ],
+  "AccessibilityAuditTests/testTablePassesTheAudit": [
+   "Passed",
+   58.37079095840454
+  ],
+  "GameplayUITests/testClassicGamePlaysToAWinner": [
+   "Passed",
+   1049.6949549913406
+  ],
+  "GameplayUITests/testCreatesAnOnlineRoom": [
+   "Passed",
+   23.333806037902832
+  ],
+  "GameplayUITests/testDeletingSavesNeedsNoDialogAndUndoBringsThemBack": [
+   "Passed",
+   40.770097970962524
+  ],
+  "GameplayUITests/testHandCardNamesStayOnScreen": [
+   "Skipped",
+   0.19446802139282227
+  ],
+  "GameplayUITests/testHoldingTheHandDoesNotPlayACard": [
+   "Passed",
+   41.92348802089691
+  ],
+  "GameplayUITests/testIPadTableWorksInLandscape": [
+   "Passed",
+   16.28668200969696
+  ],
+  "GameplayUITests/testMenusOpen": [
+   "Passed",
+   22.225605010986328
+  ],
+  "GameplayUITests/testNoMercyGamePlaysToAWinner": [
+   "Passed",
+   955.2993899583817
+  ],
+  "GameplayUITests/testOpponentsTurnOffersNoDrawOrEndTurn": [
+   "Passed",
+   21.773720026016235
+  ],
+  "GameplayUITests/testPassAndPlayHidesHandsUntilRevealed": [
+   "Passed",
+   16.861392974853516
+  ],
+  "GameplayUITests/testPhoneTableNeverShowsTheUprightLayoutWhileTurning": [
+   "Skipped",
+   0.08914399147033691
+  ],
+  "GameplayUITests/testRentAndTimerControlsAppear": [
+   "Passed",
+   10.711936950683594
+  ],
+  "GameplayUITests/testRetryPlaysFromTheRecordedTurnAndReturnsToThePausedReplay": [
+   "Passed",
+   41.46730601787567
+  ],
+  "GameplayUITests/testSavedGameSurvivesRelaunch": [
+   "Passed",
+   22.387749075889587
+  ],
+  "GameplayUITests/testSeeAllListsTheGameInProgress": [
+   "Passed",
+   28.222105026245117
+  ],
+  "GameplayUITests/testSpeedGameRunsItsClockThenABotMovesAndTheGameCanBeWatchedBack": [
+   "Passed",
+   110.4754079580307
+  ],
+  "GameplayUITests/testTappingACardStillOpensItsOptions": [
+   "Passed",
+   19.59530794620514
+  ],
+  "GodModeUITests/testHoldingTheTableTogglesChoosingTheDraw": [
+   "Passed",
+   67.65031802654266
+  ],
+  "PlaytestRoundTests/testAMatchInTheHistoryOpensItsLogAndReplay": [
+   "Passed",
+   118.44355809688568
+  ],
+  "PlaytestRoundTests/testLocalGameScreens": [
+   "Passed",
+   759.299791097641
+  ],
+  "PlaytestRoundTests/testRoomWithABotAndTheLobbyBetweenMatches": [
+   "Passed",
+   1008.3618069887161
+  ],
+  "ReportUITests/testButtonOpensTheReportSheetOverTheTable": [
+   "Passed",
+   26.473483085632324
+  ],
+  "ReportUITests/testButtonStaysHiddenWhenSwitchedOff": [
+   "Passed",
+   7.6829739809036255
+  ],
+  "ReportUITests/testInstalledBuildReopensTheSavedGame": [
+   "Passed",
+   22.37448000907898
+  ],
+  "ReportUITests/testNewerBuildListsWhatItBrings": [
+   "Passed",
+   11.058279037475586
+  ],
+  "ReportUITests/testOlderBuildIsNotOfferedAndAFixShowsItsProgress": [
+   "Passed",
+   13.14701497554779
+  ],
+  "TurnOrderUITests/testTheHostHoldsABotAndDragsItToTheTop": [
+   "Failed",
+   26.07899510860443
+  ]
+ }
+}

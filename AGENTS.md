@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> **Work in progress (2026-11-30):** fast, change-sized verification is on branch `feature/fast-verify`. Read `docs/handoff/2026-11-30-fast-verify.md` before continuing it.
+
 This file is the default operating guide for coding agents working in this repository.
 
 ## 1) Mission
