@@ -86,7 +86,7 @@ const config = {
   ...(mirror ? { repo, base: 'origin/master', push: true } : { base, push: false }),
 };
 writeFileSync(join(dir, 'config.json'), `${JSON.stringify(config, null, 1)}\n`, { mode: 0o600 });
-stamp('watcher starting (one report, no push)');
+stamp(`watcher starting (one report, ${mirror ? 'pushing to the local mirror' : 'no push'})`);
 const started = Date.now();
 const watcher = spawnSync('node', [join(here, 'scripts/feedback/watcher.mjs'), '--once', ...(mirror ? [] : ['--no-push'])], { cwd: here, env: { ...process.env, FEEDBACK_CONFIG: join(dir, 'config.json'), MD_VERIFY_STATE: state }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 writeFileSync(join(dir, 'watcher.log'), `${watcher.stdout}${watcher.stderr}`);
