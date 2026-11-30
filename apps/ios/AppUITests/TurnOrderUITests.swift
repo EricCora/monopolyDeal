@@ -53,6 +53,9 @@ final class TurnOrderUITests: XCTestCase {
         XCTAssertTrue(host.contains("Host"), host)
         XCTAssertNotEqual(lastBot, host)
 
+        // Each seat says its place in the turn order (the number before its name; VoiceOver reads "1st").
+        XCTAssertEqual(onScreen().map { $0.value as? String }, ["1st", "2nd", "3rd"])
+
         let screenshotBefore = XCTAttachment(screenshot: app.screenshot())
         screenshotBefore.name = "before"
         screenshotBefore.lifetime = .keepAlways
@@ -71,6 +74,7 @@ final class TurnOrderUITests: XCTestCase {
         expectation(for: moved, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
         XCTAssertEqual(onScreen()[1].label, host)
+        XCTAssertEqual(onScreen().map { $0.value as? String }, ["1st", "2nd", "3rd"], "The places follow the new order")
 
         let screenshotAfter = XCTAttachment(screenshot: app.screenshot())
         screenshotAfter.name = "after"

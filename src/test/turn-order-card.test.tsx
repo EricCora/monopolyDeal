@@ -33,6 +33,16 @@ describe('turn order card', () => {
     expect(screen.getByRole('button', { name: 'Move Eric earlier' })).toBeDisabled();
   });
 
+  it('numbers each seat by its place, renumbers after a move, and needs no instructions', () => {
+    const onReorder = vi.fn();
+    const { container } = render(<TurnOrderCard seats={seats} onReorder={onReorder} />);
+    const numbers = () => [...container.querySelectorAll('.turn-order-row')].map((row) => [row.querySelector('.turn-order-position')?.textContent, row.getAttribute('data-seat-id')]);
+    expect(numbers()).toEqual([['1', 'p1'], ['2', 'p2'], ['3', 'p3']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Anna earlier' }));
+    expect(numbers()).toEqual([['1', 'p1'], ['2', 'p3'], ['3', 'p2']]);
+    expect(container.textContent).not.toMatch(/drag to change/i);
+  });
+
   it('follows the server when a seat joins', () => {
     const { rerender } = render(<TurnOrderCard seats={seats.slice(0, 2)} onReorder={vi.fn()} />);
     rerender(<TurnOrderCard seats={seats} onReorder={vi.fn()} />);

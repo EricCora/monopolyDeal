@@ -582,34 +582,40 @@ struct RoomLobbyView: View {
                 let players = turnOrderShown(view.players, pending: pendingOrder)
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(players) { player in
-                        rosterRow(player, view)
+                        rosterRow(player, view, order: players, reorder: players.count > 1 ? { setOrder($0, view) } : nil)
                             .padding(.vertical, 4)
                             .contentShape(Rectangle())
                     }
                     .reorderable()
                 }
                 .reorderContainer(for: RoomPlayer.self) { difference in
-                    let order = difference.reordered(players.map(\.id))
-                    guard order != view.players.map(\.id) else { return }
-                    pendingOrder = order
-                    app.feedback(.tap)
-                    Task {
-                        await match.connection.run { client, session, _ in try await client.setSeatOrder(session, order: order) }
-                        pendingOrder = nil
-                    }
+                    setOrder(difference.reordered(players.map(\.id)), view)
                 }
                 .onChange(of: view.players.map(\.id)) { pendingOrder = nil }
-                if view.players.count > 1 { TurnOrderHint() }
             } else {
-                ForEach(view.players) { player in rosterRow(player, view) }
+                ForEach(view.players) { player in rosterRow(player, view, order: view.players, reorder: nil) }
             }
         }
         .padding(14)
         .glassPanel(cornerRadius: 18)
     }
 
-    private func rosterRow(_ player: RoomPlayer, _ view: RoomView) -> some View {
-        HStack(spacing: 10) {
+    /// Sends the host's new turn order, showing it until the room answers.
+    private func setOrder(_ order: [PlayerId], _ view: RoomView) {
+        guard order != view.players.map(\.id) else { return }
+        pendingOrder = order
+        app.feedback(.tap)
+        Task {
+            await match.connection.run { client, session, _ in try await client.setSeatOrder(session, order: order) }
+            pendingOrder = nil
+        }
+    }
+
+    /// One player, numbered by their place in the turn order (`order`, as shown). `reorder` is set for the host.
+    private func rosterRow(_ player: RoomPlayer, _ view: RoomView, order: [RoomPlayer], reorder: (([PlayerId]) -> Void)?) -> some View {
+        let position = (order.firstIndex { $0.id == player.id } ?? 0) + 1
+        return HStack(spacing: 10) {
+            TurnPosition(position: position)
             PlayerAvatar(name: player.name, isBot: player.isBot == true)
             Text(player.name)
                 .font(.subheadline.weight(.bold))
@@ -641,8 +647,10 @@ struct RoomLobbyView: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(SoftWhite(0.55))
             }
+            if reorder != nil { ReorderGrip() }
         }
         .accessibilityElement(children: .combine)
+        .turnOrderAccessibility(position: position, ids: order.map(\.id), reorder: reorder)
         .accessibilityIdentifier("room.player")
     }
 

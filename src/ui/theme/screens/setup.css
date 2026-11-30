@@ -382,6 +382,12 @@
   flex: none;
 }
 
+/* The first seat plays first: its number keeps the accent, the others are quieter (as on iOS). */
+.turn-order-row:not(:first-child) .turn-order-position {
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.85);
+}
+
 .turn-order-name {
   flex: 1;
   min-width: 0;

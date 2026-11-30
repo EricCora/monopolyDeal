@@ -3,6 +3,9 @@
 ## 2026-11-27: Turn order for local games
 
 On New Game, players and bots can be put in any turn order before the deal: hold a player card and drag it on iOS, or use the Turn Order card on the web. The top player goes first. See `DECISIONS.md`.
+## 2026-11-29: Lobbies number the turn order
+
+Room and nearby lobbies number each player by their place in the turn order: 1 (in gold) goes first. The host's rows carry a grip to show they can be dragged, so the instructions under the list are gone, on iOS and the web. With VoiceOver, each player is read with their place ("1st"), and the host has Move Earlier and Move Later actions.
 
 ## 2026-11-18: Host sets the turn order
 

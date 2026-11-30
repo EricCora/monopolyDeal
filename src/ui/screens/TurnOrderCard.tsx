@@ -136,7 +136,6 @@ export function TurnOrderCard({ seats, disabled = false, onReorder }: TurnOrderC
   return (
     <section className="multiplayer-entry-card turn-order-card" aria-label="Turn order">
       <p className="setup-stage-label">Turn Order</p>
-      <p className="menu-note">Hold a player and drag to change who goes when. The top player goes first.</p>
       <ol ref={listRef} className="turn-order-list" data-dragging={live ? 'true' : undefined}>
         {shown.map((id, index) => {
           const seat = byId.get(id)!;

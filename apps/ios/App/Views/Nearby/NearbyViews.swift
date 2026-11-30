@@ -338,7 +338,7 @@ private struct NearbyLobbyView: View {
             if let host, !view.started {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(view.seats) { seat in
-                        seatRow(seat)
+                        seatRow(seat, reorder: view.seats.count > 1 ? { order in app.feedback(.tap); host.reorder(order) } : nil)
                             .padding(.vertical, 4)
                             .contentShape(Rectangle())
                     }
@@ -348,17 +348,19 @@ private struct NearbyLobbyView: View {
                     app.feedback(.tap)
                     host.reorder(difference.reordered(view.seats.map(\.id)))
                 }
-                if view.seats.count > 1 { TurnOrderHint() }
             } else {
-                ForEach(view.seats) { seat in seatRow(seat) }
+                ForEach(view.seats) { seat in seatRow(seat, reorder: nil) }
             }
         }
         .padding(14)
         .glassPanel(cornerRadius: 18)
     }
 
-    private func seatRow(_ seat: NearbySeat) -> some View {
-        HStack(spacing: 10) {
+    /// One seat, numbered by its place in the turn order. `reorder` is set for the host, who can move it.
+    private func seatRow(_ seat: NearbySeat, reorder: (([PlayerId]) -> Void)?) -> some View {
+        let position = (view.seats.firstIndex { $0.id == seat.id } ?? 0) + 1
+        return HStack(spacing: 10) {
+            TurnPosition(position: position)
             PlayerAvatar(name: seat.name, isBot: seat.isBot)
             Text(seat.name)
                 .font(.subheadline.weight(.bold))
@@ -387,8 +389,10 @@ private struct NearbyLobbyView: View {
                 }
                 .accessibilityLabel("Remove \(seat.name)")
             }
+            if reorder != nil { ReorderGrip() }
         }
         .accessibilityElement(children: .combine)
+        .turnOrderAccessibility(position: position, ids: view.seats.map(\.id), reorder: reorder)
         .accessibilityIdentifier("nearby.seat")
     }
 

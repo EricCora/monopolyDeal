@@ -25,11 +25,58 @@ func turnOrderShown<Seat: Identifiable>(_ seats: [Seat], pending: [Seat.ID]?) ->
     return ordered.count == seats.count ? ordered : seats
 }
 
-/// The hint under a roster the host can reorder.
-struct TurnOrderHint: View {
+/// The ids with the one at `index` moved `step` places (-1 earlier, 1 later), or nil at either end.
+func movingSeat<ID: Equatable>(_ ids: [ID], at index: Int, by step: Int) -> [ID]? {
+    let target = index + step
+    guard ids.indices.contains(index), ids.indices.contains(target) else { return nil }
+    var next = ids
+    next.swapAt(index, target)
+    return next
+}
+
+/// "1st", "2nd", "3rd": a seat's place in the turn order, as VoiceOver reads it.
+func turnOrdinal(_ position: Int) -> String {
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .ordinal
+    return formatter.string(from: NSNumber(value: position)) ?? "\(position)"
+}
+
+/// A seat's place in the turn order, before its name. The first seat, who plays first, is gold.
+struct TurnPosition: View {
+    var position: Int
+
     var body: some View {
-        Label("Hold a player and drag to change the turn order. The top player goes first.", systemImage: "arrow.up.arrow.down")
-            .font(.caption)
-            .foregroundStyle(SoftWhite(0.7))
+        Text("\(position)")
+            .font(.caption.weight(.heavy).monospacedDigit())
+            .foregroundStyle(position == 1 ? AnyShapeStyle(Color.black.opacity(0.8)) : AnyShapeStyle(SoftWhite(0.85)))
+            .frame(width: 22, height: 22)
+            .background(Circle().fill(position == 1 ? Palette.gold : Color.white.opacity(0.14)))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The grip on a row the host can drag: the standard sign that rows reorder.
+struct ReorderGrip: View {
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(SoftWhite(0.45))
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// The row's place for VoiceOver, and, for the host, Move Earlier and Move Later actions:
+    /// the same change as a drag, without the gesture.
+    func turnOrderAccessibility<ID: Equatable>(position: Int, ids: [ID], reorder: (([ID]) -> Void)?) -> some View {
+        self
+            .accessibilityValue(turnOrdinal(position))
+            .accessibilityHint(reorder == nil ? "" : "Hold and drag to change the turn order.")
+            .accessibilityActions {
+                if let reorder {
+                    if let earlier = movingSeat(ids, at: position - 1, by: -1) { Button("Move Earlier") { reorder(earlier) } }
+                    if let later = movingSeat(ids, at: position - 1, by: 1) { Button("Move Later") { reorder(later) } }
+                }
+            }
     }
 }
