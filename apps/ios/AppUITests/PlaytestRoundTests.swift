@@ -30,10 +30,20 @@ final class PlaytestRoundTests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
+    private func firstPromptButton(_ firstUsable: ([String]) -> String?) -> String? {
+        firstUsable(["confirm.play", "chooser.0", "action.draw", "payment.auto", "payment.submit", "counter.allow", "forced.give.0", "forced.take.0"])
+    }
+
+    func testPaymentSubmitsAnExistingSelectionBeforeSelectingAgain() {
+        let available = Set(["payment.auto", "payment.submit"])
+        XCTAssertEqual(firstPromptButton { $0.first(where: available.contains) }, "payment.submit")
+        XCTAssertEqual(firstPromptButton { $0.first(where: { $0 == "payment.auto" }) }, "payment.auto")
+    }
+
     /// One move for this seat, if it has one, decided from one look at the screen (`ScreenLook`).
     private func playAStep() {
         let look = ScreenLook(app)
-        if let id = look.firstButton(["confirm.play", "chooser.0", "action.draw", "payment.auto", "payment.submit", "counter.allow", "forced.give.0", "forced.take.0"]) {
+        if let id = firstPromptButton(look.firstButton) {
             tapWhereItIs(app.buttons[id])
             return
         }
