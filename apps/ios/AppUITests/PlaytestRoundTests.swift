@@ -31,7 +31,10 @@ final class PlaytestRoundTests: XCTestCase {
     }
 
     private func firstPromptButton(_ firstUsable: ([String]) -> String?) -> String? {
-        firstUsable(["confirm.play", "chooser.0", "action.draw", "payment.auto", "payment.submit", "counter.allow", "forced.give.0", "forced.take.0"])
+        firstUsable([
+            "confirm.play", "chooser.0", "action.draw", "payment.submit",
+            "payment.auto", "counter.allow", "forced.give.0", "forced.take.0",
+        ])
     }
 
     func testPaymentSubmitsAnExistingSelectionBeforeSelectingAgain() {
@@ -108,9 +111,16 @@ final class PlaytestRoundTests: XCTestCase {
         app.buttons["setup.start"].tap()
         XCTAssertTrue(app.staticTexts["postgame.winner"].waitForExistence(timeout: 240))
         app.buttons["postgame.done"].tap()
-        // The game was started from New Game, so that's the screen it returns to.
-        let back = app.buttons["BackButton"]
-        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        // Wait for the game cover to dismiss and for the iPhone to rotate back.
+        // The navigation button can exist behind the cover before it can receive the tap.
+        let back = app.navigationBars["New Game"].buttons["BackButton"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard !self.app.buttons["postgame.done"].exists, isSafelyHittable(back) else { return false }
+            guard UIDevice.current.userInterfaceIdiom == .phone else { return true }
+            guard let frame = try? self.app.windows.firstMatch.snapshot().frame else { return false }
+            return frame.height > frame.width
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
         back.tap()
         let stats = app.buttons["home.stats"]
         XCTAssertTrue(stats.waitForExistence(timeout: 5))

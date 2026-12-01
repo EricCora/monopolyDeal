@@ -312,3 +312,10 @@ The rearrange-players replay lost its in-progress verification after the fix ses
 ## 2026-11-30: Room protocol and server bot code trigger cross-platform checks
 
 The Swift room client mirrors the TypeScript protocol, and the room server imports the TypeScript bot. Edits to those inputs now select DealKit and relevant multiplayer UI checks on both simulators. The compatibility documentation remains a web quality check.
+
+
+## 2026-11-30: The playthrough submits an already selected payment
+
+On iPhone the pre-release room playthrough looked up Auto-Select 133 times and never looked up Pay. Once the payment was ready, Auto-Select still won the driver's priority check. The driver now prefers the enabled Pay button, with Auto-Select available to choose cards when payment is still disabled. A focused regression test reproduced the wrong priority before the fix.
+
+The same release gate caught a match-history navigation failure. The failure hierarchy showed the portrait New Game screen still open after the test tapped Back. The test now waits for the game cover to dismiss and the Back button to be on the restored screen before tapping. The existing history and replay assertions stay in place.
