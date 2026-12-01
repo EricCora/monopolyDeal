@@ -359,10 +359,6 @@ struct SetupView: View {
                                 app.feedback(.tap)
                             }
                         }
-                        if app.setup.playerCount > 1 {
-                            TurnOrderHint()
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
                     }
 
                     VStack(spacing: 8) {
@@ -422,6 +418,7 @@ struct SetupView: View {
         let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return VStack(spacing: 8) {
             line {
+                if app.setup.playerCount > 1 { TurnPosition(position: index + 1) }
                 PlayerAvatar(name: app.setup.names[index], isBot: app.setup.controllers[index] == .bot)
                 TextField(app.setup.controllers[index] == .bot ? "Random bot name" : "Player \(index + 1)", text: $app.setup.names[index])
                     .textInputAutocapitalization(.words)
