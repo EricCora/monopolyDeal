@@ -89,13 +89,26 @@ final class PlaytestRoundTests: XCTestCase {
             bank.tap()
             sleep(1)
             shot("my-bank")
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-            sleep(1)
+            // The bank sheet fills the sideways iPhone screen, so there is nothing outside it to tap:
+            // swipe it down, and look again, until it is gone (a tap at a fixed spot left it open, and the
+            // game menu behind it unreachable, in the release check of 2026-12-01).
+            let fan = app.descendants(matching: .any)["bank.fan"]
+            for _ in 0..<3 where fan.exists {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.15))
+                    .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.95)))
+                let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: fan)
+                _ = XCTWaiter.wait(for: [gone], timeout: 3)
+            }
+            XCTAssertFalse(fan.exists, "The bank sheet should close")
         }
+        // Answer whatever a bot's play left waiting (an Accept, a payment), as a player would before
+        // looking at the log: with a response owed, the game menu didn't open (release check, 2026-12-01).
+        let owed = ["counter.allow", "counter.jsn", "payment.auto", "payment.submit", "confirm.play", "chooser.0", "forced.give.0", "forced.take.0", "prompt.0"]
+        for _ in 0..<8 where ScreenLook(app).firstButton(owed) != nil { playAStep() }
         let menu = app.buttons["table.menu"]
         let gameLog = app.buttons["Game Log"]
         menu.tap()
-        // The first tap can land while the bank sheet is dismissing.
+        // The first tap can land while a sheet is dismissing.
         if !gameLog.waitForExistence(timeout: 2) { menu.tap() }
         XCTAssertTrue(gameLog.waitForExistence(timeout: 5))
         gameLog.tap()
