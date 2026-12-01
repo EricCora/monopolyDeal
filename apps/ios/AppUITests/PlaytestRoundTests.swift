@@ -25,11 +25,6 @@ final class PlaytestRoundTests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
-    /// Taps the middle of a frame read a moment ago.
-    private func tap(at frame: CGRect) {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
-    }
-
     private func firstPromptButton(_ firstUsable: ([String]) -> String?) -> String? {
         firstUsable([
             "confirm.play", "chooser.0", "action.draw", "payment.submit",
@@ -51,7 +46,12 @@ final class PlaytestRoundTests: XCTestCase {
             return
         }
         if let card = look.first(matching: "hand\\.[0-9]+", value: "playable") {
-            tap(at: card.frame)
+            // The hand can move as a remote update arrives. Resolve the chosen card again
+            // so its previous screen coordinates cannot open a board card's inspector.
+            let currentCard = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier == %@ AND value == 'playable'", card.identifier
+            )).firstMatch
+            if isSafelyHittable(currentCard) { currentCard.tap() }
             return
         }
         if let id = look.firstButton(["action.pass", "discard.0"]) { tapWhereItIs(app.buttons[id]) }
@@ -92,8 +92,13 @@ final class PlaytestRoundTests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
             sleep(1)
         }
-        app.buttons["table.menu"].tap()
-        app.buttons["Game Log"].tap()
+        let menu = app.buttons["table.menu"]
+        let gameLog = app.buttons["Game Log"]
+        menu.tap()
+        // The first tap can land while the bank sheet is dismissing.
+        if !gameLog.waitForExistence(timeout: 2) { menu.tap() }
+        XCTAssertTrue(gameLog.waitForExistence(timeout: 5))
+        gameLog.tap()
         XCTAssertTrue(app.segmentedControls["log.filter"].waitForExistence(timeout: 5))
         shot("game-log")
     }
@@ -171,9 +176,10 @@ final class PlaytestRoundTests: XCTestCase {
         addBot.tap()
         let difficulty = app.segmentedControls["room.botDifficulty"]
         XCTAssertTrue(difficulty.waitForExistence(timeout: 5))
-        difficulty.buttons["Hard"].tap()
-        sleep(1)
-        XCTAssertTrue(difficulty.buttons["Hard"].isSelected, "The bot should now play hard")
+        let hard = difficulty.buttons["Hard"]
+        hard.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: hard)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, "The bot should now play hard")
         shot("lobby-bot")
         // A short game: the Fast preset needs two sets.
         app.segmentedControls["room.preset"].buttons["Fast"].tap()

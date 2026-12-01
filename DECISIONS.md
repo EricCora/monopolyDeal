@@ -319,3 +319,6 @@ The Swift room client mirrors the TypeScript protocol, and the room server impor
 On iPhone the pre-release room playthrough looked up Auto-Select 133 times and never looked up Pay. Once the payment was ready, Auto-Select still won the driver's priority check. The driver now prefers the enabled Pay button, with Auto-Select available to choose cards when payment is still disabled. A focused regression test reproduced the wrong priority before the fix.
 
 The same release gate caught a match-history navigation failure. The failure hierarchy showed the portrait New Game screen still open after the test tapped Back. The test now waits for the game cover to dismiss and the Back button to be on the restored screen before tapping. The existing history and replay assertions stay in place.
+
+
+The corrected room run showed two Auto-Select taps followed by Pay. It later stalled in a card preview after tapping coordinates from an earlier hand snapshot. The playthrough now resolves the chosen playable hand card again before tapping. The same release check showed a missed Game Log menu tap after the bank sheet closed and a delayed Hard selection. The tests now wait for those controls or states without changing what they assert.
