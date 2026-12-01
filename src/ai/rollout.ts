@@ -8,7 +8,7 @@ import {
   type LegalAction,
   type PlayerId,
 } from '../engine';
-import { chooseHeuristicAction, rankHeuristicActions, type ScoredAction } from './heuristic';
+import { chooseHeuristicAction, propertyPlacementScore, rankHeuristicActions, type ScoredAction } from './heuristic';
 
 interface RolloutOptions {
   simulations?: number;
@@ -108,6 +108,23 @@ function allowedMoves(state: GameState, legalActions: LegalAction[]): LegalActio
   return others.length > 0 ? others : legalActions;
 }
 
+/**
+ * Simulations only count complete sets, so they can't tell a good pile from a bad one for
+ * the same card. Keep only each card's best piles and let them judge the rest.
+ */
+function bestPlacements(state: GameState, actorId: PlayerId, legalActions: LegalAction[]): LegalAction[] {
+  const best = new Map<string, number>();
+  const score = (item: LegalAction) =>
+    item.action.type === 'play_property' ? propertyPlacementScore(state, actorId, item.action) : 0;
+  for (const item of legalActions) {
+    if (item.action.type !== 'play_property') continue;
+    const current = best.get(item.action.cardId);
+    const value = score(item);
+    if (current === undefined || value > current) best.set(item.action.cardId, value);
+  }
+  return legalActions.filter((item) => item.action.type !== 'play_property' || score(item) === best.get(item.action.cardId));
+}
+
 export interface RolloutDecision extends ScoredAction {
   simulationScore: number;
   simulations: number;
@@ -129,7 +146,18 @@ export function chooseMonteCarloAction(
 
   let best: RolloutDecision | null = null;
 
-  for (const legal of allowedMoves(state, legalActions)) {
+  let candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions));
+  if (options.timeBudgetMs != null) {
+    // Under a time limit the most promising moves go first, and running out of time only
+    // drops the weakest. A move that never got simulated can't win on its raw score.
+    const byAction = new Map(candidates.map((item) => [JSON.stringify(item.action), item]));
+    candidates = rankHeuristicActions(state, actorId, candidates)
+      .map((entry) => byAction.get(JSON.stringify(entry.action)))
+      .filter((item): item is LegalAction => item !== undefined);
+  }
+
+  for (const legal of candidates) {
+    if (best && outOfTime()) break;
     const first = applyAction(state, legal.action);
     if (first.error) continue;
 

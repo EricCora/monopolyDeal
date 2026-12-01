@@ -2578,6 +2578,27 @@ function currentPlayerScore(state, playerId) {
   const bankValue = player.bank.reduce((sum, cardId) => sum + moneyValue(cardId, state.variant ?? "classic"), 0);
   return sets * 100 + bankValue;
 }
+function propertyPlacementScore(state, actorId, action) {
+  const variant = state.variant ?? "classic";
+  const isProperty = (cardId) => {
+    const kind = getCardDefinition(cardId, variant).kind;
+    return kind === "property" || kind === "wild";
+  };
+  if (!isProperty(action.cardId)) return 0;
+  const actor = state.players.find((entry) => entry.id === actorId);
+  if (!actor) return 0;
+  const required = PROPERTY_SET_SIZES[action.color];
+  const everyColor = isEveryColorWild(action.cardId, variant);
+  let best = 0;
+  for (const set of propertySets(actor, action.color, variant)) {
+    if (isCompletePropertySet(set.entries, action.color, variant)) continue;
+    const pile = set.entries.filter((entry) => isProperty(entry.cardId));
+    if (pile.length >= required) continue;
+    const completes = pile.length + 1 >= required && (!everyColor || pile.some((entry) => !isEveryColorWild(entry.cardId, variant)));
+    best = Math.max(best, completes ? 120 : pile.length * 25);
+  }
+  return best === 0 && everyColor ? -30 : best;
+}
 var HOLD_IN_HAND = /* @__PURE__ */ new Set(["deal_breaker", "just_say_no", "sly_deal", "forced_deal", "super_sly_deal"]);
 function actionScore(state, actorId, item) {
   const { action } = item;
@@ -2619,7 +2640,7 @@ function actionScore(state, actorId, item) {
     return {
       action,
       label: item.label,
-      score: base + completionBonus,
+      score: base + completionBonus + propertyPlacementScore(state, actorId, action),
       reason: "Playing property directly improves set progress and win pressure."
     };
   }
@@ -2830,6 +2851,17 @@ function allowedMoves(state, legalActions) {
   const others = legalActions.filter((item) => item.action.type !== "move_wild");
   return others.length > 0 ? others : legalActions;
 }
+function bestPlacements(state, actorId, legalActions) {
+  const best = /* @__PURE__ */ new Map();
+  const score = (item) => item.action.type === "play_property" ? propertyPlacementScore(state, actorId, item.action) : 0;
+  for (const item of legalActions) {
+    if (item.action.type !== "play_property") continue;
+    const current = best.get(item.action.cardId);
+    const value = score(item);
+    if (current === void 0 || value > current) best.set(item.action.cardId, value);
+  }
+  return legalActions.filter((item) => item.action.type !== "play_property" || score(item) === best.get(item.action.cardId));
+}
 function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   if (legalActions.length === 0) return null;
   const startedAt = Date.now();
@@ -2838,7 +2870,13 @@ function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   const depth = options.depth ?? 10;
   const rand = makeRand(options.seed ?? state.turnCount + state.history.length + 17);
   let best = null;
-  for (const legal of allowedMoves(state, legalActions)) {
+  let candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions));
+  if (options.timeBudgetMs != null) {
+    const byAction = new Map(candidates.map((item) => [JSON.stringify(item.action), item]));
+    candidates = rankHeuristicActions(state, actorId, candidates).map((entry) => byAction.get(JSON.stringify(entry.action))).filter((item) => item !== void 0);
+  }
+  for (const legal of candidates) {
+    if (best && outOfTime()) break;
     const first = applyAction(state, legal.action);
     if (first.error) continue;
     const immediate = chooseHeuristicAction(state, actorId, [legal]);

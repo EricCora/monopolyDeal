@@ -36,6 +36,30 @@ public enum Heuristic {
         }
     }
 
+    /// How good a pile the property or Wild joins. Completing a set is best, then joining the
+    /// fullest open pile. An any-color Wild alone can never complete a set, so starting a new
+    /// color with one scores below anything else. Buildings score 0: this is only about piles.
+    /// Mirrors `propertyPlacementScore` in `src/ai/heuristic.ts`.
+    public static func propertyPlacementScore(_ state: GameState, actorId: PlayerId, action: Action) -> Double {
+        let variant = state.resolvedVariant
+        func isProperty(_ cardId: String) -> Bool {
+            let kind = Catalog.card(cardId, variant).kind
+            return kind == .property || kind == .wild
+        }
+        guard action.type == .play_property, let cardId = action.cardId, let color = action.color,
+              isProperty(cardId), let actor = Engine.player(state, actorId) else { return 0 }
+        let everyColor = Catalog.isEveryColorWild(cardId, variant)
+        var best: Double = 0
+        for set in Engine.propertySets(actor, color, variant) {
+            if Engine.isCompletePropertySet(set.entries, color, variant) { continue }
+            let pile = set.entries.filter { isProperty($0.cardId) }
+            if pile.count >= color.setSize { continue }
+            let completes = pile.count + 1 >= color.setSize && (!everyColor || pile.contains { !Catalog.isEveryColorWild($0.cardId, variant) })
+            best = max(best, completes ? 120 : Double(pile.count * 25))
+        }
+        return best == 0 && everyColor ? -30 : best
+    }
+
     private static let holdInHand: Set<ActionKind> = [.deal_breaker, .just_say_no, .sly_deal, .forced_deal, .super_sly_deal]
 
     private static func score(_ state: GameState, actorId: PlayerId, item: LegalAction) -> ScoredAction {
@@ -65,7 +89,7 @@ public enum Heuristic {
         case .play_property:
             let beforeSets = Engine.player(state, actorId).map { Engine.countCompleteSets($0, variant) } ?? 0
             let base: Double = Catalog.card(action.cardId ?? "", variant).kind == .property ? 420 : 340
-            return scored(base + (beforeSets >= 2 ? 180 : 40), "Playing property directly improves set progress and win pressure.")
+            return scored(base + (beforeSets >= 2 ? 180 : 40) + propertyPlacementScore(state, actorId: actorId, action: action), "Playing property directly improves set progress and win pressure.")
         case .move_wild:
             // Wild repositioning is a free maintenance action. Keep it below Pass
             // so bots cannot oscillate a wild between two legal lanes forever.
@@ -175,6 +199,19 @@ public enum MonteCarlo {
         return others.isEmpty ? legalActions : others
     }
 
+    /// Simulations only count complete sets, so they can't tell a good pile from a bad one for
+    /// the same card. Keep only each card's best piles and let them judge the rest.
+    private static func bestPlacements(_ state: GameState, _ actorId: PlayerId, _ legalActions: [LegalAction]) -> [LegalAction] {
+        var best: [String: Double] = [:]
+        func score(_ item: LegalAction) -> Double { Heuristic.propertyPlacementScore(state, actorId: actorId, action: item.action) }
+        for item in legalActions where item.action.type == .play_property {
+            let cardId = item.action.cardId ?? ""
+            let value = score(item)
+            if best[cardId].map({ value > $0 }) ?? true { best[cardId] = value }
+        }
+        return legalActions.filter { $0.action.type != .play_property || score($0) == best[$0.action.cardId ?? ""] }
+    }
+
     /// `timeBudget` limits how long the search runs. A Forced Deal can offer over 200 moves,
     /// so under a budget the most promising moves go first, and running out of time only
     /// drops the weakest. At least one move is always evaluated.
@@ -184,7 +221,7 @@ public enum MonteCarlo {
         var best: ScoredAction?
         let clock = ContinuousClock()
         let deadline = timeBudget.map { clock.now.advanced(by: $0) }
-        var candidates = allowedMoves(state, legalActions)
+        var candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions))
         if deadline != nil {
             let byAction = Dictionary(candidates.map { ($0.action, $0) }, uniquingKeysWith: { first, _ in first })
             candidates = Heuristic.rank(state, actorId: actorId, legalActions: candidates).compactMap { byAction[$0.action] }

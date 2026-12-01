@@ -1,5 +1,15 @@
-import { getCardDefinition } from '../cards/catalog';
-import { DEFAULT_RULESET, getSetCompletionCount, getSuggestedPaymentCards, type Action, type GameState, type LegalAction, type PlayerId } from '../engine';
+import { getCardDefinition, isEveryColorWild, PROPERTY_SET_SIZES } from '../cards/catalog';
+import {
+  DEFAULT_RULESET,
+  getSetCompletionCount,
+  getSuggestedPaymentCards,
+  isCompletePropertySet,
+  propertySets,
+  type Action,
+  type GameState,
+  type LegalAction,
+  type PlayerId,
+} from '../engine';
 
 export interface ScoredAction {
   action: Action;
@@ -19,6 +29,33 @@ function currentPlayerScore(state: GameState, playerId: PlayerId): number {
   const sets = getSetCompletionCount(player, state.variant ?? 'classic');
   const bankValue = player.bank.reduce((sum, cardId) => sum + moneyValue(cardId, state.variant ?? 'classic'), 0);
   return sets * 100 + bankValue;
+}
+
+/**
+ * How good a pile the property or Wild joins. Completing a set is best, then joining the
+ * fullest open pile. An any-color Wild alone can never complete a set, so starting a new
+ * color with one scores below anything else. Buildings score 0: this is only about piles.
+ */
+export function propertyPlacementScore(state: GameState, actorId: PlayerId, action: Extract<Action, { type: 'play_property' }>): number {
+  const variant = state.variant ?? 'classic';
+  const isProperty = (cardId: string) => {
+    const kind = getCardDefinition(cardId, variant).kind;
+    return kind === 'property' || kind === 'wild';
+  };
+  if (!isProperty(action.cardId)) return 0;
+  const actor = state.players.find((entry) => entry.id === actorId);
+  if (!actor) return 0;
+  const required = PROPERTY_SET_SIZES[action.color];
+  const everyColor = isEveryColorWild(action.cardId, variant);
+  let best = 0;
+  for (const set of propertySets(actor, action.color, variant)) {
+    if (isCompletePropertySet(set.entries, action.color, variant)) continue;
+    const pile = set.entries.filter((entry) => isProperty(entry.cardId));
+    if (pile.length >= required) continue;
+    const completes = pile.length + 1 >= required && (!everyColor || pile.some((entry) => !isEveryColorWild(entry.cardId, variant)));
+    best = Math.max(best, completes ? 120 : pile.length * 25);
+  }
+  return best === 0 && everyColor ? -30 : best;
 }
 
 const HOLD_IN_HAND = new Set(['deal_breaker', 'just_say_no', 'sly_deal', 'forced_deal', 'super_sly_deal']);
@@ -68,7 +105,7 @@ function actionScore(state: GameState, actorId: PlayerId, item: LegalAction): Sc
     return {
       action,
       label: item.label,
-      score: base + completionBonus,
+      score: base + completionBonus + propertyPlacementScore(state, actorId, action),
       reason: 'Playing property directly improves set progress and win pressure.' ,
     };
   }
