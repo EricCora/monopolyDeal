@@ -98,19 +98,20 @@ final class ReportUITests: XCTestCase {
         (try? JSONSerialization.data(withJSONObject: value))?.base64EncodedString() ?? ""
     }
 
-    private func launch(running commit: String, offering build: String) {
-        let status: [String: Any] = [
+    private func launch(running commit: String, offering build: String, install: [String: Any]? = nil, pendingInstall: String? = nil) {
+        var status: [String: Any] = [
             "reports": [
                 "20261118-235940-rno7": ["state": "fixing", "phase": "checks", "step": "Running npm run quality", "stepAt": ISO8601DateFormatter().string(from: Date())],
                 "20261118-100000-aaaa": ["state": "fixed", "summary": "Gave the chooser more room."],
             ],
             "build": ["commit": build, "at": "", "committedAt": "2026-11-18T13:36:04-08:00", "reports": [], "log": Self.log],
         ]
+        if let install { status["install"] = install }
         let sent = [["id": "20261118-235940-rno7", "note": "Show All opens saved games"], ["id": "20261118-100000-aaaa", "note": "Rent chooser is cramped"]]
         app.launchArguments = [
             "-seed", "7", "-storeDirectory", "uitest-\(UUID().uuidString)", "-report.enabled", "YES", "-report.key", "uitest",
             "-report.testBuildCommit", commit, "-report.testSent", base64(sent), "-report.testStatus", base64(status),
-        ]
+        ] + (pendingInstall.map { ["-report.pendingInstall", $0] } ?? [])
         app.launch()
         XCTAssertTrue(app.buttons["home.practice"].waitForExistence(timeout: 20))
     }
@@ -140,5 +141,23 @@ final class ReportUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Test the lobby"].exists, "Test-only commits aren't app changes")
         XCTAssertFalse(app.staticTexts["Widen the rent chooser"].exists, "A fix is listed by its report, not again by its commit")
     }
-}
 
+    // The phone on 2026-12-01: Install Now tapped four times sent four requests. The Mac installed
+    // the newest, then a later one, but the phone kept waiting for the one it saved last.
+    func testALaterInstallEndsTheWaitForAnEarlierRequest() throws {
+        launch(running: "132fe35", offering: "132fe35",
+               install: ["state": "installed", "request": "2026-12-01T17-16-56-000Z", "commit": "132fe35"],
+               pendingInstall: "2026-12-01T16-33-50-720Z")
+        sleep(3)
+        XCTAssertFalse(app.buttons["report.buildBanner"].exists, "A finished later install covers an earlier request")
+    }
+
+    func testAnEarlierInstallDoesNotEndTheWait() throws {
+        launch(running: "132fe35", offering: "132fe35",
+               install: ["state": "installed", "request": "2026-12-01T16-33-50-720Z", "commit": "132fe35"],
+               pendingInstall: "2026-12-01T17-16-56-000Z")
+        let banner = app.buttons["report.buildBanner"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 10))
+        XCTAssertEqual(banner.label, "Install requested...")
+    }
+}
