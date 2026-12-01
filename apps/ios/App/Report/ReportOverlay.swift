@@ -411,7 +411,8 @@ struct InstallSheet: View {
                     Section("Install") {
                         Text(progressText(progress))
                         if let message = progress.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                        if progress.state == "failed" || progress.state == "waiting" {
+                        // Also offered while only requested, so a request the Mac never answers can't strand the phone.
+                        if progress.state == "failed" || progress.state == "waiting" || progress.state == "requested" {
                             Button("Try Again") { Task { await center.requestInstall() } }
                         }
                     }

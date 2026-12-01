@@ -164,6 +164,7 @@ final class ReportCenter {
     }
     /// Set when this phone asked for an install, until the inbox shows it finished.
     private(set) var pendingInstall: String?
+    private var installInFlight = false
     weak var app: AppModel?
 
     /// Shows the bug button. On by default only in builds the report watcher made for Eric.
@@ -295,7 +296,7 @@ final class ReportCenter {
                 status = next
                 ReportOverlay.shared.refreshVisibility()
             }
-            if let pending = pendingInstall, let install = next.install, install.request == pending, install.state == "installed" || install.state == "failed" {
+            if let pending = pendingInstall, let install = next.install, Self.covers(install, pending: pending), install.state == "installed" || install.state == "failed" {
                 setPendingInstall(nil)
             }
             lastError = nil
@@ -343,6 +344,10 @@ final class ReportCenter {
 
     /// Saves the game, then asks the Mac to install the newest build.
     func requestInstall() async {
+        // Repeated taps before the inbox answers used to send one request each (see covers).
+        guard !installInFlight else { return }
+        installInFlight = true
+        defer { installInFlight = false }
         app?.prepareForInstall()
         // Kept so Settings can say what came with the new build. The Mac installs master as it
         // is then, which holds at least this build.
@@ -365,10 +370,19 @@ final class ReportCenter {
     /// The install this phone asked for, as the inbox reports it.
     var installProgress: ReportInboxStatus.Install? {
         guard let pending = pendingInstall else { return nil }
-        guard let install = status?.install, install.request == pending else {
+        guard let install = status?.install, Self.covers(install, pending: pending) else {
             return ReportInboxStatus.Install(state: "requested", commit: nil, request: pending, message: nil)
         }
-        return install
+        return install.state == "installed" ? nil : install
+    }
+
+    /// Whether the inbox's install answers this phone's request. Request names are UTC times, so
+    /// they sort in time order, and the Mac installs only the newest request: an install from this
+    /// request or a later one covers it. Matching only this request left the phone waiting forever
+    /// when several taps sent several requests and the Mac skipped the one it saved.
+    static func covers(_ install: ReportInboxStatus.Install, pending: String) -> Bool {
+        guard let request = install.request else { return false }
+        return request >= pending
     }
 
     private func setPendingInstall(_ value: String?) {
