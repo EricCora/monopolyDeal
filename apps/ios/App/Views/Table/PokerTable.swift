@@ -391,6 +391,14 @@ private struct SeatPill: View {
         }
     }
 
+    private var bankValue: Int {
+        Engine.totalBankValue(player, variant)
+    }
+
+    private var nearWin: Bool {
+        Engine.countCompleteSets(player, variant) >= max(needed - 1, 1)
+    }
+
     private var detailLine: some View {
         HStack(spacing: 6) {
             if botPlaying {
@@ -398,6 +406,13 @@ private struct SeatPill: View {
             } else {
                 Text("\(player.hand.count) in hand").foregroundStyle(.white)
             }
+            Text("$\(bankValue)")
+                .fontWeight(.heavy)
+                .monospacedDigit()
+                .foregroundStyle(bankValue == 0 ? Color(hex: 0xFFB4B8) : .white)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(bankValue == 0 ? Palette.danger.opacity(0.28) : Color.white.opacity(0.14)))
             SetCountBadge(count: Engine.countCompleteSets(player, variant), needed: needed)
             if variant == .no_mercy { DebtBadge(player: player) }
         }
@@ -412,7 +427,7 @@ private struct SeatPill: View {
     }
 
     private var ring: some View {
-        Capsule().strokeBorder(isCurrent ? accent : Color.white.opacity(0.14), lineWidth: isCurrent ? 1.5 : 1)
+        Capsule().strokeBorder(isCurrent ? accent : (nearWin ? Palette.gold.opacity(0.65) : Color.white.opacity(0.14)), lineWidth: isCurrent || nearWin ? 1.5 : 1)
     }
 
     private var shadowColor: Color {

@@ -184,11 +184,13 @@ interface GameTableScreenProps {
   onOpenSavedGames?: () => void;
   onOpenSettings?: () => void;
   onToggleDebugActions: () => void;
-  onRunAction: (action: Action, source?: LegalAction) => void;
+  confirmRiskyActions?: boolean;
+  onRunAction: (action: Action, source?: LegalAction, options?: { skipConfirmation?: boolean }) => void;
   onCardClick: (cardId: string, input?: CardInput) => void;
   onPropertySelectionClick: (ownerPlayerId: string, color: PropertyColor, cardId: string) => void;
   onPaymentCardToggle: (cardId: string) => void;
   onAutoSelectPayment: () => void;
+  onClearPayment?: () => void;
   onSubmitSelectedPayment: () => void;
   onUndoLastPlay: () => void;
   onResetTurnPlays: () => void;
@@ -530,11 +532,13 @@ export function GameTableScreen({
   onOpenSavedGames,
   onOpenSettings,
   onToggleDebugActions,
+  confirmRiskyActions = false,
   onRunAction,
   onCardClick,
   onPropertySelectionClick,
   onPaymentCardToggle,
   onAutoSelectPayment,
+  onClearPayment,
   onSubmitSelectedPayment,
   onUndoLastPlay,
   onResetTurnPlays,
@@ -579,6 +583,9 @@ export function GameTableScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [discardsOpen, setDiscardsOpen] = useState(false);
+  const [checkpointsOpen, setCheckpointsOpen] = useState(false);
+  const [checkpointDraftName, setCheckpointDraftName] = useState('');
+  const [confirmDeleteCheckpointId, setConfirmDeleteCheckpointId] = useState<string | null>(null);
   const [coachOpen, setCoachOpen] = useState(false);
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
   const [inspectedOpponentId, setInspectedOpponentId] = useState<string | null>(null);
@@ -924,31 +931,21 @@ export function GameTableScreen({
     setMoveWildCardId(null);
   }
 
-  const saveCheckpointInteractive = () => {
-    if (!onSaveCheckpoint || !isMultiplayerHost || isPaused) return;
-    const nextName = window.prompt('Checkpoint name', `Turn ${game.turnCount}`);
-    if (!nextName) return;
-    onSaveCheckpoint(nextName);
-  };
-
-  const loadCheckpointInteractive = () => {
-    if (!onLoadCheckpoint || !isMultiplayerHost || checkpointSlots.length === 0 || isPaused) return;
-    const options = checkpointSlots.map((slot, index) => `${index + 1}. ${slot.name}`).join('\n');
-    const chosen = window.prompt(`Load which checkpoint?\n${options}`, '1');
-    const index = Number(chosen) - 1;
-    if (!Number.isFinite(index) || index < 0 || index >= checkpointSlots.length) return;
-    onLoadCheckpoint(checkpointSlots[index].id);
-  };
-
-  const deleteCheckpointInteractive = () => {
-    if (!onDeleteCheckpoint || !isMultiplayerHost || checkpointSlots.length === 0) return;
-    const options = checkpointSlots.map((slot, index) => `${index + 1}. ${slot.name}`).join('\n');
-    const chosen = window.prompt(`Delete which checkpoint?\n${options}`, '1');
-    const index = Number(chosen) - 1;
-    if (!Number.isFinite(index) || index < 0 || index >= checkpointSlots.length) return;
-    if (!window.confirm(`Delete checkpoint "${checkpointSlots[index].name}"?`)) return;
-    onDeleteCheckpoint(checkpointSlots[index].id);
-  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'select' || tag === 'textarea' || target?.isContentEditable) return;
+      if (shouldShowShield || isPaused || chooser || panelChoices || moveWildCardId) return;
+      if (event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        setLogOpen((open) => !open);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [chooser, isPaused, moveWildCardId, panelChoices, shouldShowShield]);
 
   const showReconnectOverlay = isMultiplayer && !over.done && reconnectBlockingState;
 
@@ -1015,7 +1012,8 @@ export function GameTableScreen({
     return readable(text.slice(0, 1).toUpperCase() + text.slice(1));
   })();
 
-  const latestEventLine = isViewersPrompt && latestEvent
+  const botThinking = !isViewersPrompt && Boolean(game.players.find((player) => player.id === prompt.playerId && player.controller === 'bot'));
+  const latestEventLine = !over.done && (isViewersPrompt || botThinking) && latestEvent
     ? {
         text: readable(latestEvent.message),
         againstYou: latestEvent.details?.kind === 'property_steal' && latestEvent.details.targetPlayerId === viewerId,
@@ -1172,9 +1170,12 @@ export function GameTableScreen({
     const isCurrent = currentPlayer.id === player.id;
     const connected = playerConnectionById[player.id]?.connected ?? true;
     const tags = seatStatus(player);
+    const bank = bankTotal(player, variant);
+    const completeSets = getSetCompletionCount(player, variant);
+    const nearWin = !over.done && completeSets >= Math.max(winCompleteSets - 1, 1);
     return (
         <div
-          className={`player opponent-summary seat-pill ${isPrompted ? 'is-prompted' : ''} ${isCurrent ? 'active' : ''} ${stealAlert?.sourcePlayerId === player.id ? 'is-steal-source' : ''} ${stealAlert?.targetPlayerId === player.id ? 'is-steal-target' : ''} ${isMultiplayer && !connected ? 'is-offline-seat' : ''}`}
+          className={`player opponent-summary seat-pill ${isPrompted ? 'is-prompted' : ''} ${isCurrent ? 'active' : ''} ${nearWin ? 'is-near-win' : ''} ${stealAlert?.sourcePlayerId === player.id ? 'is-steal-source' : ''} ${stealAlert?.targetPlayerId === player.id ? 'is-steal-target' : ''} ${isMultiplayer && !connected ? 'is-offline-seat' : ''}`}
           data-flip-origin={player.id}
           style={style}
         >
@@ -1196,8 +1197,11 @@ export function GameTableScreen({
               {botSeatIds.includes(player.id)
                 ? <span className="opponent-bot-tag">Bot playing</span>
                 : <span aria-label={`${player.hand.length} cards in hand`}>{player.hand.length} in hand</span>}
-              <span className="sr-only">{`Bank ${bankTotal(player, variant)} dollars`}</span>
-              <SetCountBadge count={getSetCompletionCount(player, variant)} needed={winCompleteSets} />
+              {!extra ? (
+                <span className={`opponent-bank-pill ${bank === 0 ? 'is-empty' : ''}`} aria-hidden="true">${bank}</span>
+              ) : null}
+              <span className="sr-only">{`Bank ${bank} dollars`}</span>
+              <SetCountBadge count={completeSets} needed={winCompleteSets} />
               {variant === 'no_mercy' ? <DebtBadge player={player} /> : null}
             </p>
             <span className="sr-only">{tags.join(', ')}</span>
@@ -1436,9 +1440,17 @@ export function GameTableScreen({
             {isMultiplayer && isMultiplayerHost ? (
               <>
                 <hr />
-                <button type="button" onClick={saveCheckpointInteractive} disabled={checkpointLoading || isPaused}>Save Checkpoint</button>
-                <button type="button" onClick={loadCheckpointInteractive} disabled={checkpointLoading || isPaused || checkpointSlots.length === 0}>Load Checkpoint</button>
-                <button type="button" onClick={deleteCheckpointInteractive} disabled={checkpointLoading || checkpointSlots.length === 0}>Delete Checkpoint</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckpointDraftName(`Turn ${game.turnCount}`);
+                    setConfirmDeleteCheckpointId(null);
+                    setCheckpointsOpen(true);
+                  }}
+                >
+                  <Icon name="save" />
+                  Checkpoints{checkpointSlots.length > 0 ? ` (${checkpointSlots.length})` : ''}
+                </button>
               </>
             ) : null}
             <hr />
@@ -1610,6 +1622,7 @@ export function GameTableScreen({
           onPropertySelectionClick={onPropertySelectionClick}
           onPaymentCardToggle={onPaymentCardToggle}
           onAutoSelectPayment={onAutoSelectPayment}
+          onClearPayment={onClearPayment}
           onSubmitSelectedPayment={onSubmitSelectedPayment}
           onOpenChoices={(cardId, title, choices) => setPanelChoices({ cardId, title, choices })}
         />
@@ -1891,16 +1904,108 @@ export function GameTableScreen({
         </Sheet>
       ) : null}
 
+      {checkpointsOpen && isMultiplayer && isMultiplayerHost ? (
+        <Sheet label="Checkpoints" title="Match Checkpoints" onClose={() => setCheckpointsOpen(false)}>
+          <form
+            className="checkpoint-save-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const trimmed = checkpointDraftName.trim();
+              if (!trimmed || !onSaveCheckpoint || checkpointLoading || isPaused) return;
+              onSaveCheckpoint(trimmed);
+              setCheckpointsOpen(false);
+            }}
+          >
+            <label className="checkpoint-save-field">
+              <span className="sr-only">Checkpoint name</span>
+              <input
+                value={checkpointDraftName}
+                onChange={(event) => setCheckpointDraftName(event.target.value)}
+                placeholder={`Turn ${game.turnCount}`}
+                disabled={checkpointLoading || isPaused}
+              />
+            </label>
+            <button type="submit" className="primary-button" disabled={checkpointLoading || isPaused || !checkpointDraftName.trim()}>
+              Save Checkpoint
+            </button>
+          </form>
+          {checkpointSlots.length === 0 ? (
+            <p className="sheet-empty">No checkpoints saved yet.</p>
+          ) : (
+            <ul className="checkpoint-sheet-list">
+              {checkpointSlots.map((slot) => (
+                <li key={slot.id} className="checkpoint-sheet-row glass-panel">
+                  <div className="checkpoint-sheet-info">
+                    <strong>{slot.name}</strong>
+                    <small>{eventAgeLabel(slot.savedAt, clockNow)}</small>
+                  </div>
+                  <div className="checkpoint-sheet-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={checkpointLoading || isPaused || !onLoadCheckpoint}
+                      onClick={() => {
+                        onLoadCheckpoint?.(slot.id);
+                        setCheckpointsOpen(false);
+                      }}
+                    >
+                      Load
+                    </button>
+                    {confirmDeleteCheckpointId === slot.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="secondary-button is-danger-text"
+                          disabled={checkpointLoading || !onDeleteCheckpoint}
+                          onClick={() => {
+                            onDeleteCheckpoint?.(slot.id);
+                            setConfirmDeleteCheckpointId(null);
+                          }}
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="glass-button"
+                          onClick={() => setConfirmDeleteCheckpointId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="glass-button is-danger-text"
+                        disabled={checkpointLoading || !onDeleteCheckpoint}
+                        onClick={() => setConfirmDeleteCheckpointId(slot.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Sheet>
+      ) : null}
+
       {panelChoices ? (
         <PlayChooser
           cardId={panelChoices.cardId}
           cardLabel={panelChoices.title}
+          confirmRisky={confirmRiskyActions}
           gameVariant={variant}
-          options={panelChoices.choices}
+          options={panelChoices.choices.map((choice) => ({
+            ...choice,
+            requiresConfirmation: choice.item.requiresConfirmation,
+            riskLevel: choice.item.riskLevel,
+            previewText: choice.item.previewText,
+          }))}
           onChoose={(id) => {
             const selected = panelChoices.choices.find((choice) => choice.id === id);
             setPanelChoices(null);
-            if (selected) onRunAction(selected.item.action, selected.item);
+            if (selected) onRunAction(selected.item.action, selected.item, { skipConfirmation: true });
           }}
           onClose={() => setPanelChoices(null)}
         />
@@ -1919,7 +2024,7 @@ export function GameTableScreen({
           onChoose={(id) => {
             const selected = moveWildOptions[Number(id)];
             setMoveWildCardId(null);
-            if (selected) onRunAction(selected.action, selected);
+            if (selected) onRunAction(selected.action, selected, { skipConfirmation: true });
           }}
           onClose={() => setMoveWildCardId(null)}
         />
@@ -1931,11 +2036,12 @@ export function GameTableScreen({
           cardLabel={chooser.cardLabel}
           options={chooser.variants}
           note={chooserNote}
+          confirmRisky={confirmRiskyActions}
           gameVariant={variant}
           onChoose={(id) => {
             const selected = chooser.variants.find((option) => option.id === id);
             if (!selected) return;
-            onRunAction(selected.action, selected);
+            onRunAction(selected.action, selected as unknown as LegalAction, { skipConfirmation: true });
           }}
           onClose={onCloseChooser}
         />

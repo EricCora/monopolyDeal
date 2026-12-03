@@ -8,6 +8,9 @@ export interface ActionVariantView {
   id: string;
   label: string;
   description?: string;
+  requiresConfirmation?: boolean;
+  riskLevel?: 'low' | 'medium' | 'high';
+  previewText?: string;
 }
 
 interface PlayChooserProps {
@@ -17,19 +20,30 @@ interface PlayChooserProps {
   title?: string;
   /** Why the card can't do what it's meant for, when only something lesser is on offer. */
   note?: string | null;
+  confirmRisky?: boolean;
   gameVariant?: GameVariant;
   onChoose: (id: string) => void;
   onClose: () => void;
 }
 
-export function PlayChooser({ cardId, cardLabel, options, title, note, gameVariant = 'classic', onChoose, onClose }: PlayChooserProps) {
+export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRisky = false, gameVariant = 'classic', onChoose, onClose }: PlayChooserProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const onChooseRef = useRef(onChoose);
+  const optionsRef = useRef(options);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    onChooseRef.current = onChoose;
+  }, [onChoose]);
+
+  useEffect(() => {
+    optionsRef.current = options;
+  }, [options]);
 
   useEffect(() => {
     const root = containerRef.current;
@@ -43,6 +57,15 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, gameVaria
         event.preventDefault();
         onCloseRef.current();
         return;
+      }
+
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key >= '1' && event.key <= '9') {
+        const chosen = optionsRef.current[Number(event.key) - 1];
+        if (chosen) {
+          event.preventDefault();
+          onChooseRef.current(chosen.id);
+          return;
+        }
       }
 
       if (event.key !== 'Tab') return;
@@ -86,15 +109,25 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, gameVaria
           <p className="play-chooser-note"><Icon name="info" /> {note}</p>
         ) : null}
         <div className="play-options">
-          {options.map((option, index) => (
-            <button key={option.id} type="button" className="play-option" onClick={() => onChoose(option.id)}>
-              <span className="play-option-label-row">
-                <span className="play-option-index sr-only">{index + 1}.</span>
-                <ActionLabelText text={option.label} />
-              </span>
-              {option.description ? <small>{option.description}</small> : null}
-            </button>
-          ))}
+          {options.map((option, index) => {
+            const showRisk = confirmRisky && option.requiresConfirmation;
+            const detail = option.description ?? (showRisk ? option.previewText : undefined);
+            const riskTone = option.riskLevel === 'high' ? 'is-high' : 'is-medium';
+            return (
+              <button key={option.id} type="button" className={`play-option ${showRisk ? `has-risk ${riskTone}` : ''}`} onClick={() => onChoose(option.id)}>
+                <span className="play-option-label-row">
+                  <span className={index < 9 ? 'play-option-index' : 'play-option-index sr-only'}>{index + 1}.</span>
+                  <ActionLabelText text={option.label} />
+                  {showRisk ? (
+                    <span className={`play-option-risk ${riskTone}`}>
+                      {option.riskLevel === 'high' ? 'High impact' : 'Big play'}
+                    </span>
+                  ) : null}
+                </span>
+                {detail ? <small>{detail}</small> : null}
+              </button>
+            );
+          })}
         </div>
         <button type="button" className="play-cancel" onClick={onClose}>
           Cancel
