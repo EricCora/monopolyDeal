@@ -200,19 +200,17 @@ private struct HomeDealtHand: View {
     @State private var dealt = false
 
     var body: some View {
-        ZStack(alignment: .top) {
-            cards
-                // The card art prints its own small text, which VoiceOver and the audit should not see.
-                .accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 132, alignment: .top)
-        .padding(.top, 4)
-        .onAppear { dealt = true }
-        // One description stands in for the whole hand.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cardIds.map { Engine.cardLabel($0, .classic) }.joined(separator: ", "))
-        .accessibilityAddTraits(.isImage)
+        cards
+            .frame(maxWidth: .infinity)
+            .frame(height: 132, alignment: .top)
+            .padding(.top, 4)
+            .onAppear { dealt = true }
+            // The card art prints its own small text, which the accessibility tree keeps even when hidden.
+            // One labeled image stands in for the whole hand, so VoiceOver and the audit see only that.
+            .accessibilityRepresentation {
+                Image(systemName: "rectangle.portrait.on.rectangle.portrait")
+                    .accessibilityLabel(cardIds.map { Engine.cardLabel($0, .classic) }.joined(separator: ", "))
+            }
     }
 
     private var cards: some View {
