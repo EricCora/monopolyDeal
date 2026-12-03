@@ -1748,7 +1748,7 @@ function App() {
     const handle = window.setTimeout(() => {
       if (!game) return;
       const decision = promptPlayerState.botDifficulty === 'hard'
-        ? chooseMonteCarloAction(game, prompt.playerId, legalActions, { simulations: 18, depth: 11 })
+        ? chooseMonteCarloAction(game, prompt.playerId, legalActions, { simulations: 18, depth: 11, timeBudgetMs: 2500 })
         : chooseHeuristicAction(game, prompt.playerId, legalActions);
       const selectedAction = decision?.action;
       const nextAction = selectedAction

@@ -4,8 +4,8 @@
    "name": "classic-opening",
    "state": {
     "version": 1,
-    "createdAt": 1796112649420,
-    "updatedAt": 1796112649420,
+    "createdAt": 1796285090052,
+    "updatedAt": 1796285090053,
     "deckVersion": "v1",
     "variant": "classic",
     "ruleset": {
@@ -198,7 +198,7 @@
     "pending": null,
     "history": [
      {
-      "timestamp": 1796112649420,
+      "timestamp": 1796285090052,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -209,7 +209,7 @@
       }
      },
      {
-      "timestamp": 1796112649420,
+      "timestamp": 1796285090053,
       "type": "bank",
       "message": "Ann banked Pass Go."
      }
@@ -226,8 +226,8 @@
    "name": "classic-midgame",
    "state": {
     "version": 1,
-    "createdAt": 1796112649420,
-    "updatedAt": 1796112649427,
+    "createdAt": 1796285090053,
+    "updatedAt": 1796285090059,
     "deckVersion": "v1",
     "variant": "classic",
     "ruleset": {
@@ -458,7 +458,7 @@
     "pending": null,
     "history": [
      {
-      "timestamp": 1796112649420,
+      "timestamp": 1796285090053,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -469,27 +469,27 @@
       }
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "bank",
       "message": "Ann banked Sly Deal."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "bank",
       "message": "Ann banked Sly Deal."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "bank",
       "message": "Ann banked $1 Money."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -500,27 +500,27 @@
       }
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "property",
       "message": "O'Brien placed Pink Property in Pink."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "bank",
       "message": "O'Brien banked Pass Go."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "bank",
       "message": "O'Brien banked $1 Money."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090053,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649421,
+      "timestamp": 1796285090054,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -531,37 +531,37 @@
       }
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "action",
       "message": "Bot played Debt Collector on Ann."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "pay",
       "message": "Ann paid Bot $5 (Debt Collector)."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "bank",
       "message": "Bot banked $1 Money."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "property",
       "message": "Bot placed Railroad Property in Railroad."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -572,27 +572,27 @@
       }
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "bank",
       "message": "Ann banked $2 Money."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "bank",
       "message": "Ann banked Forced Deal."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090054,
       "type": "bank",
       "message": "Ann banked Pass Go."
      },
      {
-      "timestamp": 1796112649422,
+      "timestamp": 1796285090055,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -603,27 +603,27 @@
       }
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "bank",
       "message": "O'Brien banked House."
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "property",
       "message": "O'Brien placed Railroad Property in Railroad."
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "bank",
       "message": "O'Brien banked House."
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -634,7 +634,7 @@
       }
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "action",
       "message": "Bot played Pass Go and drew 2.",
       "details": {
@@ -645,22 +645,22 @@
       }
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "bank",
       "message": "Bot banked Rent Green/Dark Blue."
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090055,
       "type": "bank",
       "message": "Bot banked Forced Deal."
      },
      {
-      "timestamp": 1796112649423,
+      "timestamp": 1796285090056,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090056,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -671,27 +671,27 @@
       }
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090056,
       "type": "bank",
       "message": "Ann banked It's My Birthday."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090056,
       "type": "bank",
       "message": "Ann banked Rent Railroad/Utility."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090056,
       "type": "bank",
       "message": "Ann banked $10 Money."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090056,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090056,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -702,27 +702,27 @@
       }
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090056,
       "type": "property",
       "message": "O'Brien placed Green Property in Green."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090057,
       "type": "bank",
       "message": "O'Brien banked House."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090057,
       "type": "bank",
       "message": "O'Brien banked Pass Go."
      },
      {
-      "timestamp": 1796112649424,
+      "timestamp": 1796285090057,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090057,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -733,37 +733,37 @@
       }
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090057,
       "type": "bank",
       "message": "Bot banked $3 Money."
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090057,
       "type": "property",
       "message": "Bot placed Wild Card in Pink."
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090057,
       "type": "bank",
       "message": "Bot banked Hotel."
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090057,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Railroad."
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090057,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Utility."
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090058,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090058,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -774,32 +774,32 @@
       }
      },
      {
-      "timestamp": 1796112649425,
+      "timestamp": 1796285090058,
       "type": "property",
       "message": "Ann placed Wild Railroad/Green in Green."
      },
      {
-      "timestamp": 1796112649426,
+      "timestamp": 1796285090058,
       "type": "property",
       "message": "Ann placed Orange Property in Orange."
      },
      {
-      "timestamp": 1796112649426,
+      "timestamp": 1796285090058,
       "type": "bank",
       "message": "Ann banked Hotel."
      },
      {
-      "timestamp": 1796112649426,
+      "timestamp": 1796285090058,
       "type": "wild_move",
       "message": "Ann moved Wild Railroad/Green to Railroad."
      },
      {
-      "timestamp": 1796112649426,
+      "timestamp": 1796285090058,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649426,
+      "timestamp": 1796285090058,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -810,22 +810,22 @@
       }
      },
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090058,
       "type": "bank",
       "message": "O'Brien banked Pass Go."
      },
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "bank",
       "message": "O'Brien banked $4 Money."
      },
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "bank",
       "message": "O'Brien banked Rent Red/Yellow."
      },
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      }
@@ -842,8 +842,8 @@
    "name": "no-mercy-opening",
    "state": {
     "version": 1,
-    "createdAt": 1796112649427,
-    "updatedAt": 1796112649427,
+    "createdAt": 1796285090059,
+    "updatedAt": 1796285090059,
     "deckVersion": "v1",
     "variant": "no_mercy",
     "ruleset": {
@@ -1064,7 +1064,7 @@
     "pending": null,
     "history": [
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -1075,7 +1075,7 @@
       }
      },
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "property",
       "message": "Ann placed Green Property in Green."
      }
@@ -1092,8 +1092,8 @@
    "name": "no-mercy-midgame",
    "state": {
     "version": 1,
-    "createdAt": 1796112649427,
-    "updatedAt": 1796112649437,
+    "createdAt": 1796285090059,
+    "updatedAt": 1796285090069,
     "deckVersion": "v1",
     "variant": "no_mercy",
     "ruleset": {
@@ -1381,7 +1381,7 @@
     },
     "history": [
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -1392,32 +1392,32 @@
       }
      },
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649427,
+      "timestamp": 1796285090059,
       "type": "pay",
       "message": "O'Brien paid Ann $0 (Yoink!)."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090059,
       "type": "bank",
       "message": "Ann banked Go Again."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "bank",
       "message": "Ann banked $4 Money."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -1428,37 +1428,37 @@
       }
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "debt_repaid",
       "message": "O'Brien repaid Ann with Wild Light Blue/Railroad."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "debt_card_resolved",
       "message": "Ann resolved a received debt card."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "bank",
       "message": "O'Brien banked $3 Money."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "heist",
       "message": "O'Brien stole a bank card from Ann."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -1469,27 +1469,27 @@
       }
      },
      {
-      "timestamp": 1796112649428,
+      "timestamp": 1796285090060,
       "type": "bank",
       "message": "Bot banked $1 Money."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090060,
       "type": "bank",
       "message": "Bot banked Super Sly Deal."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "bank",
       "message": "Bot banked Tax Collector."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -1500,27 +1500,27 @@
       }
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "property",
       "message": "Ann placed Wild Railroad/Green in Green."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "property",
       "message": "Ann placed Yellow Property in Yellow."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -1531,27 +1531,27 @@
       }
      },
      {
-      "timestamp": 1796112649429,
+      "timestamp": 1796285090061,
       "type": "bank",
       "message": "O'Brien banked $2 Money."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090061,
       "type": "bank",
       "message": "O'Brien banked $1 Money."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "bank",
       "message": "O'Brien banked Double Rent (Any Color)."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -1562,57 +1562,57 @@
       }
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "debt_repaid",
       "message": "Bot repaid Ann with Rent (Any Color)."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "action",
       "message": "Ann played rent for Railroad at $1."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "debt_card_resolved",
       "message": "Ann played the received Rent (Any Color) immediately."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "pay",
       "message": "O'Brien paid Ann $1 (Rent (railroad))."
      },
      {
-      "timestamp": 1796112649430,
+      "timestamp": 1796285090062,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "pay",
       "message": "Bot paid Ann $1 (Rent (railroad))."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "property",
       "message": "Bot placed Brown Property in Brown."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "property",
       "message": "Bot attached a Shack to Brown."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -1623,32 +1623,32 @@
       }
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "property",
       "message": "Ann placed Light Blue Property in Light Blue."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "bank",
       "message": "Ann banked $1 Money."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "bank",
       "message": "Ann banked Double Rent Railroad/Utility."
      },
      {
-      "timestamp": 1796112649431,
+      "timestamp": 1796285090063,
       "type": "wild_move",
       "message": "Ann moved Wild Light Blue/Railroad to Light Blue."
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090064,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090064,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -1659,27 +1659,27 @@
       }
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090064,
       "type": "bank",
       "message": "O'Brien banked Go Again."
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090064,
       "type": "bank",
       "message": "O'Brien banked Double Rent (Any Color)."
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090064,
       "type": "bank",
       "message": "O'Brien banked Double Rent Green/Dark Blue."
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090064,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090064,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -1690,42 +1690,42 @@
       }
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090065,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649432,
+      "timestamp": 1796285090065,
       "type": "heist",
       "message": "Bot stole a bank card from Ann."
      },
      {
-      "timestamp": 1796112649433,
+      "timestamp": 1796285090065,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649433,
+      "timestamp": 1796285090065,
       "type": "heist",
       "message": "Bot stole a bank card from O'Brien."
      },
      {
-      "timestamp": 1796112649433,
+      "timestamp": 1796285090065,
       "type": "bank",
       "message": "Bot banked $3 Money."
      },
      {
-      "timestamp": 1796112649433,
+      "timestamp": 1796285090065,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649433,
+      "timestamp": 1796285090065,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649433,
+      "timestamp": 1796285090066,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -1736,42 +1736,42 @@
       }
      },
      {
-      "timestamp": 1796112649433,
+      "timestamp": 1796285090066,
       "type": "debt_repaid",
       "message": "Ann repaid Bot with Unfair Trade."
      },
      {
-      "timestamp": 1796112649434,
+      "timestamp": 1796285090066,
       "type": "debt_card_resolved",
       "message": "Bot played the received Unfair Trade immediately."
      },
      {
-      "timestamp": 1796112649434,
+      "timestamp": 1796285090066,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649434,
+      "timestamp": 1796285090066,
       "type": "bank",
       "message": "Ann banked $1 Money."
      },
      {
-      "timestamp": 1796112649434,
+      "timestamp": 1796285090066,
       "type": "property",
       "message": "Ann placed Wild Pink/Orange in Orange."
      },
      {
-      "timestamp": 1796112649434,
+      "timestamp": 1796285090067,
       "type": "wild_move",
       "message": "Ann moved Wild Railroad/Green to Railroad."
      },
      {
-      "timestamp": 1796112649434,
+      "timestamp": 1796285090067,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649434,
+      "timestamp": 1796285090067,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -1782,27 +1782,27 @@
       }
      },
      {
-      "timestamp": 1796112649435,
+      "timestamp": 1796285090067,
       "type": "bank",
       "message": "O'Brien banked Rent Pink/Orange."
      },
      {
-      "timestamp": 1796112649435,
+      "timestamp": 1796285090067,
       "type": "bank",
       "message": "O'Brien banked Just Say No."
      },
      {
-      "timestamp": 1796112649435,
+      "timestamp": 1796285090067,
       "type": "property",
       "message": "O'Brien placed Railroad Property in Railroad."
      },
      {
-      "timestamp": 1796112649435,
+      "timestamp": 1796285090067,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649435,
+      "timestamp": 1796285090067,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -1813,57 +1813,57 @@
       }
      },
      {
-      "timestamp": 1796112649436,
+      "timestamp": 1796285090068,
       "type": "property",
       "message": "Bot placed Wild Card in Orange."
      },
      {
-      "timestamp": 1796112649436,
+      "timestamp": 1796285090068,
       "type": "bank",
       "message": "Bot banked $15 Money."
      },
      {
-      "timestamp": 1796112649436,
+      "timestamp": 1796285090068,
       "type": "property",
       "message": "Bot placed Orange Property in Orange."
      },
      {
-      "timestamp": 1796112649436,
+      "timestamp": 1796285090068,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Red."
      },
      {
-      "timestamp": 1796112649436,
+      "timestamp": 1796285090068,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Yellow."
      },
      {
-      "timestamp": 1796112649436,
+      "timestamp": 1796285090068,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Green."
      },
      {
-      "timestamp": 1796112649436,
+      "timestamp": 1796285090068,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Dark Blue."
      },
      {
-      "timestamp": 1796112649437,
+      "timestamp": 1796285090069,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Railroad."
      },
      {
-      "timestamp": 1796112649437,
+      "timestamp": 1796285090069,
       "type": "wild_move",
       "message": "Bot moved Wild Card to Utility."
      },
      {
-      "timestamp": 1796112649437,
+      "timestamp": 1796285090069,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649437,
+      "timestamp": 1796285090069,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -1874,7 +1874,7 @@
       }
      },
      {
-      "timestamp": 1796112649437,
+      "timestamp": 1796285090069,
       "type": "counter",
       "message": "Action resolved after counter chain."
      }
@@ -1891,8 +1891,8 @@
    "name": "no-mercy-late",
    "state": {
     "version": 1,
-    "createdAt": 1796112649438,
-    "updatedAt": 1796112649465,
+    "createdAt": 1796285090069,
+    "updatedAt": 1796285090097,
     "deckVersion": "v1",
     "variant": "no_mercy",
     "ruleset": {
@@ -2245,7 +2245,7 @@
     "pending": null,
     "history": [
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090069,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -2256,27 +2256,27 @@
       }
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090069,
       "type": "bank",
       "message": "Ann banked $1 Money."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "bank",
       "message": "Ann banked Double Rent Pink/Orange."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "bank",
       "message": "Ann banked Market Crash."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -2287,27 +2287,27 @@
       }
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "property",
       "message": "O'Brien placed Railroad Property in Railroad."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "property",
       "message": "O'Brien placed Green Property in Green."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "property",
       "message": "O'Brien placed Railroad Property in Railroad."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649438,
+      "timestamp": 1796285090070,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -2318,27 +2318,27 @@
       }
      },
      {
-      "timestamp": 1796112649439,
+      "timestamp": 1796285090070,
       "type": "bank",
       "message": "Bot banked $3 Money."
      },
      {
-      "timestamp": 1796112649439,
+      "timestamp": 1796285090070,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649439,
+      "timestamp": 1796285090071,
       "type": "bank",
       "message": "Bot banked Rent Red/Yellow."
      },
      {
-      "timestamp": 1796112649439,
+      "timestamp": 1796285090071,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649439,
+      "timestamp": 1796285090071,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -2349,27 +2349,27 @@
       }
      },
      {
-      "timestamp": 1796112649439,
+      "timestamp": 1796285090071,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649439,
+      "timestamp": 1796285090071,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090071,
       "type": "property",
       "message": "Ann attached a Shack to Railroad."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090071,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090071,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -2380,32 +2380,32 @@
       }
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090072,
       "type": "bank",
       "message": "O'Brien banked $10 Money."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090072,
       "type": "property",
       "message": "O'Brien placed Wild Pink/Orange in Pink."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090072,
       "type": "bank",
       "message": "O'Brien banked $2 Money."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090072,
       "type": "wild_move",
       "message": "O'Brien moved Wild Pink/Orange to Orange."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090072,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649440,
+      "timestamp": 1796285090072,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -2416,27 +2416,27 @@
       }
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090072,
       "type": "property",
       "message": "Bot placed Yellow Property in Yellow."
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090072,
       "type": "property",
       "message": "Bot placed Orange Property in Orange."
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090072,
       "type": "bank",
       "message": "Bot banked $2 Money."
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090073,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090073,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -2447,42 +2447,42 @@
       }
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090073,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090073,
       "type": "heist",
       "message": "Ann stole a bank card from O'Brien."
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090073,
       "type": "counter",
       "message": "Bot played Just Say No."
      },
      {
-      "timestamp": 1796112649441,
+      "timestamp": 1796285090073,
       "type": "counter",
       "message": "Action canceled for this target by Just Say No chain."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090073,
       "type": "bank",
       "message": "Ann banked Forced Debt."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090073,
       "type": "bank",
       "message": "Ann banked $4 Money."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -2493,27 +2493,27 @@
       }
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "bank",
       "message": "O'Brien banked Just Say No."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "property",
       "message": "O'Brien placed Dark Blue Property in Dark Blue."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "property",
       "message": "O'Brien placed Wild Light Blue/Railroad in Railroad."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -2524,27 +2524,27 @@
       }
      },
      {
-      "timestamp": 1796112649442,
+      "timestamp": 1796285090074,
       "type": "bank",
       "message": "Bot banked Market Crash."
      },
      {
-      "timestamp": 1796112649443,
+      "timestamp": 1796285090075,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649443,
+      "timestamp": 1796285090075,
       "type": "property",
       "message": "Bot placed Pink Property in Pink."
      },
      {
-      "timestamp": 1796112649443,
+      "timestamp": 1796285090075,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649443,
+      "timestamp": 1796285090075,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -2555,47 +2555,47 @@
       }
      },
      {
-      "timestamp": 1796112649443,
+      "timestamp": 1796285090075,
       "type": "bank",
       "message": "Ann banked Pass Go, Go Go!."
      },
      {
-      "timestamp": 1796112649444,
+      "timestamp": 1796285090075,
       "type": "action",
       "message": "Ann played Double Rent for Railroad at $14."
      },
      {
-      "timestamp": 1796112649444,
+      "timestamp": 1796285090075,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649444,
+      "timestamp": 1796285090075,
       "type": "pay",
       "message": "O'Brien paid Ann $14 (Double Rent (railroad))."
      },
      {
-      "timestamp": 1796112649444,
+      "timestamp": 1796285090076,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649444,
+      "timestamp": 1796285090076,
       "type": "pay",
       "message": "Bot paid Ann $14 (Double Rent (railroad))."
      },
      {
-      "timestamp": 1796112649444,
+      "timestamp": 1796285090076,
       "type": "property",
       "message": "Ann placed Wild Pink/Orange in Orange."
      },
      {
-      "timestamp": 1796112649444,
+      "timestamp": 1796285090076,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649445,
+      "timestamp": 1796285090076,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -2606,32 +2606,32 @@
       }
      },
      {
-      "timestamp": 1796112649445,
+      "timestamp": 1796285090076,
       "type": "debt_repaid",
       "message": "O'Brien repaid Bot with Double Rent Red/Yellow."
      },
      {
-      "timestamp": 1796112649445,
+      "timestamp": 1796285090076,
       "type": "debt_card_resolved",
       "message": "Bot resolved a received debt card."
      },
      {
-      "timestamp": 1796112649445,
+      "timestamp": 1796285090077,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649445,
+      "timestamp": 1796285090077,
       "type": "bank",
       "message": "O'Brien banked $1 Money."
      },
      {
-      "timestamp": 1796112649445,
+      "timestamp": 1796285090077,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090077,
       "type": "draw",
       "message": "Bot drew 5 cards.",
       "details": {
@@ -2642,12 +2642,12 @@
       }
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090077,
       "type": "go_again",
       "message": "Bot gets another turn."
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090077,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -2658,32 +2658,32 @@
       }
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090078,
       "type": "property",
       "message": "Bot placed Utility Property in Utility."
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090078,
       "type": "property",
       "message": "Bot placed Red Property in Red."
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090078,
       "type": "property",
       "message": "Bot placed Wild Brown/Light Blue in Light Blue."
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090078,
       "type": "wild_move",
       "message": "Bot moved Wild Brown/Light Blue to Brown."
      },
      {
-      "timestamp": 1796112649446,
+      "timestamp": 1796285090078,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649447,
+      "timestamp": 1796285090078,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -2694,67 +2694,67 @@
       }
      },
      {
-      "timestamp": 1796112649447,
+      "timestamp": 1796285090078,
       "type": "action",
       "message": "Ann played rent for Yellow at $2."
      },
      {
-      "timestamp": 1796112649447,
+      "timestamp": 1796285090079,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649447,
+      "timestamp": 1796285090079,
       "type": "pay",
       "message": "O'Brien paid Ann $2 (Rent (yellow))."
      },
      {
-      "timestamp": 1796112649447,
+      "timestamp": 1796285090079,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649447,
+      "timestamp": 1796285090079,
       "type": "pay",
       "message": "Bot paid Ann $2 (Rent (yellow))."
      },
      {
-      "timestamp": 1796112649447,
+      "timestamp": 1796285090079,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649448,
+      "timestamp": 1796285090079,
       "type": "bank",
       "message": "Ann banked Market Crash."
      },
      {
-      "timestamp": 1796112649448,
+      "timestamp": 1796285090079,
       "type": "wild_move",
       "message": "Ann moved Wild Brown/Light Blue to Light Blue."
      },
      {
-      "timestamp": 1796112649448,
+      "timestamp": 1796285090080,
       "type": "wild_move",
       "message": "Ann moved Wild Pink/Orange to Pink."
      },
      {
-      "timestamp": 1796112649448,
+      "timestamp": 1796285090080,
       "type": "wild_move",
       "message": "Ann moved Wild Pink/Orange to Pink."
      },
      {
-      "timestamp": 1796112649448,
+      "timestamp": 1796285090080,
       "type": "wild_move",
       "message": "Ann moved Wild Light Blue/Railroad to Light Blue."
      },
      {
-      "timestamp": 1796112649448,
+      "timestamp": 1796285090080,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649448,
+      "timestamp": 1796285090080,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -2765,22 +2765,22 @@
       }
      },
      {
-      "timestamp": 1796112649449,
+      "timestamp": 1796285090080,
       "type": "property",
       "message": "O'Brien placed Wild Red/Yellow in Red."
      },
      {
-      "timestamp": 1796112649449,
+      "timestamp": 1796285090081,
       "type": "action",
       "message": "O'Brien played Deal Breaker on Ann."
      },
      {
-      "timestamp": 1796112649449,
+      "timestamp": 1796285090081,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649449,
+      "timestamp": 1796285090081,
       "type": "deal_breaker",
       "message": "O'Brien stole Ann's pink set.",
       "details": {
@@ -2796,32 +2796,32 @@
       }
      },
      {
-      "timestamp": 1796112649449,
+      "timestamp": 1796285090081,
       "type": "bank",
       "message": "O'Brien banked Double Rent Brown/Light Blue."
      },
      {
-      "timestamp": 1796112649449,
+      "timestamp": 1796285090081,
       "type": "wild_move",
       "message": "O'Brien moved Wild Pink/Orange to Orange."
      },
      {
-      "timestamp": 1796112649450,
+      "timestamp": 1796285090081,
       "type": "wild_move",
       "message": "O'Brien moved Wild Pink/Orange to Pink."
      },
      {
-      "timestamp": 1796112649450,
+      "timestamp": 1796285090081,
       "type": "wild_move",
       "message": "O'Brien moved Wild Red/Yellow to Yellow."
      },
      {
-      "timestamp": 1796112649450,
+      "timestamp": 1796285090082,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649450,
+      "timestamp": 1796285090082,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -2832,32 +2832,32 @@
       }
      },
      {
-      "timestamp": 1796112649450,
+      "timestamp": 1796285090082,
       "type": "bank",
       "message": "Bot banked $1 Money."
      },
      {
-      "timestamp": 1796112649450,
+      "timestamp": 1796285090082,
       "type": "property",
       "message": "Bot placed Wild Railroad/Utility in Railroad."
      },
      {
-      "timestamp": 1796112649450,
+      "timestamp": 1796285090082,
       "type": "bank",
       "message": "Bot banked Double Rent Railroad/Utility."
      },
      {
-      "timestamp": 1796112649451,
+      "timestamp": 1796285090083,
       "type": "wild_move",
       "message": "Bot moved Wild Railroad/Utility to Utility."
      },
      {
-      "timestamp": 1796112649451,
+      "timestamp": 1796285090083,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649451,
+      "timestamp": 1796285090083,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -2868,27 +2868,27 @@
       }
      },
      {
-      "timestamp": 1796112649451,
+      "timestamp": 1796285090083,
       "type": "bank",
       "message": "Ann banked $15 Money."
      },
      {
-      "timestamp": 1796112649451,
+      "timestamp": 1796285090083,
       "type": "property",
       "message": "Ann placed Dark Blue Property in Dark Blue."
      },
      {
-      "timestamp": 1796112649451,
+      "timestamp": 1796285090083,
       "type": "bank",
       "message": "Ann banked $3 Money."
      },
      {
-      "timestamp": 1796112649452,
+      "timestamp": 1796285090083,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649452,
+      "timestamp": 1796285090084,
       "type": "draw",
       "message": "O'Brien drew 5 cards.",
       "details": {
@@ -2899,22 +2899,22 @@
       }
      },
      {
-      "timestamp": 1796112649452,
+      "timestamp": 1796285090084,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649452,
+      "timestamp": 1796285090084,
       "type": "action",
       "message": "O'Brien played Deal Breaker on Ann."
      },
      {
-      "timestamp": 1796112649452,
+      "timestamp": 1796285090084,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649453,
+      "timestamp": 1796285090085,
       "type": "deal_breaker",
       "message": "O'Brien stole Ann's dark_blue set.",
       "details": {
@@ -2929,12 +2929,12 @@
       }
      },
      {
-      "timestamp": 1796112649453,
+      "timestamp": 1796285090085,
       "type": "go_again",
       "message": "O'Brien gets another turn."
      },
      {
-      "timestamp": 1796112649453,
+      "timestamp": 1796285090085,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -2945,72 +2945,72 @@
       }
      },
      {
-      "timestamp": 1796112649453,
+      "timestamp": 1796285090085,
       "type": "action",
       "message": "O'Brien played Double Rent for Dark Blue at $16."
      },
      {
-      "timestamp": 1796112649454,
+      "timestamp": 1796285090085,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649456,
+      "timestamp": 1796285090087,
       "type": "pay",
       "message": "Ann paid O'Brien $16 (Double Rent (dark_blue))."
      },
      {
-      "timestamp": 1796112649456,
+      "timestamp": 1796285090088,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649456,
+      "timestamp": 1796285090088,
       "type": "pay",
       "message": "Bot paid O'Brien $10 (Double Rent (dark_blue))."
      },
      {
-      "timestamp": 1796112649457,
+      "timestamp": 1796285090088,
       "type": "action",
       "message": "O'Brien played rent for Red at $2."
      },
      {
-      "timestamp": 1796112649457,
+      "timestamp": 1796285090088,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649457,
+      "timestamp": 1796285090089,
       "type": "pay",
       "message": "Ann paid O'Brien $2 (Rent (red))."
      },
      {
-      "timestamp": 1796112649457,
+      "timestamp": 1796285090089,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649458,
+      "timestamp": 1796285090089,
       "type": "pay",
       "message": "Bot paid O'Brien $0 (Rent (red))."
      },
      {
-      "timestamp": 1796112649458,
+      "timestamp": 1796285090089,
       "type": "property",
       "message": "O'Brien placed Wild Blue/Green in Green."
      },
      {
-      "timestamp": 1796112649458,
+      "timestamp": 1796285090089,
       "type": "wild_move",
       "message": "O'Brien moved Wild Railroad/Utility to Railroad."
      },
      {
-      "timestamp": 1796112649458,
+      "timestamp": 1796285090090,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649458,
+      "timestamp": 1796285090090,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -3021,52 +3021,52 @@
       }
      },
      {
-      "timestamp": 1796112649458,
+      "timestamp": 1796285090090,
       "type": "debt_repaid",
       "message": "Bot repaid O'Brien with Yoink!."
      },
      {
-      "timestamp": 1796112649459,
+      "timestamp": 1796285090091,
       "type": "debt_card_resolved",
       "message": "O'Brien played the received Yoink! immediately."
      },
      {
-      "timestamp": 1796112649459,
+      "timestamp": 1796285090091,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649459,
+      "timestamp": 1796285090091,
       "type": "pay",
       "message": "Bot paid O'Brien $0 (Yoink!)."
      },
      {
-      "timestamp": 1796112649460,
+      "timestamp": 1796285090091,
       "type": "debt_repaid",
       "message": "Bot repaid O'Brien with Repossession."
      },
      {
-      "timestamp": 1796112649460,
+      "timestamp": 1796285090091,
       "type": "debt_card_resolved",
       "message": "O'Brien resolved a received debt card."
      },
      {
-      "timestamp": 1796112649460,
+      "timestamp": 1796285090092,
       "type": "debt_repaid",
       "message": "Bot repaid O'Brien with Brown Property."
      },
      {
-      "timestamp": 1796112649460,
+      "timestamp": 1796285090092,
       "type": "debt_card_resolved",
       "message": "O'Brien resolved a received debt card."
      },
      {
-      "timestamp": 1796112649460,
+      "timestamp": 1796285090092,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649461,
+      "timestamp": 1796285090092,
       "type": "draw",
       "message": "Ann drew 5 cards.",
       "details": {
@@ -3077,7 +3077,7 @@
       }
      },
      {
-      "timestamp": 1796112649461,
+      "timestamp": 1796285090092,
       "type": "action",
       "message": "Ann played Pass Go and drew 3.",
       "details": {
@@ -3088,47 +3088,47 @@
       }
      },
      {
-      "timestamp": 1796112649461,
+      "timestamp": 1796285090093,
       "type": "action",
       "message": "Ann played Double Rent for Railroad at $14."
      },
      {
-      "timestamp": 1796112649461,
+      "timestamp": 1796285090093,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649463,
+      "timestamp": 1796285090095,
       "type": "pay",
       "message": "O'Brien paid Ann $14 (Double Rent (railroad))."
      },
      {
-      "timestamp": 1796112649464,
+      "timestamp": 1796285090095,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649464,
+      "timestamp": 1796285090096,
       "type": "pay",
       "message": "Bot paid Ann $0 (Double Rent (railroad))."
      },
      {
-      "timestamp": 1796112649464,
+      "timestamp": 1796285090096,
       "type": "property",
       "message": "Ann placed Light Blue Property in Light Blue."
      },
      {
-      "timestamp": 1796112649464,
+      "timestamp": 1796285090096,
       "type": "wild_move",
       "message": "Ann moved Wild Pink/Orange to Orange."
      },
      {
-      "timestamp": 1796112649464,
+      "timestamp": 1796285090096,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649464,
+      "timestamp": 1796285090096,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -3139,12 +3139,12 @@
       }
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "bank",
       "message": "O'Brien banked Deal Breaker."
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "property",
       "message": "O'Brien placed Light Blue Property in Light Blue."
      }
@@ -3161,8 +3161,8 @@
    "name": "legacy-untagged",
    "state": {
     "version": 1,
-    "createdAt": 1796112649465,
-    "updatedAt": 1796112649469,
+    "createdAt": 1796285090097,
+    "updatedAt": 1796285090101,
     "deckVersion": "v1",
     "players": [
      {
@@ -3383,7 +3383,7 @@
     "pending": null,
     "history": [
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -3394,12 +3394,12 @@
       }
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "bank",
       "message": "Ann banked $1 Money."
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "action",
       "message": "Ann played Pass Go and drew 2.",
       "details": {
@@ -3410,17 +3410,17 @@
       }
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "property",
       "message": "Ann placed Brown Property in Brown."
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -3431,27 +3431,27 @@
       }
      },
      {
-      "timestamp": 1796112649465,
+      "timestamp": 1796285090097,
       "type": "bank",
       "message": "O'Brien banked Rent Pink/Orange."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090097,
       "type": "property",
       "message": "O'Brien placed Utility Property in Utility."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "property",
       "message": "O'Brien placed Railroad Property in Railroad."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -3462,27 +3462,27 @@
       }
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "bank",
       "message": "Bot banked $4 Money."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "property",
       "message": "Bot placed Green Property in Green."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "bank",
       "message": "Bot banked $2 Money."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649466,
+      "timestamp": 1796285090098,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -3493,47 +3493,47 @@
       }
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090098,
       "type": "bank",
       "message": "Ann banked Just Say No."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090098,
       "type": "bank",
       "message": "Ann banked Pass Go."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090098,
       "type": "action",
       "message": "Ann played It's My Birthday."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090099,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090099,
       "type": "pay",
       "message": "O'Brien paid Ann $2 (It's My Birthday)."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090099,
       "type": "counter",
       "message": "Action resolved after counter chain."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090099,
       "type": "pay",
       "message": "Bot paid Ann $2 (It's My Birthday)."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090099,
       "type": "turn_passed",
       "message": "Ann ended the turn."
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090099,
       "type": "draw",
       "message": "O'Brien drew 2 cards.",
       "details": {
@@ -3544,42 +3544,42 @@
       }
      },
      {
-      "timestamp": 1796112649467,
+      "timestamp": 1796285090099,
       "type": "property",
       "message": "O'Brien placed Orange Property in Orange."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090099,
       "type": "property",
       "message": "O'Brien placed Wild Card in Pink."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090099,
       "type": "bank",
       "message": "O'Brien banked $5 Money."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090099,
       "type": "wild_move",
       "message": "O'Brien moved Wild Card to Dark Blue."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090100,
       "type": "wild_move",
       "message": "O'Brien moved Wild Card to Railroad."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090100,
       "type": "wild_move",
       "message": "O'Brien moved Wild Card to Utility."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090100,
       "type": "turn_passed",
       "message": "O'Brien ended the turn."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090100,
       "type": "draw",
       "message": "Bot drew 2 cards.",
       "details": {
@@ -3590,17 +3590,17 @@
       }
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090100,
       "type": "bank",
       "message": "Bot banked Sly Deal."
      },
      {
-      "timestamp": 1796112649468,
+      "timestamp": 1796285090100,
       "type": "property",
       "message": "Bot placed Pink Property in Pink."
      },
      {
-      "timestamp": 1796112649469,
+      "timestamp": 1796285090100,
       "type": "action",
       "message": "Bot played Pass Go and drew 2.",
       "details": {
@@ -3611,12 +3611,12 @@
       }
      },
      {
-      "timestamp": 1796112649469,
+      "timestamp": 1796285090100,
       "type": "turn_passed",
       "message": "Bot ended the turn."
      },
      {
-      "timestamp": 1796112649469,
+      "timestamp": 1796285090100,
       "type": "draw",
       "message": "Ann drew 2 cards.",
       "details": {
@@ -3627,12 +3627,12 @@
       }
      },
      {
-      "timestamp": 1796112649469,
+      "timestamp": 1796285090100,
       "type": "property",
       "message": "Ann placed Yellow Property in Yellow."
      },
      {
-      "timestamp": 1796112649469,
+      "timestamp": 1796285090101,
       "type": "bank",
       "message": "Ann banked Rent Pink/Orange."
      }

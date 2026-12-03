@@ -25,7 +25,7 @@ export function buildCoachHint(
 
   const ranked = rankHeuristicActions(state, playerId, legalActions);
   const easyPick = chooseHeuristicAction(state, playerId, legalActions);
-  const hardPick = chooseMonteCarloAction(state, playerId, legalActions, { simulations: 12, depth: 9 });
+  const hardPick = chooseMonteCarloAction(state, playerId, legalActions, { simulations: 12, depth: 9, timeBudgetMs: 2000 });
   const selected = mode === 'hard' ? hardPick : easyPick;
 
   if (!selected) return null;
