@@ -87,9 +87,9 @@ struct TableView: View {
         // Every state change animates here, so a bot's or another player's move glides too.
         .animation(cardsAnimate ? .snappy(duration: 0.42) : nil, value: session.game?.updatedAt)
         .sheet(item: Binding(get: { ui.chooser }, set: { ui.chooser = $0 })) { chooser in
-            ChooserSheet(content: chooser, variant: session.variant) { option in
+            ChooserSheet(content: chooser, variant: session.variant, confirmRisky: app.preferences.confirmRiskyActions) { option in
                 ui.chooser = nil
-                actions.run(option.legal)
+                actions.perform(option.legal.action)
             }
             .presentationDetents([.height(min(CGFloat(chooser.options.count) * 56 + (chooser.note == nil ? 300 : 350), 680))])
             .presentationBackground(.ultraThinMaterial)
@@ -546,7 +546,7 @@ struct TableView: View {
     /// The most recent thing to happen, so you can see what the last player did.
     /// A property taken from you stands out.
     private var latestEventText: (text: String, againstYou: Bool)? {
-        guard session.isViewersPrompt, let event = session.game?.history.last else { return nil }
+        guard (session.isViewersPrompt || session.thinkingPlayerId != nil), let event = session.game?.history.last else { return nil }
         let againstYou = event.details?.kind == "property_steal" && event.details?.targetPlayerId == session.viewerId
         return (displayText(event.message), againstYou)
     }

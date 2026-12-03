@@ -873,6 +873,7 @@ struct OpponentBoardSheet: View {
 struct ChooserSheet: View {
     var content: ChooserContent
     var variant: GameVariant
+    var confirmRisky = false
     var onChoose: (CardOption) -> Void
 
     var body: some View {
@@ -893,12 +894,24 @@ struct ChooserSheet: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(Array(content.options.enumerated()), id: \.element.id) { index, option in
+                        let showRisk = confirmRisky && option.legal.requiresConfirmation == true
+                        let isHigh = option.legal.riskLevel == .high
                         Button {
                             onChoose(option)
                         } label: {
                             VStack(spacing: 2) {
-                                Text(option.label)
-                                    .font(.headline.weight(.semibold))
+                                HStack(spacing: 6) {
+                                    Text(option.label)
+                                        .font(.headline.weight(.semibold))
+                                    if showRisk {
+                                        Text(isHigh ? "High impact" : "Big play")
+                                            .font(.caption2.weight(.heavy))
+                                            .foregroundStyle(isHigh ? Color(hex: 0xFFD0D2) : Palette.gold)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Capsule().fill((isHigh ? Palette.danger : Palette.gold).opacity(0.24)))
+                                    }
+                                }
                                 if let detail = option.detail {
                                     Text(detail).font(.caption).opacity(0.72)
                                 }

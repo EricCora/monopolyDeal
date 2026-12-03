@@ -1248,9 +1248,25 @@
 .payment-summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+.payment-summary-totals {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.payment-summary-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .payment-summary strong {
@@ -1263,8 +1279,8 @@
   color: var(--success);
 }
 
-.payment-auto {
-  margin-left: auto;
+.payment-auto,
+.payment-clear {
   min-height: 36px;
   font-size: 0.82rem;
   font-weight: 700;
@@ -3067,4 +3083,169 @@
   0% { opacity: 0; transform: scale(0.4); }
   25% { opacity: 1; transform: scale(1.2); }
   100% { opacity: 0; transform: scale(1); }
+}
+
+/* Payment delta & grouped Bank/Properties row */
+.payment-delta {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.payment-delta.is-needed {
+  color: var(--gold);
+  background: rgba(242, 197, 79, 0.16);
+}
+
+.payment-delta.is-over {
+  color: #ff9a9e;
+  background: rgba(229, 72, 77, 0.22);
+}
+
+.payment-delta.is-covered {
+  color: var(--success);
+  background: rgba(48, 180, 127, 0.18);
+}
+
+.panel-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+}
+
+.panel-card-group.has-divider {
+  padding-left: 10px;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.panel-group-label {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.panel-group-cards {
+  display: flex;
+  gap: 8px;
+}
+
+.panel-card-set-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  z-index: 1;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* PlayChooser shortcuts and inline risk badges */
+.play-option-index {
+  font-size: 0.78rem;
+  font-weight: 800;
+  opacity: 0.65;
+}
+
+.play-option-risk {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.play-option-risk.is-high {
+  color: #ffd0d2;
+  background: rgba(229, 72, 77, 0.28);
+}
+
+.play-option-risk.is-medium {
+  color: var(--gold);
+  background: rgba(242, 197, 79, 0.2);
+}
+
+/* Opponent seat bank pills & near-win cue */
+.opponent-bank-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.opponent-bank-pill.is-empty {
+  color: #ffb4b8;
+  background: rgba(229, 72, 77, 0.24);
+}
+
+.seat-pill.is-near-win {
+  box-shadow: 0 0 0 1px rgba(242, 197, 79, 0.55), 0 6px 14px rgba(0, 0, 0, 0.32);
+}
+
+/* In-app checkpoint manager sheet */
+.checkpoint-save-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.checkpoint-save-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.checkpoint-save-field input {
+  width: 100%;
+}
+
+.checkpoint-sheet-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.checkpoint-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.checkpoint-sheet-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkpoint-sheet-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkpoint-sheet-info small {
+  color: var(--soft-75);
+  font-size: 0.76rem;
+}
+
+.checkpoint-sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }

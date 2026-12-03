@@ -123,15 +123,44 @@ private struct PaymentPanel: View {
     var ui: TableUI
     var request: PaymentRequest
 
+    private struct PayableItem: Identifiable {
+        var id: String { cardId }
+        var cardId: String
+        var index: Int
+        var inCompleteSet: Bool
+    }
+
     private var payer: PlayerState? { session.viewer }
 
-    /// Bank first, then properties, without the cards No Mercy forbids as payment.
-    private var payable: [String] {
-        guard let payer else { return [] }
-        let variant = session.variant
-        let properties = PropertyColor.allCases.flatMap { payer.properties[$0].map(\.cardId) }
-        return (payer.bank + properties).filter { !(variant == .no_mercy && Catalog.isEveryColorWild($0, variant)) }
+    private func isPayable(_ cardId: String) -> Bool {
+        !(session.variant == .no_mercy && Catalog.isEveryColorWild(cardId, session.variant))
     }
+
+    /// Bank first, then properties, without the cards No Mercy forbids as payment.
+    private var payableGroups: (bank: [PayableItem], properties: [PayableItem], all: [String]) {
+        guard let payer else { return ([], [], []) }
+        let variant = session.variant
+        var bankItems: [PayableItem] = []
+        var propItems: [PayableItem] = []
+        var all: [String] = []
+
+        for cardId in payer.bank where isPayable(cardId) {
+            bankItems.append(PayableItem(cardId: cardId, index: all.count, inCompleteSet: false))
+            all.append(cardId)
+        }
+        for color in PropertyColor.allCases {
+            for set in Engine.propertySets(payer, color, variant) {
+                let complete = Engine.isCompletePropertySet(set.entries, color, variant)
+                for entry in set.entries where isPayable(entry.cardId) {
+                    propItems.append(PayableItem(cardId: entry.cardId, index: all.count, inCompleteSet: complete))
+                    all.append(entry.cardId)
+                }
+            }
+        }
+        return (bankItems, propItems, all)
+    }
+
+    private var payable: [String] { payableGroups.all }
 
     private var selected: [String] { ui.paymentCards.filter { payable.contains($0) } }
     private func value(_ cards: [String]) -> Int { cards.reduce(0) { $0 + Engine.cardMoneyValue($1, session.variant) } }
@@ -143,20 +172,57 @@ private struct PaymentPanel: View {
             : !selected.isEmpty && value(selected) >= request.amount
     }
 
+    private var deltaBadge: (text: String, color: Color)? {
+        let totalAvailable = value(payable)
+        guard totalAvailable > 0 else { return nil }
+        let selectedValue = value(selected)
+        if totalAvailable < request.amount {
+            return selectedValue < totalAvailable
+                ? ("Need all $\(totalAvailable)", Palette.gold)
+                : ("All payable", Palette.success)
+        }
+        let remaining = max(request.amount - selectedValue, 0)
+        let overpay = max(selectedValue - request.amount, 0)
+        if remaining > 0 { return ("$\(remaining) left", Palette.gold) }
+        if overpay > 0 { return ("+$\(overpay) over (no change)", Color(hex: 0xFF9A9E)) }
+        return ("Exact", Palette.success)
+    }
+
     var body: some View {
+        let groups = payableGroups
+        let hasBoth = !groups.bank.isEmpty && !groups.properties.isEmpty
         VStack(spacing: 10) {
             PanelHeader(title: "Pay \(session.playerName(request.sourcePlayerId)) $\(request.amount)", subtitle: displayText(reasonText))
 
-            HStack {
-                Text("Selected")
-                    .font(.footnote.weight(.semibold))
-                Text("$\(value(selected))")
-                    .font(.title3.weight(.black))
-                    .foregroundStyle(value(selected) >= request.amount ? Palette.success : Palette.gold)
-                    .contentTransition(.numericText())
-                Text("of $\(request.amount)")
-                    .font(.footnote.weight(.semibold))
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text("Selected")
+                            .font(.footnote.weight(.semibold))
+                        Text("$\(value(selected))")
+                            .font(.title3.weight(.black))
+                            .foregroundStyle(value(selected) >= request.amount ? Palette.success : Palette.gold)
+                            .contentTransition(.numericText())
+                        Text("of $\(request.amount)")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    if let badge = deltaBadge {
+                        Text(badge.text)
+                            .font(.caption2.weight(.heavy))
+                            .foregroundStyle(badge.color)
+                    }
+                }
                 Spacer()
+                if !selected.isEmpty {
+                    Button("Clear") {
+                        withAnimation(.snappy) {
+                            ui.paymentCards = []
+                        }
+                    }
+                    .font(.footnote.weight(.bold))
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("payment.clear")
+                }
                 Button("Auto-Select") {
                     if let game = session.game {
                         withAnimation(.snappy) {
@@ -177,40 +243,18 @@ private struct PaymentPanel: View {
                     .padding(.vertical, 8)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(payable.enumerated()), id: \.element) { index, cardId in
-                            let isSelected = selected.contains(cardId)
-                            Button {
-                                withAnimation(.snappy(duration: 0.2)) {
-                                    if isSelected {
-                                        ui.paymentCards.removeAll { $0 == cardId }
-                                    } else {
-                                        ui.paymentCards.append(cardId)
-                                    }
-                                }
-                                actions.tapFeedback()
-                            } label: {
-                                CardView(cardId: cardId, variant: session.variant, width: 78, assignedColor: session.assignedColor(of: cardId))
-                                    .overlay {
-                                        if isSelected {
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .strokeBorder(Palette.gold, lineWidth: 3)
-                                        }
-                                    }
-                                    .overlay(alignment: .topTrailing) {
-                                        if isSelected {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .symbolRenderingMode(.palette)
-                                                .foregroundStyle(Palette.ink, Palette.gold)
-                                                .font(.title3)
-                                                .offset(x: 5, y: -5)
-                                        }
-                                    }
-                                    .offset(y: isSelected ? -4 : 0)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("payment.card.\(index)")
-                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if !groups.bank.isEmpty {
+                            cardGroup(title: hasBoth ? "Bank" : nil, items: groups.bank)
+                        }
+                        if hasBoth {
+                            Divider()
+                                .overlay(.white.opacity(0.22))
+                                .frame(height: 84)
+                                .padding(.horizontal, 2)
+                        }
+                        if !groups.properties.isEmpty {
+                            cardGroup(title: hasBoth ? "Properties" : nil, items: groups.properties)
                         }
                     }
                     .padding(.top, 8)
@@ -228,6 +272,70 @@ private struct PaymentPanel: View {
             .disabled(!canSubmit)
             .accessibilityIdentifier("payment.submit")
         }
+    }
+
+    private func cardGroup(title: String?, items: [PayableItem]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let title {
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .heavy))
+                    .tracking(0.6)
+                    .foregroundStyle(SoftWhite(0.65))
+            }
+            HStack(spacing: 8) {
+                ForEach(items) { item in
+                    let isSelected = selected.contains(item.cardId)
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            if isSelected {
+                                ui.paymentCards.removeAll { $0 == item.cardId }
+                            } else {
+                                ui.paymentCards.append(item.cardId)
+                            }
+                        }
+                        actions.tapFeedback()
+                    } label: {
+                        CardView(cardId: item.cardId, variant: session.variant, width: 78, assignedColor: session.assignedColor(of: item.cardId))
+                            .overlay {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(Palette.gold, lineWidth: 3)
+                                }
+                            }
+                            .overlay(alignment: .bottomLeading) {
+                                if item.inCompleteSet {
+                                    Text("SET")
+                                        .font(.system(size: 9, weight: .black))
+                                        .foregroundStyle(Palette.ink)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(Palette.gold))
+                                        .padding(4)
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(Palette.ink, Palette.gold)
+                                        .font(.title3)
+                                        .offset(x: 5, y: -5)
+                                }
+                            }
+                            .offset(y: isSelected ? -4 : 0)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("payment.card.\(item.index)")
+                    .accessibilityLabel(cardAccessibilityLabel(item.cardId, inCompleteSet: item.inCompleteSet))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func cardAccessibilityLabel(_ cardId: String, inCompleteSet: Bool) -> String {
+        let name = Catalog.card(cardId, session.variant).name
+        return inCompleteSet ? "\(name), breaks complete set" : name
     }
 
     private func paymentOrder(_ left: String, _ right: String) -> Bool {

@@ -700,6 +700,7 @@ function App() {
   useEffect(() => {
     if (screen !== 'game') return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'select' || tag === 'textarea' || target?.isContentEditable) return;
@@ -1633,11 +1634,16 @@ function App() {
     return true;
   };
 
-  const runActionWithConfirmation = (action: Action, source?: LegalAction) => {
+  const runActionWithConfirmation = (
+    action: Action,
+    source?: LegalAction,
+    options?: { skipConfirmation?: boolean },
+  ) => {
     if (isPaused) return;
     if (openDeckPicker(action, 'local')) return;
     if (
-      queueRiskyAction(
+      !options?.skipConfirmation
+      && queueRiskyAction(
         action,
         'local',
         source
@@ -1716,11 +1722,16 @@ function App() {
     return true;
   };
 
-  const runMultiplayerActionWithConfirmation = (action: Action, source?: LegalAction) => {
+  const runMultiplayerActionWithConfirmation = (
+    action: Action,
+    source?: LegalAction,
+    options?: { skipConfirmation?: boolean },
+  ) => {
     if (multiplayerRoomView?.paused) return;
     if (openDeckPicker(action, 'multiplayer')) return;
     if (
-      queueRiskyAction(
+      !options?.skipConfirmation
+      && queueRiskyAction(
         action,
         'multiplayer',
         source
@@ -2022,6 +2033,74 @@ function App() {
     setSelectedPaymentCards(suggested);
     if (!isRetry) recordGrowthMetric('payment_auto_selected');
   };
+
+  useEffect(() => {
+    const isLocalTable = screen === 'game' && game && prompt;
+    const isMultiplayerTable = screen === 'multiplayer' && multiplayerRoomView?.started && multiplayerGame && multiplayerPrompt && !backInLobby;
+    if (!isLocalTable && !isMultiplayerTable) return undefined;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'select' || tag === 'textarea' || target?.isContentEditable) return;
+      if (chooser || riskyActionConfirmation || deckPick || showRulesDrawer) return;
+      const key = event.key.toLowerCase();
+
+      if (isLocalTable) {
+        if (isPaused || shouldShowShield || isGameOver(game).done) return;
+        if (activeRevealedPlayerId !== prompt.playerId || promptPlayerState?.controller === 'bot') return;
+        if (key === 'd') {
+          const draw = legalActions.find((item) => item.action.type === 'draw_cards');
+          if (draw) {
+            event.preventDefault();
+            runActionWithConfirmation(draw.action, draw);
+          }
+          return;
+        }
+        if (key === 'e') {
+          const pass = legalActions.find((item) => item.action.type === 'pass_turn');
+          if (pass) {
+            event.preventDefault();
+            runActionWithConfirmation(pass.action, pass);
+          }
+          return;
+        }
+        if (key === 'z' && turnSnapshots.length > 0 && (prompt.kind === 'main' || prompt.kind === 'discard' || prompt.kind === 'draw')) {
+          event.preventDefault();
+          undoLastPlay();
+        }
+        return;
+      }
+
+      if (isMultiplayerTable && !multiplayerRoomView.paused && !isGameOver(multiplayerGame).done) {
+        if (multiplayerPrompt.playerId !== multiplayerRoomView.yourPlayerId) return;
+        if (key === 'd') {
+          const draw = multiplayerLegalActions.find((item) => item.action.type === 'draw_cards');
+          if (draw) {
+            event.preventDefault();
+            runMultiplayerActionWithConfirmation(draw.action, draw);
+          }
+          return;
+        }
+        if (key === 'e') {
+          const pass = multiplayerLegalActions.find((item) => item.action.type === 'pass_turn');
+          if (pass) {
+            event.preventDefault();
+            runMultiplayerActionWithConfirmation(pass.action, pass);
+          }
+          return;
+        }
+        if (key === 'z' && multiplayerRoomView.turnSnapshotCount > 0 && (multiplayerPrompt.kind === 'main' || multiplayerPrompt.kind === 'discard' || multiplayerPrompt.kind === 'draw')) {
+          event.preventDefault();
+          void undoMultiplayerAction();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  });
 
   const clearStatsData = () => {
     if (typeof window !== 'undefined') {
@@ -2359,6 +2438,7 @@ function App() {
             if (isPaused) return;
             setShowDebugActions((prev) => !prev);
           }}
+          confirmRiskyActions={uiPreferences.confirmRiskyActions}
           onRunAction={runActionWithConfirmation}
           onCardClick={handleCardClick}
           onPropertySelectionClick={(ownerPlayerId, color, cardId) => {
@@ -2366,6 +2446,9 @@ function App() {
           }}
           onPaymentCardToggle={handlePaymentCardToggle}
           onAutoSelectPayment={autoSelectPayment}
+          onClearPayment={() => {
+            if (!isPaused) setSelectedPaymentCards([]);
+          }}
           onSubmitSelectedPayment={submitSelectedPayment}
           onUndoLastPlay={undoLastPlay}
           onResetTurnPlays={resetTurnPlays}
@@ -2527,6 +2610,7 @@ function App() {
           onToggleDebugActions={() => {
             setShowMultiplayerDebugActions((prev) => !prev);
           }}
+          confirmRiskyActions={uiPreferences.confirmRiskyActions}
           onRunAction={runMultiplayerActionWithConfirmation}
           onCardClick={handleMultiplayerCardClick}
           onPropertySelectionClick={(ownerPlayerId, color, cardId) => {
@@ -2534,6 +2618,7 @@ function App() {
           }}
           onPaymentCardToggle={handleMultiplayerPaymentCardToggle}
           onAutoSelectPayment={autoSelectMultiplayerPayment}
+          onClearPayment={() => setSelectedPaymentCards([])}
           onSubmitSelectedPayment={submitMultiplayerSelectedPayment}
           onUndoLastPlay={() => {
             void undoMultiplayerAction();

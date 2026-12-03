@@ -1,5 +1,9 @@
 # Release Notes
 
+## 2026-12-03: Clearer payments, play choices and opponent seats
+
+Paying shows what is left, any overpay and an exact match, with bank and property cards grouped, complete sets marked, and a Clear button. Risky choices are tagged in the chooser instead of asking twice. Opponent seats show their bank and glow gold one set from winning, and the last move stays visible while a bot thinks. On the web, 1 to 9 pick a choice, L toggles the log, and room checkpoints use an in-app sheet. See `DECISIONS.md`.
+
 ## 2026-11-27: Turn order for local games
 
 On New Game, players and bots can be put in any turn order before the deal: hold a player card and drag it on iOS, or use the Turn Order card on the web. The top player goes first. See `DECISIONS.md`.
