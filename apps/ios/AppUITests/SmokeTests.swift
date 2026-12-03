@@ -221,9 +221,10 @@ final class GameplayUITests: XCTestCase {
         app.buttons["action.draw"].tap()
         let pass = app.buttons["action.pass"]
         XCTAssertTrue(pass.waitForExistence(timeout: 5))
-        let money = app.descendants(matching: .any)["hand.0"]
+        // This seed has a second $1 card away from the leading card's hand-wide hit frame on iPhone.
+        let money = app.buttons["hand.3"]
         XCTAssertEqual(money.label, "1 dollar money")
-        money.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+        money.tap()
 
         XCTAssertTrue(bank.waitForExistence(timeout: 5), "A funded Bank should be an accessible button")
         XCTAssertEqual(bank.label, "Bank, 1 dollar")
