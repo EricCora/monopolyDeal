@@ -357,3 +357,9 @@ Web and iOS skip individual slots they cannot read so players can still open the
 
 ## 2026-12-03: The iOS Bank is a button with a Done control
 The full funded pile opens from one accessible button. Done returns to the current turn, including when the sheet takes up the whole landscape screen.
+
+## 2026-12-03: Payment, play choices and opponent seats show more at a glance
+- **Payment:** the panel says how much is still owed, how much a pick overpays (no change is given) or that it is exact. Bank cards and property cards sit in separate groups, a property that would break a complete set is marked, and Clear empties the pick. Web and iOS.
+- **Play choices:** a risky choice is tagged inside the chooser ("Big play" or "High impact"), and picking it plays it straight away, so there is no second confirmation after the chooser. Players who turned off risky-play confirmations see no tags. On the web, keys 1 to 9 pick a choice and L opens or closes the game log.
+- **Checkpoints (web rooms):** the host saves, loads and deletes checkpoints in an in-app sheet instead of browser prompts, which phones handle badly.
+- **Opponent seats:** each seat shows its bank total (red when empty) and a gold ring when the player is one set from winning. The last thing that happened stays visible while a bot is thinking, not only on your own turn. Web and iOS.
