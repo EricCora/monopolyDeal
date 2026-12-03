@@ -3357,8 +3357,8 @@ function sanitizeName(name, fallback) {
   const trimmed = name.trim();
   return trimmed.length > 0 ? trimmed.slice(0, 28) : fallback;
 }
-function uniqueSeatName(room, name) {
-  const taken = new Set(room.players.map((player) => player.name.toLowerCase()));
+function uniqueSeatName(room, name, exceptId) {
+  const taken = new Set(room.players.filter((player) => player.id !== exceptId).map((player) => player.name.toLowerCase()));
   if (!taken.has(name.toLowerCase())) return name;
   for (let suffix = 2; ; suffix += 1) {
     const candidate = `${name.slice(0, 24)} (${suffix})`;
@@ -4051,6 +4051,21 @@ function removeRoomBot(room, playerId, sessionToken, botId) {
   if (!bot?.isBot) throw new Error("seat_not_found");
   room.players = room.players.filter((entry) => entry.id !== botId);
   appendActivity(room, "lobby", `${bot.name} left the table.`, { playerId: botId });
+  commitMutation(room);
+  return room;
+}
+function renameRoomBot(room, playerId, sessionToken, botId, name) {
+  requireSession(room, playerId, sessionToken);
+  requireHost(room, playerId);
+  if (room.status === "active") throw new Error("room_started");
+  const bot = findPlayer(room, botId);
+  if (!bot?.isBot) throw new Error("seat_not_found");
+  const trimmed = typeof name === "string" ? sanitizeName(name, "") : "";
+  if (!trimmed) throw new Error("invalid_payload");
+  const next = uniqueSeatName(room, trimmed, botId);
+  if (next === bot.name) return room;
+  appendActivity(room, "lobby", `${bot.name} is now ${next}.`, { playerId: botId });
+  bot.name = next;
   commitMutation(room);
   return room;
 }
@@ -5065,6 +5080,7 @@ async function handleTurnRoomRequest(request, store, notifier2) {
           const targetSeatId = optionalTrimmedString(body.targetSeatId);
           if (op === "add") addRoomBot(room, playerId, sessionToken, difficulty);
           else if (op === "remove" && targetSeatId) removeRoomBot(room, playerId, sessionToken, targetSeatId);
+          else if (op === "rename" && targetSeatId) renameRoomBot(room, playerId, sessionToken, targetSeatId, body.name);
           else if (op === "order") setSeatOrder(room, playerId, sessionToken, body.seatOrder);
           else if (op === "difficulty" && targetSeatId) setSeatBotDifficulty(room, playerId, sessionToken, targetSeatId, difficulty);
           else throw new Error("invalid_payload");

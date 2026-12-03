@@ -510,6 +510,46 @@ describe('MultiplayerScreen', () => {
     expect(screen.getByRole('button', { name: /start match/i })).toBeDisabled();
   });
 
+  it('lets the host rename a bot, sending the name once when it is done', () => {
+    const now = Date.now();
+    const onManageBots = vi.fn();
+    const lobby = makeLobbyView();
+    render(
+      <MultiplayerScreen
+        {...makeProps({
+          session: makeSession(),
+          roomView: {
+            ...lobby,
+            players: [
+              ...lobby.players,
+              {
+                id: 'p2', name: 'Mabel', handCount: 0, bankCount: 0, completeSets: 0, connected: true,
+                lastSeenAt: now, reconnectDeadlineMs: now + 30_000, isHost: false, ready: true, isBot: true, botDifficulty: 'easy',
+              },
+            ],
+          },
+          isHost: true,
+          onManageBots,
+        })}
+      />,
+    );
+
+    const field = screen.getByRole('textbox', { name: 'Rename Mabel' });
+    expect(field).toHaveValue('Mabel');
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: 'G' } });
+    fireEvent.change(field, { target: { value: '  Grandma ' } });
+    expect(onManageBots).not.toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(onManageBots).toHaveBeenCalledTimes(1);
+    expect(onManageBots).toHaveBeenCalledWith({ op: 'rename', targetSeatId: 'p2', name: 'Grandma' });
+
+    // Leaving the name as it was sends nothing.
+    fireEvent.focus(field);
+    fireEvent.blur(field);
+    expect(onManageBots).toHaveBeenCalledTimes(1);
+  });
+
   it('renders reconnect debug panel only when reconnect debug is enabled', async () => {
     const diagnostics = {
       roomCode: 'HRCWM',

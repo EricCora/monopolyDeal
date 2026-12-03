@@ -5,6 +5,7 @@ import { Server as SocketIOServer, type Socket } from 'socket.io';
 import {
   addRoomBot,
   removeRoomBot,
+  renameRoomBot,
   setSeatOrder,
   setSeatBotDifficulty,
   applyRoomAction,
@@ -1327,6 +1328,7 @@ const httpServer = createServer(async (req, res) => {
       const targetSeatId = optionalTrimmedString(payload.targetSeatId) as PlayerId | undefined;
       if (op === 'add') addRoomBot(room, playerId, sessionToken, difficulty);
       else if (op === 'remove' && targetSeatId) removeRoomBot(room, playerId, sessionToken, targetSeatId);
+      else if (op === 'rename' && targetSeatId) renameRoomBot(room, playerId, sessionToken, targetSeatId, payload.name);
       else if (op === 'order') setSeatOrder(room, playerId, sessionToken, payload.seatOrder);
       else if (op === 'difficulty' && targetSeatId) setSeatBotDifficulty(room, playerId, sessionToken, targetSeatId, difficulty);
       else throw new Error('invalid_payload');

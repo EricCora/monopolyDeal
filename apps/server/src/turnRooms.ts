@@ -29,6 +29,7 @@ import {
   addRoomBot,
   playTurnRoomBots,
   removeRoomBot,
+  renameRoomBot,
   setSeatOrder,
   setSeatBotDifficulty,
   TURN_ROOM_CODE_LENGTH,
@@ -325,6 +326,7 @@ export async function handleTurnRoomRequest(
           const targetSeatId = optionalTrimmedString(body.targetSeatId) as PlayerId | undefined;
           if (op === 'add') addRoomBot(room, playerId, sessionToken, difficulty);
           else if (op === 'remove' && targetSeatId) removeRoomBot(room, playerId, sessionToken, targetSeatId);
+          else if (op === 'rename' && targetSeatId) renameRoomBot(room, playerId, sessionToken, targetSeatId, body.name);
           else if (op === 'order') setSeatOrder(room, playerId, sessionToken, body.seatOrder);
           else if (op === 'difficulty' && targetSeatId) setSeatBotDifficulty(room, playerId, sessionToken, targetSeatId, difficulty);
           else throw new Error('invalid_payload');

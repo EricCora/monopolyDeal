@@ -232,6 +232,11 @@ public struct RoomClient: Sendable {
         try await command(session, "bots", expectedRevision: nil, extra: ["op": "remove", "targetSeatId": seatId])
     }
 
+    /// The host names a bot seat before a match or between matches. The server keeps names distinct at the table.
+    public func renameBot(_ session: RoomSession, seatId: PlayerId, name: String) async throws {
+        try await command(session, "bots", expectedRevision: nil, extra: ["op": "rename", "targetSeatId": seatId, "name": name])
+    }
+
     /// The host's turn order, before a match or between matches: every seat id, first to play first.
     public func setSeatOrder(_ session: RoomSession, order: [PlayerId]) async throws {
         try await command(session, "bots", expectedRevision: nil, extra: ["op": "order", "seatOrder": order])

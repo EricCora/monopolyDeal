@@ -333,6 +333,27 @@
   min-width: 70px;
 }
 
+/* A bot's name reads as plain text until the host taps it to rename. */
+.room-bot-name {
+  flex: 1;
+  min-width: 90px;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 6px;
+  margin-left: -6px;
+}
+
+.room-bot-name:hover,
+.room-bot-name:focus {
+  border-color: var(--hairline);
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+
 
 /* Turn order: the host holds a row and drags it. */
 .turn-order-list {

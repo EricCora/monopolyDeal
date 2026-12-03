@@ -366,3 +366,6 @@ The full funded pile opens from one accessible button. Done returns to the curre
 
 ## 2026-12-03: Use the supplied artwork for the app icon
 The iOS and web icons share the cards, houses, and cash artwork so the app is recognizable on both platforms. The web maskable icon adds room around the artwork to keep it inside launcher masks.
+
+## 2026-12-03: The host can rename bots in a room lobby
+Eric could name bots when setting up a local game but not in an online room, which felt inconsistent. The host now taps a bot's name in the room lobby's Bots list and types a new one, on iOS and the web. It works before a match and between matches, like adding and removing bots, but not mid-match, because the running game keeps the names it started with. The name is sent once, on Return or when the field loses focus, and only if it changed: each request to a turn-by-turn room is a Vercel Blob write, so sending per keystroke would eat the free monthly limit. Names stay distinct at the table, using the same " (2)" suffix as joining, and a bot can keep its own name with different capitals.

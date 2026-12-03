@@ -7,6 +7,35 @@ import { canUseTurnPush, enableTurnPush, type TurnPushResult } from '../../netwo
 
 const DEFAULT_SPEED_SECONDS = 45;
 
+/** The host types a bot's name. It's sent on Enter or when the field loses focus, and only if it changed, so typing costs no requests. */
+function BotNameField({ name, disabled, onRename }: { name: string; disabled?: boolean; onRename: (name: string) => void }) {
+  const [draft, setDraft] = useState(name);
+  const [editing, setEditing] = useState(false);
+  const value = editing ? draft : name;
+  const commit = () => {
+    setEditing(false);
+    const trimmed = draft.trim();
+    if (trimmed && trimmed !== name) onRename(trimmed);
+  };
+  return (
+    <input
+      className="room-bot-name"
+      type="text"
+      aria-label={`Rename ${name}`}
+      maxLength={28}
+      value={value}
+      disabled={disabled}
+      onFocus={() => { setDraft(name); setEditing(true); }}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+        if (event.key === 'Escape') { setDraft(name); setEditing(false); event.currentTarget.blur(); }
+      }}
+    />
+  );
+}
+
 function DifficultyPicker({ label, value, disabled, onChange }: {
   label: string;
   value: 'easy' | 'hard';
@@ -882,7 +911,11 @@ export function MultiplayerScreen({
                     <p className="setup-stage-label">Bots</p>
                     {roomView.players.filter((player) => player.isBot).map((player) => (
                       <div key={player.id} className="room-bot-row">
-                        <strong>{player.name}</strong>
+                        <BotNameField
+                          name={player.name}
+                          disabled={loading}
+                          onRename={(name) => onManageBots({ op: 'rename', targetSeatId: player.id, name })}
+                        />
                         <DifficultyPicker
                           label={`${player.name} plays`}
                           value={player.botDifficulty ?? 'easy'}

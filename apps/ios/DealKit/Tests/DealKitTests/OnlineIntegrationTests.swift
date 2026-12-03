@@ -471,6 +471,9 @@ final class OnlineIntegrationTests: XCTestCase {
         XCTAssertTrue(changed)
         XCTAssertNil(host.endedReason)
         XCTAssertEqual(host.view?.players.first { $0.id == botId }?.botDifficulty, .hard)
+        let renamed = await host.run { client, session, _ in try await client.renameBot(session, seatId: botId, name: "Grandma") }
+        XCTAssertTrue(renamed)
+        XCTAssertEqual(host.view?.players.first { $0.id == botId }?.name, "Grandma")
         let removed = await host.run { client, session, _ in try await client.removeBot(session, seatId: botId) }
         XCTAssertTrue(removed)
         XCTAssertEqual(host.view?.players.count, 1)

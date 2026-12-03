@@ -40,6 +40,8 @@ export async function setMultiplayerRoomOptions(
 export type BotChange =
   | { op: 'add'; difficulty: 'easy' | 'hard' }
   | { op: 'remove'; targetSeatId: string }
+  /** The host renames a bot seat in the lobby. */
+  | { op: 'rename'; targetSeatId: string; name: string }
   | { op: 'difficulty'; targetSeatId: string; difficulty: 'easy' | 'hard' }
   /** The host's turn order: every seat id, first to play first. */
   | { op: 'order'; seatOrder: string[] };

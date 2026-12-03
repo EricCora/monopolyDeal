@@ -766,10 +766,10 @@ struct RoomLobbyView: View {
         SectionTitle(text: "Bots")
         ForEach(view.players.filter { $0.isBot == true }) { bot in
             HStack(spacing: 8) {
-                Text(bot.name)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                Spacer()
+                BotNameField(name: bot.name) { name in
+                    let id = bot.id
+                    Task { await match.connection.run { client, session, _ in try await client.renameBot(session, seatId: id, name: name) } }
+                }
                 Picker("\(bot.name) plays", selection: Binding(
                     get: { bot.botDifficulty ?? .easy },
                     set: { difficulty in
@@ -884,6 +884,41 @@ struct RoomLobbyView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassPanel(cornerRadius: 18)
+    }
+}
+
+/// A bot's name in the room lobby, which the host can tap to rename, as when setting up a local game.
+/// The name goes to the server once, when the host presses Return or leaves the field, and only if it changed.
+private struct BotNameField: View {
+    let name: String
+    let rename: (String) -> Void
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Bot name", text: $draft)
+            .textInputAutocapitalization(.words)
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(.white)
+            .focused($focused)
+            .onSubmit(commit)
+            .onAppear { draft = name }
+            .onChange(of: name) { _, newName in if !focused { draft = newName } }
+            .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+            .onChange(of: draft) { _, text in if text.count > 28 { draft = String(text.prefix(28)) } }
+            .accessibilityLabel("Rename \(name)")
+            .accessibilityIdentifier("room.botName")
+    }
+
+    private func commit() {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == name {
+            draft = name
+        } else {
+            rename(trimmed)
+        }
     }
 }
 

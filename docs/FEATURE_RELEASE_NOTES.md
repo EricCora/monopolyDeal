@@ -1,5 +1,9 @@
 # Release Notes
 
+## 2026-12-03: Rename bots in online rooms
+
+In an online room's lobby, the host can tap a bot's name in the Bots list and type a new one, as on New Game. It works before a match and between matches, on iOS and the web. See `DECISIONS.md`.
+
 ## 2026-12-03: New app icon
 
 The new cards, houses, and cash artwork appears on the iOS app icon, web install icon, and browser tab.

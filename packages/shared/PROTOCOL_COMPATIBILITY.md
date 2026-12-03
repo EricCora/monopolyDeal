@@ -44,3 +44,7 @@ Additive. `draw_cards`, and `play_action` with a Pass Go, take an optional `pick
 ## Turn order (2026-11-18)
 
 Additive. The `bots` route takes `op: 'order'` with `seatOrder`, every seat id in the new turn order. Host only, refused while a match is in progress, and refused with `seat_order_mismatch` unless it names each seat exactly once. Older clients never send it, and the player list they already read simply arrives in the new order.
+
+## Renaming a bot (2026-12-03)
+
+Additive. The `bots` route takes `op: 'rename'` with `targetSeatId` and `name`. Host only, bot seats only, and refused while a match is in progress. The server trims the name to 28 characters, refuses a blank one with `invalid_payload`, and adds " (2)" and so on if another seat already has it. Older clients never send it and see the new name in the player list they already read.
