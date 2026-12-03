@@ -140,6 +140,7 @@ struct OnlineHomeView: View {
         .navigationTitle("Online")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            app.wakeOnlineServer()
             if let code = app.pendingJoinCode {
                 joinCode = code
                 app.pendingJoinCode = nil
@@ -983,6 +984,6 @@ struct ChatSheet: View {
     private func setTyping(_ typing: Bool) {
         guard typing != typingSent else { return }
         typingSent = typing
-        Task { await match.connection.run { client, session, _ in try await client.setTyping(session, typing: typing) } }
+        Task { await match.connection.setTyping(typing) }
     }
 }

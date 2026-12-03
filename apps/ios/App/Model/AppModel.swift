@@ -479,6 +479,20 @@ final class AppModel {
         await attach(storedRoom)
     }
 
+    @ObservationIgnored private var wakingServer = false
+
+    /// The free room server sleeps when idle and can take most of a minute to wake. Pinging it
+    /// as the Online screen opens starts that while the player is still choosing what to do.
+    /// One request to the room server, never to turn-room storage.
+    func wakeOnlineServer() {
+        guard !wakingServer else { return }
+        wakingServer = true
+        Task {
+            _ = await client.health()
+            wakingServer = false
+        }
+    }
+
     /// Exit Match: step away but keep the seat for the grace period.
     func exitRoom() async {
         onlineMatch?.connection.stop()
@@ -510,7 +524,7 @@ final class AppModel {
         DevLog.add("scene \(phase)")
         switch phase {
         case .active:
-            if let match = onlineMatch { Task { await match.connection.connect() } }
+            if let match = onlineMatch { Task { await match.connection.becameActive() } }
             nearbyHost?.start()
             if nearbyGuest != nil {
                 nearbyBrowser?.start()
@@ -519,7 +533,7 @@ final class AppModel {
             }
             dailyChallenge = store.dailyChallenge()
         case .background:
-            onlineMatch?.connection.stop()
+            onlineMatch?.connection.enteredBackground()
             localMatch?.saveNow()
             // The phone stops listening in the background anyway. The others wait, and rejoin when it's back.
             nearbyHost?.suspend()
