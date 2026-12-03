@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyMultiplayerAction,
+  checkMultiplayerHealth,
   getSocketProbeCooldownRemainingMs,
   isLanResolvableHost,
   listMultiplayerLanOrigins,
@@ -375,5 +376,29 @@ describe('transport fallback cooldown', () => {
     await expect(runWithTransportFallback(runSocket, runHttp, { ignoreTransportGate: true })).resolves.toBe('socket_ok');
     expect(socketCalls).toBe(3);
     expect(httpCalls).toBe(1);
+  });
+});
+
+describe('request timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('gives up on a request after 75 seconds, long enough for a sleeping server to wake', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((_input: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+    })));
+    let settled: unknown = 'pending';
+    const pending = checkMultiplayerHealth('http://rooms.test').then(
+      (value) => { settled = value; },
+      (error: Error) => { settled = error.message; },
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).toBe('pending');
+    await vi.advanceTimersByTimeAsync(15_001);
+    await pending;
+    expect(settled).toBe('network_unavailable');
   });
 });
