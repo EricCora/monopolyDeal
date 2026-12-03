@@ -9,7 +9,7 @@ struct HomeWordmark: View {
     var body: some View {
         VStack(spacing: 0) {
             Text("MONOPOLY")
-                .font(.system(.caption2, design: .rounded, weight: .heavy))
+                .font(.system(.caption, design: .rounded, weight: .heavy))
                 .tracking(4.5)
                 .padding(.leading, 4.5)
                 .foregroundStyle(accent)
@@ -145,7 +145,7 @@ private struct HomeEyebrow: View {
             Text(detail)
                 .foregroundStyle(SoftWhite(0.85))
         }
-        .font(.caption2.weight(.heavy))
+        .font(.caption.weight(.heavy))
         .tracking(1)
         .textCase(.uppercase)
         .fixedSize(horizontal: false, vertical: true)
@@ -217,9 +217,12 @@ private struct HomeDealtHand: View {
         .frame(height: 132, alignment: .top)
         .padding(.top, 4)
         .onAppear { dealt = true }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cardIds.map { Engine.cardLabel($0, .classic) }.joined(separator: ", "))
-        .accessibilityAddTraits(.isImage)
+        // The card art prints its own small text, which VoiceOver and the audit should not see:
+        // one plain description stands in for the whole hand.
+        .accessibilityRepresentation {
+            Text(cardIds.map { Engine.cardLabel($0, .classic) }.joined(separator: ", "))
+                .accessibilityAddTraits(.isImage)
+        }
     }
 }
 
@@ -365,7 +368,7 @@ struct HomeRow: View {
             Spacer(minLength: 0)
             if let badge {
                 Text(badge)
-                    .font(.caption2.weight(.heavy))
+                    .font(.caption.weight(.heavy))
                     .textCase(.uppercase)
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 7)
