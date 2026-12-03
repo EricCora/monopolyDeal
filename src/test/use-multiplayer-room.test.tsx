@@ -756,6 +756,23 @@ describe('useMultiplayerRoom reconnect + sync behavior', () => {
     expect(result.current.healthOk).toBe(true);
   });
 
+  it('does not bring the unreachable warning back when a slow ping fails after a room loaded', async () => {
+    vi.useFakeTimers();
+    const health = deferred<boolean>();
+    clientMocks.checkMultiplayerHealth.mockReturnValueOnce(health.promise);
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => {
+      await result.current.hostRoom();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      health.reject(new Error('network_unavailable'));
+      await health.promise.catch(() => undefined);
+    });
+    await flushMicrotasks();
+    expect(result.current.healthOk).toBe(true);
+  });
+
   it('forget tells the server to retire the seat, without a revision that could reject it', async () => {
     vi.useFakeTimers();
     clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(7, { status: 'active', started: true }));
