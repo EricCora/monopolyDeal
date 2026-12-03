@@ -26,8 +26,18 @@ final class RoomBotNameUITests: XCTestCase {
         for _ in 0..<4 where !botName.isHittable { app.swipeUp() }
         let oldName = botName.value as? String ?? ""
         XCTAssertFalse(oldName.isEmpty)
-        botName.tap()
-        botName.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldName.count + 2) + "Grandma\n")
+        // Tap the field's right end, so the cursor sits after the name, and wait for the keyboard.
+        for _ in 0..<3 where !app.keyboards.firstMatch.exists {
+            botName.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
+        }
+        // One key at a time: a burst of deletes can drop keys while SwiftUI redraws the field.
+        for _ in 0..<(oldName.count + 2) { app.typeText(XCUIKeyboardKey.delete.rawValue) }
+        let cleared = NSPredicate { _, _ in (botName.value as? String ?? "").isEmpty || botName.value as? String == "Bot name" }
+        expectation(for: cleared, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+        app.typeText("Grandma")
+        app.typeText("\n")
 
         // The server takes the new name and every place that lists the bot shows it.
         let renamed = NSPredicate(format: "value == %@", "Grandma")
