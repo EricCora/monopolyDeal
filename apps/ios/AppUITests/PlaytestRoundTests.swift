@@ -84,22 +84,16 @@ final class PlaytestRoundTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["table.clock"].waitForExistence(timeout: 10))
         for _ in 0..<70 { playAStep() }
         shot("table")
-        let bank = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Bank,'")).firstMatch
+        let bank = app.buttons["table.bank"]
         if bank.exists {
             bank.tap()
-            sleep(1)
-            shot("my-bank")
-            // The bank sheet fills the sideways iPhone screen, so there is nothing outside it to tap:
-            // swipe it down, and look again, until it is gone (a tap at a fixed spot left it open, and the
-            // game menu behind it unreachable, in the release check of 2026-12-01).
+            let done = app.buttons["bank.done"]
+            XCTAssertTrue(done.waitForExistence(timeout: 5))
             let fan = app.descendants(matching: .any)["bank.fan"]
-            for _ in 0..<3 where fan.exists {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.15))
-                    .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.95)))
-                let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: fan)
-                _ = XCTWaiter.wait(for: [gone], timeout: 3)
-            }
-            XCTAssertFalse(fan.exists, "The bank sheet should close")
+            XCTAssertTrue(fan.exists)
+            shot("my-bank")
+            done.tap()
+            XCTAssertTrue(fan.waitForNonExistence(timeout: 5), "The bank sheet should close")
         }
         // Answer whatever a bot's play left waiting (an Accept, a payment), as a player would before
         // looking at the log: with a response owed, the game menu didn't open (release check, 2026-12-01).
