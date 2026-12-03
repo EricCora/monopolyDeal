@@ -1022,8 +1022,13 @@ export function useMultiplayerRoom({
     // Bumping the version stops a poll already in flight from undoing this.
     const operationVersion = nextSessionOperationVersion();
     try {
+      // A turn-by-turn room keeps a seat whose player only stepped away, so telling it would
+      // change nothing and still cost storage reads. Spectators still leave the watcher list.
+      const changesNothing = isTurnRoomCode(current.roomCode) && !dropSession && !current.playerId.startsWith('s');
       // A stale revision must not cancel giving up the seat, since local state clears regardless.
-      await leaveMultiplayerRoom(current, apiBase, false, dropSession ? undefined : expectedRevision, forgetSession);
+      if (!changesNothing) {
+        await leaveMultiplayerRoom(current, apiBase, false, dropSession ? undefined : expectedRevision, forgetSession);
+      }
     } catch {
       // Best-effort leave; local cleanup still proceeds.
     } finally {
@@ -1269,7 +1274,8 @@ export function useMultiplayerRoom({
 
   const setTyping = useCallback(async (typing: boolean) => {
     const current = session;
-    if (!current) return;
+    // Turn-by-turn rooms ignore typing, and the request would still start a window of uncached reads.
+    if (!current || isTurnRoomCode(current.roomCode)) return;
     try {
       await setMultiplayerTyping(current, typing, apiBase, expectedRevision);
     } catch {
@@ -1466,6 +1472,11 @@ export function useMultiplayerRoom({
       cancelled = true;
     };
   }, [apiBase, enabled]);
+
+  // A room that loads proves the service is reachable, so an earlier failed ping stops showing.
+  useEffect(() => {
+    if (roomView) setHealthOk(true);
+  }, [roomView]);
 
   useEffect(() => {
     if (enabled) return;
