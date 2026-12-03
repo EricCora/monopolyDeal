@@ -333,3 +333,6 @@ The release check of 2026-12-01 failed `testLocalGameScreens` on iPhone, twice. 
 ## 2026-11-29: The turn order is shown as numbers, not explained
 - **Decision:** lobby rows (online rooms and nearby tables, iOS; the web's Turn Order card) show each player's place as a number before their name, gold for the first. The host's rows have the standard reorder grip (≡), and the sentence "Hold a player and drag to change the turn order. The top player goes first." is gone.
 - **Why:** Eric asked for the order itself to be visible instead of a blurb. The web card already numbered rows; iOS now matches. The number is hidden from VoiceOver's label and read as the row's value ("1st"), so a seat's label doesn't change when it moves, and the host gets Move Earlier and Move Later actions: the same change as a drag, without the gesture.
+
+## 2026-12-03: An unreadable save slot leaves the other saves available
+Web and iOS skip individual slots they cannot read so players can still open their healthy saves. Reading the list leaves the stored collection untouched. The next explicit save, rename or delete writes the readable slots back.

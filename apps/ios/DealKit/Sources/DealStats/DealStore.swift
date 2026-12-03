@@ -17,6 +17,21 @@ public struct SavedSlot: Codable, Hashable, Sendable, Identifiable {
     public var matchMode: MatchMode?
 }
 
+private struct RecoverableSavedSlots: Decodable {
+    let slots: [SavedSlot]
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var slots: [SavedSlot] = []
+        while !container.isAtEnd {
+            // Advance past this element before decoding it so a bad slot cannot hide the others.
+            let slotDecoder = try container.superDecoder()
+            if let slot = try? SavedSlot(from: slotDecoder) { slots.append(slot) }
+        }
+        self.slots = slots
+    }
+}
+
 public enum TableTheme: String, Codable, CaseIterable, Hashable, Sendable {
     case premium_tabletop, classic_green, neon_arcade, sunset_lounge, royal_velvet, midnight_vault
 
@@ -134,7 +149,7 @@ public final class DealStore: @unchecked Sendable {
     // MARK: Save slots
 
     public func savedSlots() -> [SavedSlot] {
-        (load([SavedSlot].self, "savedGames") ?? [])
+        (load(RecoverableSavedSlots.self, "savedGames")?.slots ?? [])
             .sorted { $0.updatedAt > $1.updatedAt }
             .prefix(Self.maxSavedSlots)
             .map {
