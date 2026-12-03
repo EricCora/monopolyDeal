@@ -143,7 +143,7 @@ private struct HomeEyebrow: View {
                 .accessibilityAddTraits(.isHeader)
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Text(detail)
-                .foregroundStyle(SoftWhite(0.92))
+                .foregroundStyle(.white)
         }
         .font(.caption.weight(.heavy))
         .tracking(1)
@@ -170,7 +170,7 @@ private struct HomePanelFooter: View {
             row {
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(SoftWhite(0.92))
+                    .foregroundStyle(.white)
                     .padding(.top, typeSize.isAccessibilitySize ? 8 : 0)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Button(action: perform) {
