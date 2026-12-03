@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'monopoly-deal-shell-v3';
+const CACHE_VERSION = 'monopoly-deal-shell-v4';
 const APP_SHELL = ['/', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
