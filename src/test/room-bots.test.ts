@@ -232,3 +232,48 @@ describe('bots in a turn-by-turn room', () => {
     expect(seen.gameState.turnCount).toBeGreaterThan(2);
   });
 });
+
+describe('renaming a bot in a room lobby', () => {
+  const rooms = '/api/multiplayer/rooms';
+  const post = (path: string, body: Record<string, unknown>) => ({ method: 'POST', path: `${rooms}${path}`, query: {}, body });
+
+  async function lobby() {
+    const store = createMemoryTurnStore();
+    const host = (await handleTurnRoomRequest(post('', { playerName: 'Eric' }), store)).json as { roomCode: string; playerId: string; sessionToken: string };
+    const seat = { playerId: host.playerId, sessionToken: host.sessionToken };
+    const code = host.roomCode;
+    await handleTurnRoomRequest(post(`/${code}/bots`, { ...seat, op: 'add', difficulty: 'easy' }), store);
+    const guest = (await handleTurnRoomRequest(post(`/${code}/join`, { playerName: 'Ada' }), store)).json as { playerId: string; sessionToken: string };
+    const players = async () => ((await handleTurnRoomRequest({ method: 'GET', path: `${rooms}/${code}/state`, query: seat, body: {} }, store)).json as {
+      players: Array<{ id: string; name: string; isBot?: boolean }>;
+    }).players;
+    const botId = (await players()).find((player) => player.isBot)!.id;
+    const rename = (who: { playerId: string; sessionToken: string }, targetSeatId: string, name: string) => (
+      handleTurnRoomRequest(post(`/${code}/bots`, { playerId: who.playerId, sessionToken: who.sessionToken, op: 'rename', targetSeatId, name }), store)
+    );
+    return { seat, guest, botId, players, rename };
+  }
+
+  it('lets the host give a bot a new name', async () => {
+    const { seat, botId, players, rename } = await lobby();
+    expect((await rename(seat, botId, '  Grandma  ')).status).toBe(200);
+    expect((await players()).find((player) => player.id === botId)?.name).toBe('Grandma');
+  });
+
+  it('keeps names distinct, but lets a bot keep its own name in a new case', async () => {
+    const { seat, botId, players, rename } = await lobby();
+    await rename(seat, botId, 'ada');
+    expect((await players()).find((player) => player.id === botId)?.name).toBe('ada (2)');
+    await rename(seat, botId, 'ADA (2)');
+    expect((await players()).find((player) => player.id === botId)?.name).toBe('ADA (2)');
+  });
+
+  it('rejects a blank name, a guest renaming, and renaming a person', async () => {
+    const { seat, guest, botId, players, rename } = await lobby();
+    const before = await players();
+    expect((await rename(seat, botId, '   ')).status).toBe(400);
+    expect((await rename(guest, botId, 'Sneaky')).status).not.toBe(200);
+    expect((await rename(seat, guest.playerId, 'Bob')).status).not.toBe(200);
+    expect(await players()).toEqual(before);
+  });
+});
