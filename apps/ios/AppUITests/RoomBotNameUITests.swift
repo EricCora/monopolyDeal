@@ -27,7 +27,9 @@ final class RoomBotNameUITests: XCTestCase {
         let oldName = botName.value as? String ?? ""
         XCTAssertFalse(oldName.isEmpty)
         // Tap the field's right end, so the cursor sits after the name, and wait for the keyboard.
-        for _ in 0..<3 where !app.keyboards.firstMatch.exists {
+        // The keyboard can still be up from the name field, so check the bot's field holds the focus.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<3 where !focused.evaluate(with: botName) {
             botName.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
             _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         }
