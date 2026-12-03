@@ -1,0 +1,93 @@
+{
+  "about": "Game log display cases shared by src/test/game-log-clarity.test.ts and DealKitTests/GameLogClarityTests.swift. Events go in oldest first; 'visible' lists what the log shows, oldest first, as [type, message].",
+  "cases": [
+    {
+      "name": "a No Mercy rent turn where nobody played Just Say No (from report e2q2)",
+      "playerNames": ["Ann", "Bo", "Cy", "Di"],
+      "events": [
+        ["draw", "Ann drew 2 cards."],
+        ["counter", "Action resolved after counter chain."],
+        ["property", "Ann placed Wild Light Blue/Railroad in Light Blue."],
+        ["action", "Ann played rent for Light Blue at $1."],
+        ["counter", "Action resolved after counter chain."],
+        ["pay", "Bo paid Ann $0 (Rent (light_blue))."],
+        ["counter", "Action resolved after counter chain."],
+        ["pay", "Cy paid Ann $1 (Rent (light_blue))."],
+        ["counter", "Action resolved after counter chain."],
+        ["pay", "Di paid Ann $10 (Yoink!)."],
+        ["turn_passed", "Ann ended the turn."]
+      ],
+      "visible": [
+        ["draw", "Ann drew 2 cards."],
+        ["property", "Ann placed Wild Light Blue/Railroad in Light Blue."],
+        ["action", "Ann played rent for Light Blue at $1."],
+        ["pay", "Bo had nothing to pay Ann (Rent (light_blue))."],
+        ["pay", "Cy paid Ann $1 (Rent (light_blue))."],
+        ["pay", "Di paid Ann $10 (Yoink!)."],
+        ["turn_passed", "Ann ended the turn."]
+      ]
+    },
+    {
+      "name": "a chain where Just Say No was played keeps its lines",
+      "playerNames": ["Ann", "Bo"],
+      "events": [
+        ["action", "Ann played Sly Deal on Bo."],
+        ["counter", "Bo played Just Say No."],
+        ["counter", "Ann played Just Say No."],
+        ["counter", "Action resolved after counter chain."],
+        ["action", "Ann played Debt Collector on Bo."],
+        ["counter", "Action resolved after counter chain."],
+        ["pay", "Bo paid Ann $5 (Debt Collector)."],
+        ["action", "Ann played Deal Breaker on Bo."],
+        ["counter", "Bo played Just Say No."],
+        ["counter", "Action canceled by Just Say No chain."]
+      ],
+      "visible": [
+        ["action", "Ann played Sly Deal on Bo."],
+        ["counter", "Bo played Just Say No."],
+        ["counter", "Ann played Just Say No."],
+        ["counter", "Action resolved after counter chain."],
+        ["action", "Ann played Debt Collector on Bo."],
+        ["pay", "Bo paid Ann $5 (Debt Collector)."],
+        ["action", "Ann played Deal Breaker on Bo."],
+        ["counter", "Bo played Just Say No."],
+        ["counter", "Action canceled by Just Say No chain."]
+      ]
+    },
+    {
+      "name": "a No Mercy target that said no, then one that didn't",
+      "playerNames": ["Ann", "Bo", "Cy"],
+      "events": [
+        ["counter", "Bo played Just Say No."],
+        ["counter", "Action canceled for this target by Just Say No chain."],
+        ["counter", "Action resolved after counter chain."],
+        ["pay", "Cy paid Ann $0 (Rent (yellow))."]
+      ],
+      "visible": [
+        ["counter", "Bo played Just Say No."],
+        ["counter", "Action canceled for this target by Just Say No chain."],
+        ["pay", "Cy had nothing to pay Ann (Rent (yellow))."]
+      ]
+    },
+    {
+      "name": "a received debt card says which card was kept",
+      "playerNames": ["Ann", "Bo", "Bo Jr"],
+      "events": [
+        ["draw", "Bo drew 2 cards."],
+        ["debt_repaid", "Bo repaid Ann with Wild Railroad/Green."],
+        ["debt_card_resolved", "Ann resolved a received debt card."],
+        ["debt_repaid", "Bo repaid Ann with $4 Money."],
+        ["debt_card_resolved", "Bo Jr resolved a received debt card."],
+        ["turn_passed", "Bo ended the turn."]
+      ],
+      "visible": [
+        ["draw", "Bo drew 2 cards."],
+        ["debt_repaid", "Bo repaid Ann with Wild Railroad/Green."],
+        ["debt_card_resolved", "Ann kept the Wild Railroad/Green."],
+        ["debt_repaid", "Bo repaid Ann with $4 Money."],
+        ["debt_card_resolved", "Bo Jr resolved a received debt card."],
+        ["turn_passed", "Bo ended the turn."]
+      ]
+    }
+  ]
+}
