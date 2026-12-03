@@ -46,20 +46,67 @@ public struct LogTurn: Hashable, Sendable, Identifiable {
 }
 
 public enum GameLogModel {
+    private static let chainResolved = "Action resolved after counter chain."
+    private static let playedJustSayNo = " played Just Say No."
+
+    /// Longest first, so "Bot 10" isn't read as "Bot 1".
+    private static func actor(of message: String, names: [String]) -> String? {
+        names.first { message.hasPrefix("\($0) ") }
+    }
+
+    /// The line to show for each event, or nil to hide it. Only the wording changes; the
+    /// engine's messages stay as they are, because recorded traces and replays use them.
+    /// Mirrors `displayMessages` in `src/ui/table/gameLog.ts`.
+    static func displayMessages(_ events: [GameEvent], names: [String]) -> [String?] {
+        var justSayNoPlayed = false
+        return events.enumerated().map { index, event in
+            let message = event.message
+            if event.type == "counter" {
+                if message.hasSuffix(playedJustSayNo) {
+                    justSayNoPlayed = true
+                    return message
+                }
+                // Every target gets a counter window, so most chains end with nobody saying no.
+                let shown = message != chainResolved || justSayNoPlayed
+                if message == chainResolved || message.hasPrefix("Action canceled") { justSayNoPlayed = false }
+                return shown ? message : nil
+            }
+            guard let actor = actor(of: message, names: names) else { return message }
+            let rest = String(message.dropFirst(actor.count))
+            if event.type == "pay", rest.hasPrefix(" paid "), rest.hasSuffix(").") {
+                let body = rest.dropFirst(" paid ".count).dropLast(").".count)
+                if let range = body.range(of: " $0 (") {
+                    return "\(actor) had nothing to pay \(body[..<range.lowerBound]) (\(body[range.upperBound...]))."
+                }
+            }
+            if event.type == "debt_card_resolved", rest == " resolved a received debt card.", index > 0 {
+                let previous = events[index - 1]
+                if previous.type == "debt_repaid", let payer = self.actor(of: previous.message, names: names) {
+                    let prefix = "\(payer) repaid \(actor) with "
+                    if previous.message.hasPrefix(prefix), previous.message.hasSuffix(".") {
+                        return "\(actor) kept the \(previous.message.dropFirst(prefix.count).dropLast())."
+                    }
+                }
+            }
+            return message
+        }
+    }
+
     /// Newest turn first, and newest entry first within it.
     public static func turns(_ events: [GameEvent], playerNames: [String], finished: Bool = false) -> [LogTurn] {
-        // Longest first, so "Bot 10" isn't read as "Bot 1".
         let names = playerNames.sorted { $0.count > $1.count }
+        let messages = displayMessages(events, names: names)
         var turns: [LogTurn] = []
         var open = false
         for (index, event) in events.enumerated() {
+            guard let message = messages[index] else { continue }
             if !open {
                 turns.append(LogTurn(number: turns.count + 1, playerName: nil, entries: []))
                 open = true
             }
-            let actor = names.first { event.message.hasPrefix("\($0) ") }
+            let actor = actor(of: message, names: names)
             if turns[turns.count - 1].playerName == nil { turns[turns.count - 1].playerName = actor }
-            turns[turns.count - 1].entries.append(LogEntry(id: index, message: event.message, type: event.type, actor: actor))
+            turns[turns.count - 1].entries.append(LogEntry(id: index, message: message, type: event.type, actor: actor))
             if event.type == "turn_passed" { open = false }
         }
         if open && !finished { turns[turns.count - 1].isCurrent = true }
