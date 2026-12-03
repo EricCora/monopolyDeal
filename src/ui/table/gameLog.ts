@@ -44,20 +44,64 @@ function actorOf(message: string, names: string[]): string | null {
   return [...names].sort((left, right) => right.length - left.length).find((name) => message.startsWith(`${name} `)) ?? null;
 }
 
+const CHAIN_RESOLVED = 'Action resolved after counter chain.';
+const PLAYED_JUST_SAY_NO = ' played Just Say No.';
+
+/**
+ * The line to show for each event, or null to hide it. Only the wording changes; the
+ * engine's messages stay as they are, because recorded traces and replays use them.
+ * Mirrors `displayMessages` in GameLogModel.swift.
+ */
+function displayMessages(events: GameEvent[], playerNames: string[]): (string | null)[] {
+  let justSayNoPlayed = false;
+  return events.map((event, index) => {
+    const { message } = event;
+    if (event.type === 'counter') {
+      if (message.endsWith(PLAYED_JUST_SAY_NO)) {
+        justSayNoPlayed = true;
+        return message;
+      }
+      // Every target gets a counter window, so most chains end with nobody saying no.
+      const shown = message !== CHAIN_RESOLVED || justSayNoPlayed;
+      if (message === CHAIN_RESOLVED || message.startsWith('Action canceled')) justSayNoPlayed = false;
+      return shown ? message : null;
+    }
+    const actor = actorOf(message, playerNames);
+    if (!actor) return message;
+    const rest = message.slice(actor.length);
+    if (event.type === 'pay') {
+      const nothing = /^ paid (.+?) \$0 \((.*)\)\.$/.exec(rest);
+      if (nothing) return `${actor} had nothing to pay ${nothing[1]} (${nothing[2]}).`;
+    }
+    if (event.type === 'debt_card_resolved' && rest === ' resolved a received debt card.') {
+      const previous = events[index - 1];
+      const payer = previous?.type === 'debt_repaid' ? actorOf(previous.message, playerNames) : null;
+      const prefix = payer ? `${payer} repaid ${actor} with ` : null;
+      if (prefix && previous.message.startsWith(prefix) && previous.message.endsWith('.')) {
+        return `${actor} kept the ${previous.message.slice(prefix.length, -1)}.`;
+      }
+    }
+    return message;
+  });
+}
+
 /** The game's events by turn, newest turn first and newest entry first within it. */
 export function buildLogTurns(events: GameEvent[], playerNames: string[], finished = false): LogTurn[] {
   const turns: LogTurn[] = [];
   let current: LogTurn | null = null;
+  const messages = displayMessages(events, playerNames);
   events.forEach((event, index) => {
+    const message = messages[index];
+    if (message === null) return;
     if (!current) {
       current = { id: `turn-${turns.length + 1}`, number: turns.length + 1, playerName: null, entries: [], isCurrent: false };
       turns.push(current);
     }
-    const actor = actorOf(event.message, playerNames);
+    const actor = actorOf(message, playerNames);
     current.playerName ??= actor;
     current.entries.push({
       id: `${index}`,
-      message: event.message,
+      message,
       actor,
       timestamp: event.timestamp,
       ...describe(event.type),
