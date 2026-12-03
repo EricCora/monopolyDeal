@@ -140,8 +140,27 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(app.buttons["action.pass"].waitForExistence(timeout: 5))
     }
 
-    /// Reported from the app: Continue Playing showed a game, but See All opened an empty Saved Games list.
-    func testSeeAllListsTheGameInProgress() throws {
+    /// A new install is dealt today's daily hand, and home then shows that table.
+    func testTodaysHandStartsTheDailyAndHomeShowsTheTable() throws {
+        let folder = "uitest-\(UUID().uuidString)"
+        app.launchArguments = ["-storeDirectory", folder]
+        app.launch()
+        let play = app.buttons["home.playDeal"]
+        XCTAssertTrue(play.waitForExistence(timeout: 20))
+        play.tap()
+        XCTAssertTrue(app.buttons["action.draw"].waitForExistence(timeout: 10))
+        waitForPhoneTableToTurn(app)
+        app.buttons["action.draw"].tap()
+        sleep(1)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["home.continue"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["home.seat"].firstMatch.exists, "Home should show the table in progress")
+        XCTAssertFalse(app.buttons["home.playDeal"].exists, "The game in progress replaces today's hand")
+    }
+
+    /// Reported from the app: home showed a game in progress, but its Saved Games list opened empty.
+    func testSavedGamesListsTheGameInProgress() throws {
         let folder = "uitest-\(UUID().uuidString)"
         app.launchArguments = ["-seed", "7", "-storeDirectory", folder]
         app.launch()
@@ -150,9 +169,10 @@ final class GameplayUITests: XCTestCase {
         sleep(1)
         app.terminate()
         app.launch()
-        let seeAll = app.buttons["home.seeAll"]
-        XCTAssertTrue(seeAll.waitForExistence(timeout: 20))
-        seeAll.tap()
+        let saved = app.buttons["home.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["home.continue"].exists)
+        saved.tap()
         let resume = app.buttons["saves.inProgress"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
         resume.tap()
@@ -184,9 +204,10 @@ final class GameplayUITests: XCTestCase {
         app.terminate()
         app.launch()
 
-        let seeAll = app.buttons["home.seeAll"]
-        XCTAssertTrue(seeAll.waitForExistence(timeout: 20))
-        seeAll.tap()
+        let saved = app.buttons["home.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["home.continue"].exists)
+        saved.tap()
         let slot = app.descendants(matching: .any)["saves.slot"].firstMatch
         XCTAssertTrue(slot.waitForExistence(timeout: 5))
 
@@ -202,14 +223,14 @@ final class GameplayUITests: XCTestCase {
         undo.tap()
         XCTAssertTrue(slot.waitForExistence(timeout: 5), "Undo should bring the slot back")
 
-        // The game in progress deletes from its menu, and Continue Playing goes with it.
+        // The game in progress deletes from its menu, and Resume goes with it.
         app.buttons["saves.inProgress.more"].tap()
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["saves.inProgressRow"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["home.practice"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["home.continue"].exists, "Continue Playing should go with the deleted game")
+        XCTAssertFalse(app.buttons["home.continue"].exists, "Resume should go with the deleted game")
     }
 
     func testBankOpensAsAButtonAndDoneReturnsToTheTurn() {

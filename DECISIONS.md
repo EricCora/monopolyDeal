@@ -140,6 +140,8 @@ Each card is laid out in 100 units scaled by one variable, as in `CardView.swift
 A mis-tap is a finger problem. A touch on an action card with one option, a discard or a debt repayment opens the chooser, as on iOS. A mouse or keyboard plays it directly, which is also what the existing tests require.
 
 ## 2026-11-01: Practice is a button plus a menu on the web
+**Superseded 2026-12-03** by "Home puts your table up top": Practice always asks, on both platforms.
+
 iOS's Practice opens four options. The web's button still starts a Classic game against an easy bot at once, because a test requires that, and a small chevron beside it opens the same four options.
 
 ## 2026-11-01: Bots, the daily challenge, achievements, sound and haptics are on by default on the web
@@ -189,6 +191,8 @@ Eric plans to run agents concurrently. Tests, ports and iOS build folders are sa
 
 
 ## 2026-11-02: The home screen has its own look
+**Superseded 2026-12-03** by "Home puts your table up top".
+
 Eric asked for a home screen matching a reference image: a dusk sky with a skyline, a wordmark, a gold New Game button, colored Practice, Online and Daily Challenge tiles, a Continue Playing panel and a row of four tiles. It keeps that sky whatever the table style, which still applies to every other screen. The reference's mascot isn't drawn; a fanned hand of the game's own cards stands in its place. The Online tile says "Play with friends" instead of a live player count, because nothing counts players. The web's Practice tile still starts an easy game at once, with a small corner button for the other choices, so its tests and quick start are unchanged.
 ## 2026-11-02: Nearby play runs on the host's phone, over Multipeer Connectivity
 Eric asked for games between nearby phones with no internet. One phone hosts and runs the Swift engine, playing the part of the room server: it masks hands, the deck and other people's debt cards as `maskForViewer` does, checks every move, and keeps the turn's undo history. Multipeer Connectivity was chosen because it uses both Bluetooth and peer-to-peer Wi-Fi with no router, and encrypts the link. The Network framework's peer-to-peer option has no Bluetooth. Letting every phone run the engine on shared moves was rejected, because each phone would then hold every hand. The spec is `docs/specs/2026-11-02-nearby-play.md`.
@@ -369,3 +373,13 @@ The iOS and web icons share the cards, houses, and cash artwork so the app is re
 
 ## 2026-12-03: The host can rename bots in a room lobby
 Eric could name bots when setting up a local game but not in an online room, which felt inconsistent. The host now taps a bot's name in the room lobby's Bots list and types a new one, on iOS and the web. It works before a match and between matches, like adding and removing bots, but not mid-match, because the running game keeps the names it started with. The name is sent once, on Return or when the field loses focus, and only if it changed: each request to a turn-by-turn room is a Vercel Blob write, so sending per keystroke would eat the free monthly limit. Names stay distinct at the table, using the same " (2)" suffix as joining, and a bot can keep its own name with different capitals.
+## 2026-12-03: Home puts your table up top
+Eric disliked the home screen without being able to say why. The review (`docs/ux/home-redesign/research.md`) found a second app inside the app: its own plum palette, many colors and focal points, and artwork that only said the game's name. He picked this from three rounds of mockups. The spec is `docs/specs/2026-12-03-home-redesign.md`.
+
+- **Home follows the table style,** like every other screen, with one gold button: Resume while a game is in progress, otherwise New Game.
+- **The top is a felt panel:** the game in progress (public information only, because the phone is shared); else the last game once any game has finished today; else today's real daily opening hand. Daily attempts don't count towards "tried": the web counts every local game as an attempt and iOS only daily games, and a finished daily leaves a history record anyway. With the web's Daily Challenge setting off, the hand is never shown.
+- **Practice always asks** which of the four games, on both platforms. The "Change" chip and the web's one-tap easy game were dropped as awkward.
+- **See All folded into Saved,** which still lists the game in progress.
+- **Match history saves the variant and the winner's complete set colors,** as optional fields. Older records show the recap without them.
+- **Tests changed for the approved behavior:** two web practice tests tap "Classic, Easy" after Practice; one web and two iOS saved-games tests open Saved where they opened See All (`testSeeAllListsTheGameInProgress` is now `testSavedGamesListsTheGameInProgress`). Their other assertions are unchanged.
+

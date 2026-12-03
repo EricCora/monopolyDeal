@@ -1,256 +1,386 @@
 import DealEngine
+import DealStats
 import SwiftUI
 
-/// Colors for the home screen, which keeps its own dusk look whatever the table style.
-enum HomePalette {
-    static let skyTop = Color(hex: 0x3A1E5C)
-    static let skyMid = Color(hex: 0x5E1F43)
-    static let skyBottom = Color(hex: 0x2B0E24)
-    static let horizon = Color(hex: 0xE0663A)
-    static let skyline = Color(hex: 0x24102A)
-    static let bannerRed = Color(hex: 0xD3222F)
-    static let bannerRedDeep = Color(hex: 0x9E1220)
-    static let plate = Color(hex: 0x24140F)
-    static let buttonGold = Color(hex: 0xFFD84D)
-    static let buttonGoldDeep = Color(hex: 0xF3AE22)
-    static let buttonInk = Color(hex: 0x2A1608)
-    static let practice = (Color(hex: 0x3557A8), Color(hex: 0x223C7E))
-    static let online = (Color(hex: 0x7140AE), Color(hex: 0x4B2382))
-    static let daily = (Color(hex: 0x16807E), Color(hex: 0x0D5556))
-    static let nearby = (Color(hex: 0xA8482A), Color(hex: 0x74291A))
-    static let resume = (Color(hex: 0x9A4637), Color(hex: 0x6E2A2B))
-    static let panel = Color(hex: 0x4A1830, opacity: 0.72)
-    static let tile = Color(hex: 0x4E1C37)
-}
+/// The small wordmark above the panel.
+struct HomeWordmark: View {
+    var accent: Color
 
-/// The dusk sky behind the home screen, with a glow low on the horizon.
-struct HomeBackground: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [HomePalette.skyTop, HomePalette.skyMid, HomePalette.skyBottom],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            RadialGradient(
-                colors: [HomePalette.horizon.opacity(0.42), .clear],
-                center: UnitPoint(x: 0.3, y: 0.3),
-                startRadius: 10,
-                endRadius: 320
-            )
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-}
-
-/// A row of city towers, drawn once from a fixed seed.
-struct HomeSkyline: View {
-    var body: some View {
-        Canvas { context, size in
-            var random = SplitMix(seed: 7)
-            var x: CGFloat = -6
-            while x < size.width {
-                let width = 16 + random.next() * 26
-                let height = size.height * (0.25 + random.next() * 0.75)
-                let tower = CGRect(x: x, y: size.height - height, width: width, height: height)
-                context.fill(Path(tower), with: .color(HomePalette.skyline))
-                if random.next() > 0.6 {
-                    let spire = CGRect(x: tower.midX - 1.5, y: tower.minY - 14, width: 3, height: 14)
-                    context.fill(Path(spire), with: .color(HomePalette.skyline))
-                }
-                var windowY = tower.minY + 8
-                while windowY < size.height - 6 {
-                    var windowX = tower.minX + 4
-                    while windowX < tower.maxX - 6 {
-                        if random.next() > 0.72 {
-                            context.fill(
-                                Path(CGRect(x: windowX, y: windowY, width: 3, height: 4)),
-                                with: .color(Color(hex: 0xF6B66A, opacity: 0.35))
-                            )
-                        }
-                        windowX += 7
-                    }
-                    windowY += 9
-                }
-                x += width + 2 + random.next() * 8
-            }
-        }
-        .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
-        .opacity(0.7)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The game's wordmark: three cards behind a tilted red banner and a dark "DEAL" plate.
-/// Drawn at 250 by 220 points and scaled by the caller.
-struct HomeLogo: View {
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            logoCard(Color(hex: 0xF4B63C), angle: -16, x: 62, y: 22)
-            logoCard(HomePalette.bannerRed, angle: -4, x: 104, y: 4)
-            logoCard(Color(hex: 0x4A2A22), angle: 10, x: 146, y: 14)
-
+        VStack(spacing: 0) {
             Text("MONOPOLY")
-                .font(.system(size: 40, weight: .black, design: .rounded))
-                .tracking(-0.5)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.35), radius: 0, x: 0, y: 2)
-                .padding(.horizontal, 14)
-                .frame(width: 250, height: 64)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(LinearGradient(colors: [HomePalette.bannerRed, HomePalette.bannerRedDeep], startPoint: .top, endPoint: .bottom))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white, lineWidth: 4))
-                        .shadow(color: .black.opacity(0.45), radius: 8, y: 5)
-                )
-                .rotationEffect(.degrees(-8))
-                .offset(x: 0, y: 70)
-
+                .font(.system(.caption2, design: .rounded, weight: .heavy))
+                .tracking(4.5)
+                .padding(.leading, 4.5)
+                .foregroundStyle(accent)
             Text("DEAL")
-                .font(.system(size: 66, weight: .black, design: .rounded))
+                .font(.system(.largeTitle, design: .rounded, weight: .black))
                 .italic()
-                .tracking(-1)
-                .foregroundStyle(LinearGradient(colors: [.white, Palette.paperShade], startPoint: .top, endPoint: .bottom))
-                .padding(.horizontal, 18)
-                .frame(height: 84)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(HomePalette.plate)
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.paperShade, lineWidth: 3))
-                        .shadow(color: .black.opacity(0.5), radius: 8, y: 6)
-                )
-                .rotationEffect(.degrees(-8))
-                .offset(x: 62, y: 128)
+                .foregroundStyle(Palette.paper)
+                .padding(.trailing, 2)
         }
-        .frame(width: 250, height: 220, alignment: .topLeading)
-    }
-
-    private func logoCard(_ color: Color, angle: Double, x: CGFloat, y: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(color)
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.white, lineWidth: 4))
-            .frame(width: 58, height: 80)
-            .shadow(color: .black.opacity(0.35), radius: 4, y: 3)
-            .rotationEffect(.degrees(angle))
-            .offset(x: x, y: y)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Monopoly Deal")
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// A hand of real cards, fanned like a player showing them off, with a few gold sparks.
-struct HomeCardHand: View {
-    var floating: Bool
+/// The felt panel at the top of home. Mirrors `HomePanel.tsx` on the web.
+struct HomePanelView: View {
+    var panel: HomePanel
+    var style: TableTheme
+    var reduceMotion: Bool
+    var playDeal: () -> Void
+    var openStats: () -> Void
 
     var body: some View {
-        ZStack {
-            card("rent_color#1", angle: -30, x: -46, y: 18, lift: 3)
-            card("wild_all#1", angle: -16, x: -22, y: 6, lift: -3)
-            card("deal_breaker#1", angle: -2, x: 4, y: 0, lift: 4)
-            card("red_1#1", angle: 13, x: 30, y: 4, lift: -4)
-            sparks.offset(x: -44, y: -78)
+        VStack(alignment: .leading, spacing: 0) {
+            switch panel {
+            case .table(let table): HomeTableView(table: table, accent: style.accent)
+            case let .deal(day, hand, targetTurns): deal(day: day, hand: hand, targetTurns: targetTurns)
+            case .recap(let recap): recapView(recap)
+            }
         }
-        .frame(width: 170, height: 200)
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(RadialGradient(
+                    stops: [.init(color: style.feltColors[0], location: 0), .init(color: style.feltColors[1], location: 0.6), .init(color: style.feltColors[2], location: 1)],
+                    center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 280
+                ))
+                .shadow(color: .black.opacity(0.5), radius: 14, y: 10)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.26), lineWidth: 1))
     }
 
-    private func card(_ id: String, angle: Double, x: CGFloat, y: CGFloat, lift: CGFloat) -> some View {
-        CardView(cardId: id, variant: .classic, width: 88)
-            .shadow(color: .black.opacity(0.45), radius: 8, y: 5)
-            .rotationEffect(.degrees(angle + (floating ? lift * 0.25 : 0)), anchor: .bottom)
-            .offset(x: x, y: y + (floating ? lift : 0))
+    @ViewBuilder
+    private func deal(day: String, hand: [String], targetTurns: Int) -> some View {
+        HomeEyebrow(title: "Today's deal", detail: Self.dayText(day), accent: style.accent)
+        Text("Your opening hand")
+            .font(.system(.title3, design: .rounded, weight: .heavy))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .accessibilityAddTraits(.isHeader)
+        HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion)
+            .padding(.vertical, 8)
+        HomePanelFooter(text: "Win within \(targetTurns) turns", action: "Play this hand", accent: style.accent, identifier: "home.playDeal", perform: playDeal)
     }
 
-    private var sparks: some View {
-        ZStack {
-            ForEach(Array([-40.0, -8, 24].enumerated()), id: \.offset) { _, angle in
-                Capsule()
-                    .fill(Palette.gold)
-                    .frame(width: 5, height: 22)
-                    .offset(y: -16)
-                    .rotationEffect(.degrees(angle))
+    @ViewBuilder
+    private func recapView(_ recap: HomeRecap) -> some View {
+        HomeEyebrow(title: "Last game", detail: recap.meta, accent: style.accent)
+        HStack(spacing: 14) {
+            Image(systemName: "trophy.fill")
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(style.accent))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(recap.headline)
+                    .font(.system(.title, design: .rounded, weight: .black))
+                    .foregroundStyle(.white)
+                Text(recap.beat)
+                    .font(.footnote)
+                    .foregroundStyle(SoftWhite(0.85))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 12)
+        if !recap.sets.isEmpty {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(recap.sets, id: \.self) { color in
+                    VStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(color.tint)
+                            .frame(maxWidth: 54)
+                            .frame(height: 12)
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                            .accessibilityHidden(true)
+                        Text(color.label)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.28)))
+                }
+            }
+            .padding(.bottom, 12)
+        }
+        HomePanelFooter(text: recap.when, action: "See stats", accent: style.accent, identifier: "home.recapStats", perform: openStats)
+    }
+
+    /// "2026-12-03" as "Thu, Dec 3".
+    private static func dayText(_ day: String) -> String {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let date = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return day }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE, MMM d"
+        return formatter.string(from: date)
+    }
+}
+
+private struct HomeEyebrow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var title: String
+    var detail: String
+    var accent: Color
+
+    var body: some View {
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 10))
+        row {
+            Text(title)
+                .foregroundStyle(accent)
+                .accessibilityAddTraits(.isHeader)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            Text(detail)
+                .foregroundStyle(SoftWhite(0.85))
+        }
+        .font(.caption2.weight(.heavy))
+        .tracking(1)
+        .textCase(.uppercase)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .padding(.bottom, 8)
+    }
+}
+
+private struct HomePanelFooter: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var text: String
+    var action: String
+    var accent: Color
+    var identifier: String
+    var perform: () -> Void
+
+    var body: some View {
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
+        VStack(spacing: 0) {
+            Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
+            row {
+                Text(text)
+                    .font(.footnote)
+                    .foregroundStyle(SoftWhite(0.85))
+                    .padding(.top, typeSize.isAccessibilitySize ? 8 : 0)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Button(action: perform) {
+                    HStack(spacing: 5) {
+                        Text(action)
+                        Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(accent)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(HomePressStyle())
+                .accessibilityIdentifier(identifier)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+        }
+    }
+}
+
+/// Today's opening hand, fanned. It deals in from above once, unless motion is off.
+private struct HomeDealtHand: View {
+    var cardIds: [String]
+    var reduceMotion: Bool
+    @State private var dealt = false
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ForEach(Array(cardIds.enumerated()), id: \.element) { index, id in
+                let from = Double(index) - Double(cardIds.count - 1) / 2
+                let landed = dealt || reduceMotion
+                CardView(cardId: id, variant: .classic, width: 80)
+                    .shadow(color: .black.opacity(0.4), radius: 8, y: 8)
+                    .scaleEffect(landed ? 1 : 0.7)
+                    .rotationEffect(.degrees(landed ? from * 8 : -24), anchor: .bottom)
+                    .offset(x: landed ? from * 50 : 0, y: landed ? from * from * 3 : -190)
+                    .opacity(landed ? 1 : 0)
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.55).delay(Double(index) * 0.11), value: dealt)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 132, alignment: .top)
+        .padding(.top, 4)
+        .onAppear { dealt = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cardIds.map { Engine.cardLabel($0, .classic) }.joined(separator: ", "))
+        .accessibilityAddTraits(.isImage)
+    }
+}
+
+/// One row per seat. Four or five seats take one line each, when it fits.
+private struct HomeTableView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var table: HomeTable
+    var accent: Color
+
+    private var tight: Bool { table.seats.count > 3 }
+
+    var body: some View {
+        HomeEyebrow(title: "Your table", detail: table.headline, accent: accent)
+        VStack(spacing: tight ? 4 : 6) {
+            ForEach(table.seats) { seat in
+                row(seat)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, tight ? 4 : 6)
+                    .frame(maxWidth: .infinity, minHeight: tight ? 32 : 46)
+                    .background(RoundedRectangle(cornerRadius: tight ? 10 : 12, style: .continuous).fill(.black.opacity(0.28)))
+                    .overlay(RoundedRectangle(cornerRadius: tight ? 10 : 12, style: .continuous).strokeBorder(seat.isTurn ? accent : .clear, lineWidth: 1.5))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken(seat))
+                    .accessibilityAddTraits(seat.isTurn ? .isSelected : [])
+                    .accessibilityIdentifier("home.seat")
             }
         }
     }
+
+    @ViewBuilder
+    private func row(_ seat: HomeSeat) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                name(seat)
+                numbers(seat)
+                HStack(spacing: 10) {
+                    piles(seat)
+                    stars(seat)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 10) {
+                if tight {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            name(seat).lineLimit(1)
+                            numbers(seat).lineLimit(1)
+                        }
+                        stacked(seat)
+                    }
+                } else {
+                    stacked(seat)
+                }
+                Spacer(minLength: 0)
+                piles(seat)
+                stars(seat)
+            }
+        }
+    }
+
+    private func stacked(_ seat: HomeSeat) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            name(seat)
+            numbers(seat)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func name(_ seat: HomeSeat) -> some View {
+        Text(seat.name)
+            .font((tight ? Font.footnote : .subheadline).weight(.bold))
+            .foregroundStyle(.white)
+    }
+
+    private func numbers(_ seat: HomeSeat) -> some View {
+        Text("\(handText(seat.handCount)) · $\(seat.bank) bank")
+            .font(tight ? .caption2 : .caption)
+            .foregroundStyle(SoftWhite(0.8))
+    }
+
+    private func piles(_ seat: HomeSeat) -> some View {
+        // Up to ten colors: a second row keeps the name its room.
+        let rows = stride(from: 0, to: seat.colors.count, by: 6).map { Array(seat.colors[$0..<min($0 + 6, seat.colors.count)]) }
+        return VStack(alignment: .trailing, spacing: 3) {
+            ForEach(rows, id: \.self) { colors in
+                HStack(spacing: 3) {
+                    ForEach(colors, id: \.self) { color in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(color.tint)
+                            .frame(width: tight ? 9 : 12, height: tight ? 14 : 18)
+                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                    }
+                }
+            }
+        }
+    }
+
+    private func stars(_ seat: HomeSeat) -> some View {
+        HStack(spacing: 2) {
+            ForEach(0..<table.setsToWin, id: \.self) { index in
+                Image(systemName: index < seat.completeSets ? "star.fill" : "star")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(accent)
+    }
+
+    private func handText(_ count: Int) -> String { "\(count) \(count == 1 ? "card" : "cards")" }
+
+    private func spoken(_ seat: HomeSeat) -> String {
+        let colors = seat.colors.isEmpty ? "" : ", properties in \(seat.colors.map(\.label).joined(separator: ", "))"
+        return "\(seat.name): \(handText(seat.handCount)), $\(seat.bank) bank\(colors), \(seat.completeSets) of \(table.setsToWin) sets"
+    }
 }
 
-/// One of the colored mode tiles under New Game.
-struct HomeModeTile<Badge: View>: View {
+/// A row of the home list: icon, title, one line of detail, then a chevron.
+struct HomeRow: View {
     var title: String
     var detail: String
     var icon: String
-    var colors: (Color, Color)
-    var showsLiveDot = false
-    @ViewBuilder var badge: Badge
-    @Environment(\.colorSchemeContrast) private var contrast
+    var accent: Color
+    var badge: String?
 
     var body: some View {
-        VStack(spacing: 6) {
+        HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 30, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .frame(height: 36)
-            Text(title)
-                .font(.headline.weight(.heavy))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            HStack(spacing: 5) {
-                if showsLiveDot {
-                    Circle().fill(Palette.success).frame(width: 8, height: 8)
-                }
-                Text(detail)
-                    .font(.caption.weight(.medium))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(accent)
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.08)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.callout.weight(.bold))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(SoftWhite(0.8))
             }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let badge {
+                Text(badge)
+                    .font(.caption2.weight(.heavy))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(accent))
+            }
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(SoftWhite(0.5))
+                .accessibilityHidden(true)
         }
-        .foregroundStyle(.white)
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, minHeight: 118, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(LinearGradient(colors: [colors.0, colors.1], startPoint: .top, endPoint: .bottom))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.white.opacity(contrast == .increased ? 0.8 : 0.22), lineWidth: 1)
-        )
-        .overlay(alignment: .topTrailing) { badge.offset(x: 6, y: -8) }
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-}
-
-/// A tile in the bottom row: an icon over its name.
-struct HomeMenuTile: View {
-    var title: String
-    var icon: String
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 26, weight: .semibold))
-                .frame(height: 30)
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .tracking(-0.3)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 2)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(HomePalette.tile))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.white.opacity(contrast == .increased ? 0.8 : 0.16), lineWidth: 1)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .contentShape(Rectangle())
     }
 }
 

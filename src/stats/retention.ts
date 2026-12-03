@@ -18,7 +18,8 @@ function sumActions(match: MatchRecordV1): number {
   return Object.values(match.actionsByType).reduce((sum, count) => sum + count, 0);
 }
 
-function todayDay(now = Date.now()): string {
+/** The local calendar day, which names a daily challenge. */
+export function todayDay(now = Date.now()): string {
   const date = new Date(now);
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');

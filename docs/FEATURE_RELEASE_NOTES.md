@@ -3,6 +3,9 @@
 ## 2026-12-03: Rename bots in online rooms
 
 In an online room's lobby, the host can tap a bot's name in the Bots list and type a new one, as on New Game. It works before a match and between matches, on iOS and the web. See `DECISIONS.md`.
+## 2026-12-03: A new home screen
+
+Home now follows your table style. The top shows the game in progress (every seat's cards, bank, colors and sets), today's daily opening hand, or the last game's winner. Below are one gold button, a list of ways to play and a row for Saved, Stats, Rules and Settings. Practice asks which game before starting. Web and iOS. See `DECISIONS.md`.
 
 ## 2026-12-03: New app icon
 

@@ -80,3 +80,74 @@ describe('Home and setup screens', () => {
     expect(onStartMatch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('The home screen', () => {
+  const props = {
+    error: null,
+    showDailyChallenge: true,
+    dailyChallenge: { targetTurns: 12, completed: false, attempts: 0, bestTurnCount: null },
+    showAchievements: false,
+    achievementSummary: { unlocked: 0, total: 4 },
+    showMultiplayer: true,
+    onNewGame: vi.fn(),
+    onStartPracticeGame: vi.fn(),
+    onStartDailyChallenge: vi.fn(),
+    onResumeGame: vi.fn(),
+    onOpenSavedGames: vi.fn(),
+    onOpenStats: vi.fn(),
+    onOpenSettings: vi.fn(),
+    onOpenMultiplayer: vi.fn(),
+  };
+
+  it('asks which practice game before starting one', () => {
+    const onStartPracticeGame = vi.fn();
+    render(<HomeScreen {...props} onStartPracticeGame={onStartPracticeGame} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Practice vs Bots' }));
+    expect(onStartPracticeGame).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'No Mercy, Hard' }));
+    expect(onStartPracticeGame).toHaveBeenCalledWith('no_mercy', 'hard');
+  });
+
+  it("deals today's hand and plays it", () => {
+    const onStartDailyChallenge = vi.fn();
+    render(<HomeScreen {...props} onStartDailyChallenge={onStartDailyChallenge} panel={{ kind: 'deal', day: '2026-12-03', hand: ['money_1#5', 'sly_deal#1'], targetTurns: 12 }} />);
+
+    expect(screen.getByRole('region', { name: "Today's deal" })).toHaveTextContent('Thu, Dec 3');
+    expect(screen.getByRole('img', { name: /sly deal/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /play this hand/i }));
+    expect(onStartDailyChallenge).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the table and makes Resume the main button while a game is in progress', () => {
+    const onResumeGame = vi.fn();
+    render(
+      <HomeScreen
+        {...props}
+        onResumeGame={onResumeGame}
+        activeGame={{ players: ['You', 'House Bot'], turn: 7, variant: 'classic' }}
+        panel={{ kind: 'table', table: { headline: 'Your turn', setsToWin: 3, seats: [
+          { id: 'p1', name: 'You', handCount: 1, bank: 7, colors: ['red'], completeSets: 1, isTurn: true },
+          { id: 'p2', name: 'House Bot', handCount: 6, bank: 0, colors: [], completeSets: 0, isTurn: false },
+        ] } }}
+      />,
+    );
+
+    expect(screen.getByRole('listitem', { name: 'You: 1 card, $7 bank, properties in Red, 1 of 3 sets' })).toBeInTheDocument();
+    const resume = screen.getByRole('button', { name: /resume saved game/i });
+    expect(resume).toHaveTextContent('Classic · 2 players · Turn 7');
+    fireEvent.click(resume);
+    expect(onResumeGame).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /new game/i })).toBeInTheDocument();
+  });
+
+  it('recaps the last game and opens the stats', () => {
+    const onOpenStats = vi.fn();
+    render(<HomeScreen {...props} onOpenStats={onOpenStats} panel={{ kind: 'recap', recap: { headline: 'Ava wins!', beat: 'Beat you', meta: 'Classic · 11 turns', when: 'Today', sets: ['dark_blue'] } }} />);
+
+    expect(screen.getByRole('region', { name: 'Last game' })).toHaveTextContent('Ava wins!');
+    expect(screen.getByRole('list', { name: 'Winning sets' })).toHaveTextContent('Dark Blue');
+    fireEvent.click(screen.getByRole('button', { name: /see stats/i }));
+    expect(onOpenStats).toHaveBeenCalledTimes(1);
+  });
+});
