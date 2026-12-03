@@ -8,7 +8,7 @@ import {
   type LegalAction,
   type PlayerId,
 } from '../engine';
-import { chooseHeuristicAction, propertyPlacementScore, rankHeuristicActions, type ScoredAction } from './heuristic';
+import { chooseHeuristicAction, MAX_WILD_MOVES_PER_TURN, propertyPlacementScore, rankHeuristicActions, wildMovesThisTurn, type ScoredAction } from './heuristic';
 
 interface RolloutOptions {
   simulations?: number;
@@ -89,30 +89,32 @@ function rolloutSimulation(startState: GameState, rootPlayerId: PlayerId, depth:
   return evaluateState(state, rootPlayerId);
 }
 
-/** How many times a hard bot may reposition Wilds in one turn. */
-const MAX_WILD_MOVES_PER_TURN = 2;
-
 /**
  * Moving a Wild costs no play, so a bot whose simulations keep rating it highest would
  * never end its turn and the game would freeze. Past the limit, it has to do something else.
  */
 function allowedMoves(state: GameState, legalActions: LegalAction[]): LegalAction[] {
-  let wildMoves = 0;
-  for (let index = state.history.length - 1; index >= 0; index -= 1) {
-    const { type } = state.history[index];
-    if (type === 'draw' || type === 'turn_passed' || type === 'go_again') break;
-    if (type === 'wild_move') wildMoves += 1;
-  }
-  if (wildMoves < MAX_WILD_MOVES_PER_TURN) return legalActions;
+  if (wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN) return legalActions;
   const others = legalActions.filter((item) => item.action.type !== 'move_wild');
   return others.length > 0 ? others : legalActions;
 }
 
+/** Choices whose worth lies in which pile or card they touch, not in what happens next. */
+const PICKS = new Set<string>(['sly_deal_pick', 'forced_deal_pick', 'deal_breaker_pick', 'repay_debt']);
+
 /**
  * Simulations only count complete sets, so they can't tell a good pile from a bad one for
- * the same card. Keep only each card's best piles and let them judge the rest.
+ * the same card. Keep only each card's best piles and let them judge the rest. The same
+ * goes for which card a Sly Deal, Forced Deal or Deal Breaker takes, or a debt is repaid
+ * with: only the best-scored picks are simulated.
  */
 function bestPlacements(state: GameState, actorId: PlayerId, legalActions: LegalAction[]): LegalAction[] {
+  if (legalActions.length > 0 && legalActions.every((item) => PICKS.has(item.action.type))) {
+    const ranked = rankHeuristicActions(state, actorId, legalActions);
+    const top = ranked[0].score;
+    const keep = new Set(ranked.filter((entry) => entry.score === top).map((entry) => JSON.stringify(entry.action)));
+    return legalActions.filter((item) => keep.has(JSON.stringify(item.action)));
+  }
   const best = new Map<string, number>();
   const score = (item: LegalAction) =>
     item.action.type === 'play_property' ? propertyPlacementScore(state, actorId, item.action) : 0;

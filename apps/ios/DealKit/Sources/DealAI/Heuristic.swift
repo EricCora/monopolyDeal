@@ -62,7 +62,276 @@ public enum Heuristic {
 
     private static let holdInHand: Set<ActionKind> = [.deal_breaker, .just_say_no, .sly_deal, .forced_deal, .super_sly_deal]
 
-    private static func score(_ state: GameState, actorId: PlayerId, item: LegalAction) -> ScoredAction {
+    /// No Mercy effects worth a Just Say No whatever else is at stake.
+    private static let alwaysBlock: Set<String> = ["repossession", "tax_collector", "tough_luck", "super_sly_deal"]
+
+    /// How many times a bot may reposition Wilds in one turn.
+    public static let maxWildMovesPerTurn = 2
+
+    private static func isPileCard(_ cardId: String, _ variant: GameVariant) -> Bool {
+        let kind = Catalog.card(cardId, variant).kind
+        return kind == .property || kind == .wild
+    }
+
+    private static func money(_ cardId: String, _ variant: GameVariant) -> Int { Engine.cardMoneyValue(cardId, variant) }
+
+    public static func wildMovesThisTurn(_ state: GameState) -> Int {
+        var wildMoves = 0
+        for event in state.history.reversed() {
+            if event.type == "draw" || event.type == "turn_passed" || event.type == "go_again" { break }
+            if event.type == "wild_move" { wildMoves += 1 }
+        }
+        return wildMoves
+    }
+
+    /// The other property cards in the pile that holds `cardId`.
+    private static func pileMates(_ player: PlayerState, _ color: PropertyColor, _ cardId: String, _ variant: GameVariant) -> Int {
+        guard let set = Engine.propertySets(player, color, variant).first(where: { $0.entries.contains { $0.cardId == cardId } }) else { return 0 }
+        return set.entries.filter { $0.cardId != cardId && isPileCard($0.cardId, variant) }.count
+    }
+
+    private static func placement(_ state: GameState, _ actorId: PlayerId, _ cardId: String, _ color: PropertyColor) -> Double {
+        var action = Action(.play_property, playerId: actorId)
+        action.cardId = cardId
+        action.color = color
+        return propertyPlacementScore(state, actorId: actorId, action: action)
+    }
+
+    /// Taking a card: how well it joins the bot's piles, how much it sets the owner back, and its worth.
+    private static func takeValue(_ state: GameState, _ actorId: PlayerId, _ owner: PlayerState, _ cardId: String, _ sourceColor: PropertyColor, _ destination: PropertyColor) -> Double {
+        let variant = state.resolvedVariant
+        return placement(state, actorId, cardId, destination) + Double(10 * pileMates(owner, sourceColor, cardId, variant) + money(cardId, variant))
+    }
+
+    /// Giving a card away: what its own pile loses, and its worth.
+    private static func giveCost(_ state: GameState, _ actor: PlayerState, _ cardId: String, _ color: PropertyColor) -> Double {
+        let variant = state.resolvedVariant
+        return Double(30 * pileMates(actor, color, cardId, variant) + money(cardId, variant))
+    }
+
+    private static func bestTake(_ state: GameState, _ actorId: PlayerId, _ owner: PlayerState) -> Double? {
+        let variant = state.resolvedVariant
+        var best: Double?
+        for movable in Engine.movablePropertyCards(owner, variant) {
+            let definition = Catalog.card(movable.cardId, variant)
+            for color in PropertyColor.allCases where Engine.canCardBePlaced(definition, in: color) {
+                let value = takeValue(state, actorId, owner, movable.cardId, movable.color, color)
+                if best == nil || value > best! { best = value }
+            }
+        }
+        return best
+    }
+
+    private static func setWorth(_ player: PlayerState, _ color: PropertyColor, _ setId: String?, _ variant: GameVariant) -> Int {
+        guard let set = Engine.propertySets(player, color, variant).first(where: { setId == nil || $0.setId == setId }) else { return 0 }
+        return set.entries.reduce(0) { $0 + money($1.cardId, variant) }
+    }
+
+    /// What the payers can actually hand over for a charge of `amount` each.
+    private static func collectible(_ state: GameState, _ payers: [PlayerState], _ amount: Int, onePayer: Bool) -> Int {
+        let variant = state.resolvedVariant
+        var total = 0
+        var best = 0
+        for payer in payers {
+            let paid = min(amount, Engine.totalPayableValue(payer, variant))
+            total += paid
+            best = max(best, paid)
+        }
+        return onePayer ? best : total
+    }
+
+    private static func rentCollection(_ state: GameState, _ actor: PlayerState, _ kind: ActionKind, _ color: PropertyColor, _ multiplier: Int) -> Int {
+        let variant = state.resolvedVariant
+        let opponents = state.players.filter { $0.id != actor.id }
+        return collectible(state, opponents, Engine.getRentAmount(actor, color, variant) * multiplier, onePayer: variant == .classic && kind == .rent)
+    }
+
+    /// The most the rent cards in hand could collect, at the given multiplier.
+    private static func bestRentInHand(_ state: GameState, _ actor: PlayerState, excluding excluded: String, _ multiplier: Int) -> Int {
+        let variant = state.resolvedVariant
+        var best = 0
+        for cardId in actor.hand where cardId != excluded {
+            let card = Catalog.card(cardId, variant)
+            guard let kind = card.actionKind, kind == .rent || kind == .rent_wild else { continue }
+            for color in PropertyColor.allCases where card.rentColors.contains(color) {
+                best = max(best, rentCollection(state, actor, kind, color, multiplier))
+            }
+        }
+        return best
+    }
+
+    /// What a charge card is expected to collect, or nil if the action isn't a charge.
+    private static func expectedCollection(_ state: GameState, _ actor: PlayerState, _ action: Action) -> Int? {
+        let variant = state.resolvedVariant
+        let target = action.targetPlayerId.flatMap { Engine.player(state, $0) }
+        if case .rent(let pending) = state.pending {
+            return target.map { collectible(state, [$0], pending.amount, onePayer: true) } ?? 0
+        }
+        guard let kind = Catalog.card(action.cardId ?? "", variant).actionKind else { return nil }
+        let opponents = state.players.filter { $0.id != actor.id }
+        let multiplier = state.pending == nil ? state.turn.doubleRentMultiplier : 1
+        switch kind {
+        case .rent, .rent_wild:
+            return action.color.map { rentCollection(state, actor, kind, $0, multiplier) } ?? 0
+        case .double_rent where variant == .no_mercy:
+            return action.color.map { rentCollection(state, actor, kind, $0, 2) } ?? 0
+        case .its_my_birthday:
+            return collectible(state, opponents, 2, onePayer: false)
+        case .debt_collector:
+            return target.map { collectible(state, [$0], 5, onePayer: true) } ?? 0
+        case .yoink:
+            return target.map { collectible(state, [$0], 10, onePayer: true) } ?? 0
+        default:
+            return nil
+        }
+    }
+
+    /// Charging nobody who can pay wastes the card; otherwise each dollar collected counts.
+    private static func chargeScore(_ expected: Int) -> Double {
+        expected <= 0 ? 150 : Double(410 + 10 * expected)
+    }
+
+    /// What the bot stands to lose (or, answering a counter to its own card, to gain).
+    private static func counterStake(_ state: GameState, _ request: CounterRequest) -> Int {
+        let variant = state.resolvedVariant
+        let defending = request.awaitingPlayerId == request.targetPlayerId
+        switch request.effect {
+        case .payment(let payment):
+            guard let target = Engine.player(state, payment.targetPlayerId) else { return 0 }
+            if !defending { return collectible(state, [target], payment.amount, onePayer: true) }
+            let cards = Engine.suggestedPaymentCards(state, playerId: target.id, amount: payment.amount)
+            return cards.reduce(0) { $0 + money($1, variant) + (isPileCard($1, variant) ? 3 : 0) }
+        case .dealBreaker: return 20
+        case .slyDeal: return 5
+        case .forcedDeal: return 4
+        case .noMercy(let effect):
+            if alwaysBlock.contains(effect.effect) { return 20 }
+            if effect.effect == "forced_debt" { return 3 }
+            if effect.effect == "unfair_trade" { return 4 }
+            return 5
+        case .rent: return 4
+        }
+    }
+
+    /// Board strength a Wild move must raise: a complete set, then how full the fullest open
+    /// pile is (squared, so gathering cards beats spreading them), then rent. Colors add up
+    /// independently, and a move counts only if it raises the total, so moves can't cycle.
+    private static func colorPotential(_ player: PlayerState, _ color: PropertyColor, _ variant: GameVariant) -> Int {
+        var complete = false
+        var open = 0
+        for set in Engine.propertySets(player, color, variant) {
+            if Engine.isCompletePropertySet(set.entries, color, variant) { complete = true }
+            else { open = max(open, set.entries.filter { isPileCard($0.cardId, variant) }.count) }
+        }
+        return (complete ? 100 : 0) + 10 * open * open + Engine.getRentAmount(player, color, variant)
+    }
+
+    /// Per-ranking memo of color potentials, since many Wild moves share a source or a color.
+    private final class PotentialCache {
+        var values: [String: Int] = [:]
+        func memo(_ key: String, _ compute: () -> Int) -> Int {
+            if let value = values[key] { return value }
+            let value = compute()
+            values[key] = value
+            return value
+        }
+    }
+
+    private static func wildMoveGain(_ state: GameState, _ actorId: PlayerId, _ action: Action, _ cache: PotentialCache) -> Int {
+        let variant = state.resolvedVariant
+        guard let actor = Engine.player(state, actorId), let cardId = action.cardId,
+              let from = action.fromColor, let to = action.toColor else { return 0 }
+        func before(_ color: PropertyColor) -> Int {
+            cache.memo("\(actorId)|\(color.rawValue)") { colorPotential(actor, color, variant) }
+        }
+        let fromAfter = cache.memo("\(actorId)|\(from.rawValue)|-\(cardId)") {
+            var without = actor
+            without.properties[from] = actor.properties[from].filter { $0.cardId != cardId }
+            return colorPotential(without, from, variant)
+        }
+        var added = actor
+        added.properties[to].append(PropertyCardPlacement(cardId: cardId, assignedColor: to, setId: action.setId))
+        let toAfter = colorPotential(added, to, variant)
+        return fromAfter - before(from) + toAfter - before(to)
+    }
+
+    /// Repay a debt with the card that costs least to lose: money, then other actions, then properties, key cards last.
+    private static func repayScore(_ cardId: String, _ variant: GameVariant) -> Double {
+        let card = Catalog.card(cardId, variant)
+        let key = card.actionKind.map { holdInHand.contains($0) } == true || Catalog.isEveryColorWild(cardId, variant)
+        let tier = key ? 3 : card.kind == .money ? 0 : (card.kind == .property || card.kind == .wild) ? 2 : 1
+        return Double(540 - 20 * tier - money(cardId, variant))
+    }
+
+    private static func pickScore(_ state: GameState, _ actorId: PlayerId, _ action: Action) -> Double {
+        let variant = state.resolvedVariant
+        guard let actor = Engine.player(state, actorId) else { return 520 }
+        switch (action.type, state.pending) {
+        case (.sly_deal_pick, .slyDeal(let deal)?):
+            guard let owner = Engine.player(state, deal.targetPlayerId), let cardId = action.cardId,
+                  let source = action.sourceColor, let destination = action.destinationColor else { return 520 }
+            return 520 + takeValue(state, actorId, owner, cardId, source, destination)
+        case (.forced_deal_pick, .forcedDeal(let deal)?):
+            var gain: Double = 0
+            if let owner = Engine.player(state, deal.targetPlayerId), let take = action.takeCardId,
+               let takeColor = action.takeColor, let destination = action.destinationColor {
+                gain = takeValue(state, actorId, owner, take, takeColor, destination)
+            }
+            guard let give = action.giveCardId, let giveColor = action.giveColor else { return 520 + gain }
+            return 520 + gain - giveCost(state, actor, give, giveColor)
+        case (.deal_breaker_pick, .dealBreaker(let deal)?):
+            guard let owner = Engine.player(state, deal.targetPlayerId), let color = action.color else { return 520 }
+            return Double(520 + setWorth(owner, color, action.setId, variant))
+        case (.no_mercy_pick, .noMercy(let request)?):
+            if let recipientId = action.recipientPlayerId {
+                // Hand redistributed cards to whoever is furthest from winning.
+                guard let recipient = Engine.player(state, recipientId) else { return 520 }
+                return Double(520 - (100 * Engine.countCompleteSets(recipient, variant) + Engine.totalBankValue(recipient, variant)))
+            }
+            guard let cardId = action.cardId else { return 520 }
+            if request.effect == "heist" || request.effect == "tax_collector" { return Double(520 + money(cardId, variant)) }
+            if request.effect == "market_crash", let owner = action.targetPlayerId.flatMap({ Engine.player(state, $0) }), let color = action.color {
+                return 520 + takeValue(state, actorId, owner, cardId, color, color)
+            }
+            if request.effect == "repossession", let color = action.color {
+                return Double(520 + 30 * pileMates(actor, color, cardId, variant) + money(cardId, variant))
+            }
+            return 520
+        default:
+            return 520
+        }
+    }
+
+    /// How much better a targeted steal or swap is against this opponent than against a bare board.
+    private static func targetBonus(_ state: GameState, _ actor: PlayerState, _ kind: ActionKind, _ targetId: PlayerId) -> Double {
+        let variant = state.resolvedVariant
+        guard let target = Engine.player(state, targetId) else { return 0 }
+        switch kind {
+        case .sly_deal:
+            return min(100, bestTake(state, actor.id, target) ?? 0)
+        case .forced_deal:
+            let take = bestTake(state, actor.id, target)
+            var give: Double?
+            for own in Engine.movablePropertyCards(actor, variant) {
+                let cost = giveCost(state, actor, own.cardId, own.color)
+                if give == nil || cost < give! { give = cost }
+            }
+            guard let take, let give else { return 0 }
+            return max(-100, min(100, take - give))
+        case .deal_breaker:
+            var best = 0
+            for color in PropertyColor.allCases {
+                for set in Engine.propertySets(target, color, variant) where Engine.isCompletePropertySet(set.entries, color, variant) {
+                    best = max(best, setWorth(target, color, set.setId, variant))
+                }
+            }
+            return Double(min(40, best))
+        default:
+            return 0
+        }
+    }
+
+    private static func score(_ state: GameState, actorId: PlayerId, item: LegalAction, cache: PotentialCache = PotentialCache()) -> ScoredAction {
         let variant = state.resolvedVariant
         let action = item.action
         func scored(_ score: Double, _ reason: String) -> ScoredAction {
@@ -74,9 +343,13 @@ public enum Heuristic {
         case .discard_card:
             return scored(Double(80 - Engine.cardMoneyValue(action.cardId ?? "", variant)), "Discarding a lower-value card preserves stronger options.")
         case .counter_response:
-            return action.useJustSayNo == true
-                ? scored(500, "Countering can fully cancel the incoming effect.")
-                : scored(260, "Passing on the counter preserves cards for later.")
+            guard action.useJustSayNo == true else { return scored(260, "Passing on the counter preserves cards for later.") }
+            let held = (Engine.player(state, actorId)?.hand ?? []).filter { Catalog.card($0, variant).actionKind == .just_say_no }.count
+            var stake = 0
+            if case .counter(let request) = state.pending { stake = counterStake(state, request) }
+            // With a spare Just Say No, smaller stakes are worth blocking.
+            if stake < (held >= 2 ? 2 : 4) { return scored(200, "Too little is at stake to spend a Just Say No.") }
+            return scored(500, "Countering can fully cancel the incoming effect.")
         case .pay_request:
             let paid = (action.cards ?? []).reduce(0) { $0 + Engine.cardMoneyValue($1, variant) }
             var amount = 0
@@ -91,9 +364,10 @@ public enum Heuristic {
             let base: Double = Catalog.card(action.cardId ?? "", variant).kind == .property ? 420 : 340
             return scored(base + (beforeSets >= 2 ? 180 : 40) + propertyPlacementScore(state, actorId: actorId, action: action), "Playing property directly improves set progress and win pressure.")
         case .move_wild:
-            // Wild repositioning is a free maintenance action. Keep it below Pass
-            // so bots cannot oscillate a wild between two legal lanes forever.
-            return scored(5, "Moving a wild can optimize set completion and future rent value.")
+            // Moving a Wild is free, so it only scores above Pass when it strictly raises complete
+            // sets and rent. That can't go round in circles, and the per-turn cap backs it up.
+            let gain = wildMovesThisTurn(state) < maxWildMovesPerTurn ? wildMoveGain(state, actorId, action, cache) : 0
+            return scored(gain > 0 ? Double(215 + gain) : 5, "Moving a wild can optimize set completion and future rent value.")
         case .play_to_bank:
             // Banked, a Deal Breaker is only $5. Hold it for a target, unless the hand has to shrink.
             let handLimit = state.ruleset?.maxHandAtEndTurn ?? Engine.defaultRuleset.maxHandAtEndTurn
@@ -104,12 +378,38 @@ public enum Heuristic {
             return scored(Double(200 + Engine.cardMoneyValue(action.cardId ?? "", variant) * 6), "Banking increases payment resilience and future spend flexibility.")
         case .play_action:
             let card = Catalog.card(action.cardId ?? "", variant)
-            let base = card.actionKind.map(actionKindScore) ?? 300
+            let actor = Engine.player(state, actorId)
+            let expected = actor.flatMap { expectedCollection(state, $0, action) }
+            var base = card.actionKind.map(actionKindScore) ?? 300
+            if let expected {
+                base = chargeScore(expected)
+                // Double Rent has already been paid for: cash it in.
+                if state.pending == nil && state.turn.doubleRentMultiplier > 1 && (card.actionKind == .rent || card.actionKind == .rent_wild) && expected > 0 { base += 100 }
+            } else if card.actionKind == .double_rent, let actor {
+                // Classic Double Rent doubles the next rent, so it is worth only what doubling adds.
+                let single = bestRentInHand(state, actor, excluding: action.cardId ?? "", state.turn.doubleRentMultiplier)
+                let doubled = bestRentInHand(state, actor, excluding: action.cardId ?? "", state.turn.doubleRentMultiplier * 2)
+                base = doubled > single ? chargeScore(doubled) : 150
+            } else if let kind = card.actionKind, let actor, let target = action.targetPlayerId, state.pending == nil {
+                base += targetBonus(state, actor, kind, target)
+            }
             return scored(base + (item.requiresPropertyTransfer == true ? 40 : 0), "\(card.name) is a high-leverage action in this position.")
         case .sly_deal_pick, .forced_deal_pick, .deal_breaker_pick, .no_mercy_pick:
-            return scored(520, "Resolving a targeted property selection can swing set control.")
-        case .repay_debt, .resolve_debt_card:
-            return scored(540, "Clearing a required debt step keeps the turn moving legally.")
+            return scored(pickScore(state, actorId, action), "Resolving a targeted property selection can swing set control.")
+        case .repay_debt:
+            return scored(repayScore(action.cardId ?? "", variant), "Repaying with the card that costs least to lose.")
+        case .resolve_debt_card:
+            var value: Double = 540
+            if action.mode == "property", let cardId = action.cardId, let color = action.color { value += placement(state, actorId, cardId, color) }
+            if action.mode == "action" {
+                var play = Action(.play_action, playerId: actorId)
+                play.cardId = action.cardId
+                play.targetPlayerId = action.targetPlayerId
+                play.color = action.color
+                let playScore = score(state, actorId: actorId, item: LegalAction(label: item.label, action: play)).score
+                value = playScore > Double(200 + money(action.cardId ?? "", variant) * 6) ? 560 : 530
+            }
+            return scored(value, "Clearing a required debt step keeps the turn moving legally.")
         case .pass_turn:
             let spent = state.turn.playsUsed >= (state.ruleset?.maxPlaysPerTurn ?? Engine.defaultRuleset.maxPlaysPerTurn)
             return spent
@@ -119,9 +419,10 @@ public enum Heuristic {
     }
 
     public static func rank(_ state: GameState, actorId: PlayerId, legalActions: [LegalAction]) -> [ScoredAction] {
+        let cache = PotentialCache()
         // Array.prototype.sort is stable, so ties keep their legal-action order.
-        legalActions.enumerated()
-            .map { (offset: $0.offset, scored: score(state, actorId: actorId, item: $0.element)) }
+        return legalActions.enumerated()
+            .map { (offset: $0.offset, scored: score(state, actorId: actorId, item: $0.element, cache: cache)) }
             .sorted { $0.scored.score != $1.scored.score ? $0.scored.score > $1.scored.score : $0.offset < $1.offset }
             .map(\.scored)
     }
@@ -183,25 +484,27 @@ public enum MonteCarlo {
         return evaluate(state, root)
     }
 
-    /// How many times a hard bot may reposition Wilds in one turn.
-    private static let maxWildMovesPerTurn = 2
-
     /// Moving a Wild costs no play, so a bot whose simulations keep rating it highest would
     /// never end its turn and the game would freeze. Past the limit, it has to do something else.
     private static func allowedMoves(_ state: GameState, _ legalActions: [LegalAction]) -> [LegalAction] {
-        var wildMoves = 0
-        for event in state.history.reversed() {
-            if event.type == "draw" || event.type == "turn_passed" || event.type == "go_again" { break }
-            if event.type == "wild_move" { wildMoves += 1 }
-        }
-        guard wildMoves >= maxWildMovesPerTurn else { return legalActions }
+        guard Heuristic.wildMovesThisTurn(state) >= Heuristic.maxWildMovesPerTurn else { return legalActions }
         let others = legalActions.filter { $0.action.type != .move_wild }
         return others.isEmpty ? legalActions : others
     }
 
+    /// Choices whose worth lies in which pile or card they touch, not in what happens next.
+    private static let picks: Set<ActionType> = [.sly_deal_pick, .forced_deal_pick, .deal_breaker_pick, .repay_debt]
+
     /// Simulations only count complete sets, so they can't tell a good pile from a bad one for
-    /// the same card. Keep only each card's best piles and let them judge the rest.
+    /// the same card. Keep only each card's best piles and let them judge the rest. The same
+    /// goes for which card a Sly Deal, Forced Deal or Deal Breaker takes, or a debt is repaid
+    /// with: only the best-scored picks are simulated.
     private static func bestPlacements(_ state: GameState, _ actorId: PlayerId, _ legalActions: [LegalAction]) -> [LegalAction] {
+        if !legalActions.isEmpty && legalActions.allSatisfy({ picks.contains($0.action.type) }) {
+            let ranked = Heuristic.rank(state, actorId: actorId, legalActions: legalActions)
+            let keep = Set(ranked.filter { $0.score == ranked[0].score }.map(\.action))
+            return legalActions.filter { keep.contains($0.action) }
+        }
         var best: [String: Double] = [:]
         func score(_ item: LegalAction) -> Double { Heuristic.propertyPlacementScore(state, actorId: actorId, action: item.action) }
         for item in legalActions where item.action.type == .play_property {
