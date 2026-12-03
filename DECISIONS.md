@@ -381,5 +381,6 @@ Eric disliked the home screen without being able to say why. The review (`docs/u
 - **Practice always asks** which of the four games, on both platforms. The "Change" chip and the web's one-tap easy game were dropped as awkward.
 - **See All folded into Saved,** which still lists the game in progress.
 - **Match history saves the variant and the winner's complete set colors,** as optional fields. Older records show the recap without them.
+- **Secondary text on home is full white** (row details, the panel's date and footer; seat and recap details at 92%), and the small labels use the caption style, so the iOS accessibility audit passes without exceptions. The dealt hand reads as one labeled image, because the card art's own small text failed the Dynamic Type check. The web matches.
 - **Tests changed for the approved behavior:** two web practice tests tap "Classic, Easy" after Practice; one web and two iOS saved-games tests open Saved where they opened See All (`testSeeAllListsTheGameInProgress` is now `testSavedGamesListsTheGameInProgress`). Their other assertions are unchanged.
 
