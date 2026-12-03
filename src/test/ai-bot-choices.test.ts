@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCoachHint, chooseHeuristicAction } from '../ai';
-import { createGame, getLegalActions, type Action, type GameState, type GameVariant, type PropertyColor } from '../engine';
+import type { PropertyColor } from '../cards/catalog';
+import { createGame, getLegalActions, type Action, type GameState, type GameVariant } from '../engine';
 
 /**
  * Choices the heuristic bot used to score flat, so the first listed option won.
