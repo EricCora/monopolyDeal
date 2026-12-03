@@ -258,6 +258,8 @@ export function useMultiplayerRoom({
   const [recoveryNotice, setRecoveryNotice] = useState<MultiplayerRecoveryNotice | null>(null);
   const [connectionUiStateOverride, setConnectionUiStateOverride] = useState<MultiplayerConnectionUiState | null>(null);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
+  /** Set once a room loads, which proves the service answers. */
+  const serviceReachedRef = useRef(false);
   const legacyReconnectAttemptRef = useRef(0);
   const reconnectLoopActiveRef = useRef(false);
   const reconnectLoopAttemptRef = useRef(0);
@@ -1463,10 +1465,11 @@ export function useMultiplayerRoom({
     let cancelled = false;
     checkMultiplayerHealth(apiBase)
       .then((ok) => {
-        if (!cancelled) setHealthOk(ok);
+        if (!cancelled) setHealthOk(ok || serviceReachedRef.current);
       })
       .catch(() => {
-        if (!cancelled) setHealthOk(false);
+        // A ping that fails after a room already loaded (Render waking slowly) proves nothing.
+        if (!cancelled && !serviceReachedRef.current) setHealthOk(false);
       });
     return () => {
       cancelled = true;
@@ -1475,7 +1478,9 @@ export function useMultiplayerRoom({
 
   // A room that loads proves the service is reachable, so an earlier failed ping stops showing.
   useEffect(() => {
-    if (roomView) setHealthOk(true);
+    if (!roomView) return;
+    serviceReachedRef.current = true;
+    setHealthOk(true);
   }, [roomView]);
 
   useEffect(() => {
