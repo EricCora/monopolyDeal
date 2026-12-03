@@ -258,6 +258,8 @@ export function useMultiplayerRoom({
   const [recoveryNotice, setRecoveryNotice] = useState<MultiplayerRecoveryNotice | null>(null);
   const [connectionUiStateOverride, setConnectionUiStateOverride] = useState<MultiplayerConnectionUiState | null>(null);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
+  /** Set once a room loads, which proves the service answers. */
+  const serviceReachedRef = useRef(false);
   const legacyReconnectAttemptRef = useRef(0);
   const reconnectLoopActiveRef = useRef(false);
   const reconnectLoopAttemptRef = useRef(0);
@@ -1022,8 +1024,13 @@ export function useMultiplayerRoom({
     // Bumping the version stops a poll already in flight from undoing this.
     const operationVersion = nextSessionOperationVersion();
     try {
+      // A turn-by-turn room keeps a seat whose player only stepped away, so telling it would
+      // change nothing and still cost storage reads. Spectators still leave the watcher list.
+      const changesNothing = isTurnRoomCode(current.roomCode) && !dropSession && !current.playerId.startsWith('s');
       // A stale revision must not cancel giving up the seat, since local state clears regardless.
-      await leaveMultiplayerRoom(current, apiBase, false, dropSession ? undefined : expectedRevision, forgetSession);
+      if (!changesNothing) {
+        await leaveMultiplayerRoom(current, apiBase, false, dropSession ? undefined : expectedRevision, forgetSession);
+      }
     } catch {
       // Best-effort leave; local cleanup still proceeds.
     } finally {
@@ -1269,7 +1276,8 @@ export function useMultiplayerRoom({
 
   const setTyping = useCallback(async (typing: boolean) => {
     const current = session;
-    if (!current) return;
+    // Turn-by-turn rooms ignore typing, and the request would still start a window of uncached reads.
+    if (!current || isTurnRoomCode(current.roomCode)) return;
     try {
       await setMultiplayerTyping(current, typing, apiBase, expectedRevision);
     } catch {
@@ -1457,15 +1465,23 @@ export function useMultiplayerRoom({
     let cancelled = false;
     checkMultiplayerHealth(apiBase)
       .then((ok) => {
-        if (!cancelled) setHealthOk(ok);
+        if (!cancelled) setHealthOk(ok || serviceReachedRef.current);
       })
       .catch(() => {
-        if (!cancelled) setHealthOk(false);
+        // A ping that fails after a room already loaded (Render waking slowly) proves nothing.
+        if (!cancelled && !serviceReachedRef.current) setHealthOk(false);
       });
     return () => {
       cancelled = true;
     };
   }, [apiBase, enabled]);
+
+  // A room that loads proves the service is reachable, so an earlier failed ping stops showing.
+  useEffect(() => {
+    if (!roomView) return;
+    serviceReachedRef.current = true;
+    setHealthOk(true);
+  }, [roomView]);
 
   useEffect(() => {
     if (enabled) return;

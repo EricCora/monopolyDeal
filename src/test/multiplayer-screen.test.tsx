@@ -182,6 +182,11 @@ describe('MultiplayerScreen', () => {
     vi.restoreAllMocks();
   });
 
+  it('says a sleeping server can take a while while the first request is out', () => {
+    render(<MultiplayerScreen {...makeProps({ loading: true })} />);
+    expect(screen.getByText('Connecting. A sleeping server can take about 20 seconds to wake.')).toBeTruthy();
+  });
+
   it('shows a stale-session recovery card instead of endless syncing when room is gone', () => {
     render(
       <MultiplayerScreen

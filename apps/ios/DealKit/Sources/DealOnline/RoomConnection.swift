@@ -93,6 +93,23 @@ public final class RoomConnection {
         }
     }
 
+    private var wasInBackground = false
+
+    /// The phone stops listening in the background, so the connection stops too.
+    public func enteredBackground() {
+        stop()
+        wasInBackground = true
+    }
+
+    /// Reconnects only after a real trip to the background. Other returns to active, such as
+    /// closing Control Center, leave the connection running: a reconnect would restart the
+    /// stream and, in a turn room, cost an uncached storage read.
+    public func becameActive() async {
+        guard wasInBackground else { return }
+        wasInBackground = false
+        await connect()
+    }
+
     public func stop() {
         streamTask?.cancel()
         streamTask = nil
@@ -240,9 +257,14 @@ public final class RoomConnection {
         }
     }
 
+    /// The web app's words for a room that's gone. This connection's seat was real, so the
+    /// code wasn't mistyped: the room ended, or the server restarted and lost it.
+    public static let roomEndedMessage = "This room is no longer available. Create or join a new room to continue."
+
     private func handle(_ error: OnlineError) {
         if error.endsSession {
-            endedReason = error.errorDescription
+            let roomGone = ["room_not_found", "not_found", "room_closed"].contains(error.code ?? "")
+            endedReason = roomGone ? Self.roomEndedMessage : error.errorDescription
             stop()
             status = .disconnected
         } else if error == .networkUnavailable {
@@ -306,6 +328,12 @@ public final class RoomConnection {
 
     public func replay() async throws -> RoomReplayLog {
         try await client.replay(session)
+    }
+
+    /// Turn-by-turn rooms ignore typing, and sending it would start a window of uncached reads.
+    public func setTyping(_ typing: Bool) async {
+        guard !isTurnRoom else { return }
+        await run { client, session, _ in try await client.setTyping(session, typing: typing) }
     }
 
     public func leave(abandon: Bool) async {

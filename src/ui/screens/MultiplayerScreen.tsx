@@ -639,6 +639,9 @@ export function MultiplayerScreen({
             : 'Multiplayer service is currently unreachable. Please try again in a moment.'}
         </p>
       ) : null}
+      {loading && !session ? (
+        <p className="setup-subtitle" role="status">Connecting. A sleeping server can take about 20 seconds to wake.</p>
+      ) : null}
       {import.meta.env.DEV ? <p className="setup-subtitle">Multiplayer API: {apiBase}</p> : null}
 
       {!session ? (

@@ -684,6 +684,95 @@ describe('useMultiplayerRoom reconnect + sync behavior', () => {
     expect(sessionStorage.getItem('monopolyDeal.multiplayerLiveRoom.v1')).toBeNull();
   });
 
+  it('exiting an active turn-by-turn match sends nothing, because the server keeps the seat anyway', async () => {
+    vi.useFakeTimers();
+    clientMocks.createMultiplayerRoom.mockResolvedValue(makeSessionResponse({ roomCode: 'ABCDEF' }));
+    clientMocks.reconnectMultiplayerRoom.mockResolvedValue(makeSessionResponse({ roomCode: 'ABCDEF' }));
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(3, { roomCode: 'ABCDEF', status: 'active', started: true }));
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => {
+      await result.current.hostRoom();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      await result.current.exitRoom();
+    });
+    expect(clientMocks.leaveMultiplayerRoom).not.toHaveBeenCalled();
+    expect(result.current.recoveryEntry?.roomCode).toBe('ABCDEF');
+  });
+
+  it('still tells the server when exiting a live room or a turn-by-turn lobby', async () => {
+    vi.useFakeTimers();
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(3, { status: 'active', started: true }));
+    const live = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => {
+      await live.result.current.hostRoom();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      await live.result.current.exitRoom();
+    });
+    expect(clientMocks.leaveMultiplayerRoom).toHaveBeenCalledTimes(1);
+    live.unmount();
+
+    clientMocks.createMultiplayerRoom.mockResolvedValue(makeSessionResponse({ roomCode: 'ABCDEF' }));
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(3, { roomCode: 'ABCDEF', status: 'lobby' }));
+    const lobby = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => {
+      await lobby.result.current.hostRoom();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      await lobby.result.current.exitRoom();
+    });
+    expect(clientMocks.leaveMultiplayerRoom).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends no typing in turn-by-turn rooms, where the server ignores it and the request costs a read window', async () => {
+    vi.useFakeTimers();
+    clientMocks.createMultiplayerRoom.mockResolvedValue(makeSessionResponse({ roomCode: 'ABCDEF' }));
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(3, { roomCode: 'ABCDEF', status: 'active', started: true }));
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => {
+      await result.current.hostRoom();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      await result.current.setTyping(true);
+    });
+    expect(clientMocks.setMultiplayerTyping).not.toHaveBeenCalled();
+  });
+
+  it('clears the unreachable warning once a room request works', async () => {
+    vi.useFakeTimers();
+    clientMocks.checkMultiplayerHealth.mockRejectedValueOnce(new Error('network_unavailable'));
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await flushMicrotasks();
+    expect(result.current.healthOk).toBe(false);
+    await act(async () => {
+      await result.current.hostRoom();
+    });
+    await flushMicrotasks();
+    expect(result.current.healthOk).toBe(true);
+  });
+
+  it('does not bring the unreachable warning back when a slow ping fails after a room loaded', async () => {
+    vi.useFakeTimers();
+    const health = deferred<boolean>();
+    clientMocks.checkMultiplayerHealth.mockReturnValueOnce(health.promise);
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => {
+      await result.current.hostRoom();
+    });
+    await flushMicrotasks();
+    await act(async () => {
+      health.reject(new Error('network_unavailable'));
+      await health.promise.catch(() => undefined);
+    });
+    await flushMicrotasks();
+    expect(result.current.healthOk).toBe(true);
+  });
+
   it('forget tells the server to retire the seat, without a revision that could reject it', async () => {
     vi.useFakeTimers();
     clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(7, { status: 'active', started: true }));

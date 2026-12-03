@@ -55,6 +55,8 @@ const MATCH_SEED_RANGE = 1_000_000_000;
 /** A room nobody has touched for this long is gone. */
 const TURN_ROOM_TTL_MS = 60 * 24 * 60 * 60_000;
 const MAX_SAVE_ATTEMPTS = 3;
+/** A change returns this when it left the room as it was, so there is nothing to save. */
+const NO_CHANGE = Symbol('no_change');
 
 export interface StoredTurnRoom {
   room: MultiplayerRoom;
@@ -202,6 +204,8 @@ async function mutateRoom(
     if (!stored) return fail(404, 'room_not_found');
     const previousPrompt = promptPlayerId(stored.room);
     const result = change(stored.room);
+    // Blob allows 2,000 writes a month across every room, so a change that did nothing costs none.
+    if (result === NO_CHANGE) return ok({ ok: true });
     playTurnRoomBots(stored.room);
     if (await store.save(stored.room, stored.version)) {
       await tellNextPlayer(stored.room, previousPrompt, store, notifier);
@@ -340,8 +344,9 @@ export async function handleTurnRoomRequest(
           // Closing the app doesn't give up a seat here. Only Forget Room does.
           if (body.abandon === true || room.status === 'lobby' || room.spectators?.some((entry) => entry.id === playerId)) {
             leaveRoom(room, playerId, sessionToken, expectedRevision, { abandon: body.abandon === true });
+            return null;
           }
-          return null;
+          return NO_CHANGE;
         case 'pause':
           pauseRoom(room, playerId, sessionToken, expectedRevision);
           return null;

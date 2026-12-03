@@ -4886,6 +4886,7 @@ function isActionRejectionCandidate(code) {
 var MATCH_SEED_RANGE2 = 1e9;
 var TURN_ROOM_TTL_MS = 60 * 24 * 60 * 6e4;
 var MAX_SAVE_ATTEMPTS = 3;
+var NO_CHANGE = /* @__PURE__ */ Symbol("no_change");
 var TurnRoomConflict = class extends Error {
 };
 function ok(json) {
@@ -4959,6 +4960,7 @@ async function mutateRoom(store, notifier2, code, change) {
     if (!stored) return fail(404, "room_not_found");
     const previousPrompt = promptPlayerId(stored.room);
     const result = change(stored.room);
+    if (result === NO_CHANGE) return ok({ ok: true });
     playTurnRoomBots(stored.room);
     if (await store.save(stored.room, stored.version)) {
       await tellNextPlayer(stored.room, previousPrompt, store, notifier2);
@@ -5081,8 +5083,9 @@ async function handleTurnRoomRequest(request, store, notifier2) {
         case "leave":
           if (body.abandon === true || room.status === "lobby" || room.spectators?.some((entry) => entry.id === playerId)) {
             leaveRoom(room, playerId, sessionToken, expectedRevision, { abandon: body.abandon === true });
+            return null;
           }
-          return null;
+          return NO_CHANGE;
         case "pause":
           pauseRoom(room, playerId, sessionToken, expectedRevision);
           return null;

@@ -442,15 +442,30 @@ async function parseJson<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
+/** A sleeping Render server can take about 50 seconds to wake, so give up only well past that. */
+export const REQUEST_TIMEOUT_MS = 75_000;
+
 async function request<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const callerSignal = init?.signal;
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
   try {
-    const response = await fetch(routeRoomRequest(input, init), init);
-    return parseJson<T>(response);
+    const response = await fetch(routeRoomRequest(input, init), { ...init, signal: controller.signal });
+    return await parseJson<T>(response);
   } catch (error) {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      throw new Error('network_unavailable');
+    }
     if (error instanceof Error && error.message) {
       throw error;
     }
     throw new Error('network_unavailable');
+  } finally {
+    clearTimeout(timer);
   }
 }
 
