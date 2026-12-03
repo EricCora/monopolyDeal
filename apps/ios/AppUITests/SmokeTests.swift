@@ -212,6 +212,31 @@ final class GameplayUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.continue"].exists, "Continue Playing should go with the deleted game")
     }
 
+    func testBankOpensAsAButtonAndDoneReturnsToTheTurn() {
+        launch(seed: 11)
+        startPractice("Classic, Easy")
+        let bank = app.buttons["table.bank"]
+        XCTAssertFalse(bank.exists, "An empty Bank has no cards to inspect")
+
+        app.buttons["action.draw"].tap()
+        let pass = app.buttons["action.pass"]
+        XCTAssertTrue(pass.waitForExistence(timeout: 5))
+        let money = app.descendants(matching: .any)["hand.0"]
+        XCTAssertEqual(money.label, "1 dollar money")
+        money.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+
+        XCTAssertTrue(bank.waitForExistence(timeout: 5), "A funded Bank should be an accessible button")
+        XCTAssertEqual(bank.label, "Bank, 1 dollar")
+        bank.tap()
+        let done = app.buttons["bank.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["bank.fan"].exists)
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(pass.isHittable, "The turn controls should be available again")
+        XCTAssertEqual(bank.label, "Bank, 1 dollar")
+    }
+
     /// Holding spreads the hand to read it, sliding moves along it, and letting go plays nothing.
     func testHoldingTheHandDoesNotPlayACard() throws {
         launch(seed: 11)
