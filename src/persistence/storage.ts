@@ -142,16 +142,20 @@ function sanitizeSavedGameSlots(rawSlots: unknown): SavedGameSlotV1[] {
     if (typeof candidate.id !== 'string' || candidate.id.length === 0) continue;
     if (typeof candidate.name !== 'string' || candidate.name.length === 0) continue;
     if (!candidate.gameState || typeof candidate.gameState !== 'object') continue;
-    const createdAt = Number(candidate.createdAt);
-    const updatedAt = Number(candidate.updatedAt);
-    sanitized.push({
-      id: candidate.id,
-      name: candidate.name,
-      createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
-      updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
-      gameState: normalizeStoredGameState(candidate.gameState as GameState),
-      matchMode: normalizeMatchMode(candidate.matchMode),
-    });
+    try {
+      const createdAt = Number(candidate.createdAt);
+      const updatedAt = Number(candidate.updatedAt);
+      sanitized.push({
+        id: candidate.id,
+        name: candidate.name,
+        createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
+        updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
+        gameState: normalizeStoredGameState(candidate.gameState),
+        matchMode: normalizeMatchMode(candidate.matchMode),
+      });
+    } catch {
+      // Keep the other slots available if this slot cannot be normalized.
+    }
   }
   return sanitized
     .sort((left, right) => right.updatedAt - left.updatedAt)

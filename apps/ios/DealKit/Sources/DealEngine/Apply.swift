@@ -415,7 +415,8 @@ extension Engine {
             if state.turn.playsUsed >= rules.maxPlaysPerTurn {
                 return fail(.illegal_play_limit, "Already used \(rules.maxPlaysPerTurn) plays this turn.")
             }
-            guard let cardId = action.cardId, canCardBeBanked(Catalog.card(cardId, variant)) else {
+            guard let cardId = action.cardId, let card = Catalog.lookup(cardId, variant),
+                  canCardBeBanked(card) else {
                 return fail(.invalid_action, "Only money, action, and building cards can be banked.")
             }
             if !removeFromHand(&state.players[pi], cardId) { return fail(.insufficient_cards, "Card not in hand.") }
@@ -429,10 +430,10 @@ extension Engine {
             if state.turn.playsUsed >= rules.maxPlaysPerTurn {
                 return fail(.illegal_play_limit, "Already used \(rules.maxPlaysPerTurn) plays this turn.")
             }
-            guard let cardId = action.cardId, let color = action.color else {
+            guard let cardId = action.cardId, let color = action.color,
+                  let card = Catalog.lookup(cardId, variant) else {
                 return fail(.invalid_action, "Card cannot be placed in that color group.")
             }
-            let card = Catalog.card(cardId, variant)
             var placementSetId = action.setId
             if card.kind == .building {
                 if variant == .no_mercy && card.actionKind == .shack {
@@ -741,7 +742,7 @@ extension Engine {
             return RuleError(.illegal_play_limit, "Already used \(rules.maxPlaysPerTurn) plays this turn.")
         }
         guard let cardId = action.cardId else { return RuleError(.invalid_action, "Card required.") }
-        let card = Catalog.card(cardId, variant)
+        guard let card = Catalog.lookup(cardId, variant) else { return RuleError(.invalid_action, "Unknown card.") }
         if card.kind != .action { return RuleError(.invalid_action, "Building cards must be placed on a complete property set.") }
         if card.actionKind == .just_say_no { return RuleError(.invalid_action, "Just Say No can only be played as response.") }
         guard let actionKind = card.actionKind else { return RuleError(.invalid_action, "Card has no action.") }

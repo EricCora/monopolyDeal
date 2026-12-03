@@ -2419,6 +2419,25 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /game table/i })).toBeInTheDocument();
   });
 
+  it('loads a healthy saved game alongside an unreadable slot', () => {
+    const saved = JSON.stringify({
+      version: 1,
+      slots: [
+        { id: 'damaged', name: 'Damaged Slot', createdAt: 1, updatedAt: 2, gameState: { players: null } },
+        { id: 'healthy', name: 'Friday Table', createdAt: 1, updatedAt: 1, gameState: baseState },
+      ],
+    });
+    localStorage.setItem(SAVED_GAMES_KEY, saved);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /saved games/i }));
+    expect(screen.queryByRole('heading', { name: 'Damaged Slot' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Friday Table' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^load$/i }));
+    expect(screen.getByRole('heading', { name: /game table/i })).toBeInTheDocument();
+    expect(localStorage.getItem(SAVED_GAMES_KEY)).toBe(saved);
+  });
+
   it('renames and deletes saved game slots', () => {
     localStorage.setItem(
       SAVED_GAMES_KEY,

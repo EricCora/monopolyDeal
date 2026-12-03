@@ -134,9 +134,13 @@ struct PokerTable: View {
         let cardWidth = min(46, 46 * frame.scale * 1.08)
         return ScrollView(.vertical, showsIndicators: false) {
             CentredFlow(spacing: 10) {
-                BankStack(cards: player.bank, variant: session.variant, cardWidth: cardWidth, space: space) { _ in
-                    if isViewer { ui.showBank = true }
-                }
+                BankStack(
+                    cards: player.bank,
+                    variant: session.variant,
+                    cardWidth: cardWidth,
+                    space: space,
+                    onOpen: isViewer ? { ui.showBank = true } : nil
+                )
                 ForEach(lanes) { lane in
                     SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, space: space) { cardId in
                         if isViewer { actions.tapBoardCard(cardId, in: lane.color) }

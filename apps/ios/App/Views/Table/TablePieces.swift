@@ -312,7 +312,9 @@ struct PlayerBoard: View {
             }
             ScrollView(.vertical, showsIndicators: false) {
                 TableFlow(spacing: 10) {
-                    BankStack(cards: player.bank, variant: session.variant, cardWidth: cardWidth, space: space, onTap: { _ in actions.ui.showBank = true })
+                    BankStack(cards: player.bank, variant: session.variant, cardWidth: cardWidth, space: space) {
+                        actions.ui.showBank = true
+                    }
                     ForEach(lanes, id: \.id) { lane in
                         SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, space: space) { cardId in
                             actions.tapBoardCard(cardId, in: lane.color)
@@ -460,15 +462,32 @@ struct BankStack: View {
     var variant: GameVariant
     var cardWidth: CGFloat
     var space: Namespace.ID?
-    var onTap: (String) -> Void
+    var onOpen: (() -> Void)?
 
     private var total: Int { cards.reduce(0) { $0 + Engine.cardMoneyValue($1, variant) } }
+    private var bankLabel: String { "Bank, \(total) \(total == 1 ? "dollar" : "dollars")" }
 
     /// Only the newest cards are drawn, so a rich Bank doesn't crowd out the sets beside it.
     private var visibleCards: [String] { Array(cards.suffix(5)) }
     private static let overlap: CGFloat = 7
 
     var body: some View {
+        if let onOpen, !cards.isEmpty {
+            Button(action: onOpen) {
+                pile.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(bankLabel)
+            .accessibilityHint("Shows every banked card")
+            .accessibilityIdentifier("table.bank")
+        } else {
+            pile
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(bankLabel)
+        }
+    }
+
+    private var pile: some View {
         VStack(spacing: 4) {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: cardWidth * 0.09, style: .continuous)
@@ -492,15 +511,12 @@ struct BankStack: View {
                 .foregroundStyle(.white)
                 .contentTransition(.numericText())
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Bank, \(total) dollars")
     }
 
     @ViewBuilder
     private func card(_ cardId: String) -> some View {
         let view = CardView(cardId: cardId, variant: variant, width: cardWidth, edgeOnly: cardId != visibleCards.last)
             .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
-            .onTapGesture { onTap(cardId) }
         if let space {
             view.matchedGeometryEffect(id: cardId, in: space)
         } else {
@@ -1087,6 +1103,7 @@ struct BankFan: View {
     var cards: [String]
     var variant: GameVariant
     var startsOpen = false
+    var onDone: (() -> Void)?
 
     @State private var open: Bool?
 
@@ -1095,7 +1112,17 @@ struct BankFan: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Bank $\(total)")
+            HStack {
+                SectionTitle(text: "Bank $\(total)")
+                if let onDone {
+                    Button(action: onDone) {
+                        Text("Done")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("bank.done")
+                }
+            }
             if cards.isEmpty {
                 Text("Nothing banked.").foregroundStyle(.secondary)
             } else if isOpen {
@@ -1131,8 +1158,10 @@ struct BankSheet: View {
     var player: PlayerState
     var variant: GameVariant
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
-        BankFan(cards: player.bank, variant: variant, startsOpen: true)
+        BankFan(cards: player.bank, variant: variant, startsOpen: true, onDone: { dismiss() })
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
