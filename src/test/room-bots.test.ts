@@ -270,10 +270,12 @@ describe('renaming a bot in a room lobby', () => {
 
   it('rejects a blank name, a guest renaming, and renaming a person', async () => {
     const { seat, guest, botId, players, rename } = await lobby();
-    const before = await players();
+    // Compare names only: every request moves the caller's lastSeenAt.
+    const names = async () => (await players()).map((player) => player.name);
+    const before = await names();
     expect((await rename(seat, botId, '   ')).status).toBe(400);
     expect((await rename(guest, botId, 'Sneaky')).status).not.toBe(200);
     expect((await rename(seat, guest.playerId, 'Bob')).status).not.toBe(200);
-    expect(await players()).toEqual(before);
+    expect(await names()).toEqual(before);
   });
 });
