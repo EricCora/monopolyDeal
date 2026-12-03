@@ -336,3 +336,6 @@ The release check of 2026-12-01 failed `testLocalGameScreens` on iPhone, twice. 
 
 ## 2026-12-03: An unreadable save slot leaves the other saves available
 Web and iOS skip individual slots they cannot read so players can still open their healthy saves. Reading the list leaves the stored collection untouched. The next explicit save, rename or delete writes the readable slots back.
+
+## 2026-12-03: The iOS Bank is a button with a Done control
+The full funded pile opens from one accessible button. Done returns to the current turn, including when the sheet takes up the whole landscape screen.
