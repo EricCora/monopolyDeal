@@ -51,6 +51,24 @@ final class StatsAndStoreTests: XCTestCase {
         XCTAssertEqual(store.savedSlots().count, 4)
     }
 
+    func testUnreadableSlotDoesNotHideOtherSavedGames() throws {
+        let game = Engine.createGame(GameConfig(players: [PlayerConfig(id: "a", name: "Ann"), PlayerConfig(id: "b", name: "Bo")], seed: 3))
+        try store.upsertSlot(name: "First table", state: game, mode: .practice)
+        try store.upsertSlot(name: "Second table", state: game, mode: .hot_seat)
+        let before = store.savedSlots()
+        let file = directory.appendingPathComponent("savedGames.v1.json")
+        let original = try Data(contentsOf: file)
+        var slots = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [[String: Any]])
+        var damaged = slots[0]
+        damaged["gameState"] = ["players": NSNull()]
+        slots.insert(damaged, at: 1)
+        let mixed = try JSONSerialization.data(withJSONObject: slots)
+        try mixed.write(to: file)
+
+        XCTAssertEqual(DealStore(directory: directory).savedSlots(), before)
+        XCTAssertEqual(try Data(contentsOf: file), mixed)
+    }
+
     func testADeletedSlotComesBackUnchanged() throws {
         let game = Engine.createGame(GameConfig(players: [PlayerConfig(id: "a", name: "Ann"), PlayerConfig(id: "b", name: "Bo")], seed: 3))
         for index in 0..<3 { try store.upsertSlot(name: "Slot \(index)", state: game, mode: .practice) }
