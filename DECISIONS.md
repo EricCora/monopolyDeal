@@ -363,3 +363,6 @@ The full funded pile opens from one accessible button. Done returns to the curre
 - **Play choices:** a risky choice is tagged inside the chooser ("Big play" or "High impact"), and picking it plays it straight away, so there is no second confirmation after the chooser. Players who turned off risky-play confirmations see no tags. On the web, keys 1 to 9 pick a choice and L opens or closes the game log.
 - **Checkpoints (web rooms):** the host saves, loads and deletes checkpoints in an in-app sheet instead of browser prompts, which phones handle badly.
 - **Opponent seats:** each seat shows its bank total (red when empty) and a gold ring when the player is one set from winning. The last thing that happened stays visible while a bot is thinking, not only on your own turn. Web and iOS.
+
+## 2026-12-03: Use the supplied artwork for the app icon
+The iOS and web icons share the cards, houses, and cash artwork so the app is recognizable on both platforms. The web maskable icon adds room around the artwork to keep it inside launcher masks.
