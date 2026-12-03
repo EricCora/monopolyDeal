@@ -365,7 +365,7 @@ struct HomeRow: View {
                     .foregroundStyle(.white)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(SoftWhite(0.92))
+                    .foregroundStyle(.white)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
