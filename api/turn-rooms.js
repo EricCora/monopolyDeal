@@ -2600,6 +2600,212 @@ function propertyPlacementScore(state, actorId, action) {
   return best === 0 && everyColor ? -30 : best;
 }
 var HOLD_IN_HAND = /* @__PURE__ */ new Set(["deal_breaker", "just_say_no", "sly_deal", "forced_deal", "super_sly_deal"]);
+var ALWAYS_BLOCK = /* @__PURE__ */ new Set(["repossession", "tax_collector", "tough_luck", "super_sly_deal"]);
+var MAX_WILD_MOVES_PER_TURN = 2;
+function isPileCard(cardId, variant) {
+  const kind = getCardDefinition(cardId, variant).kind;
+  return kind === "property" || kind === "wild";
+}
+function playerById(state, playerId) {
+  return playerId === void 0 ? void 0 : state.players.find((entry) => entry.id === playerId);
+}
+function wildMovesThisTurn(state) {
+  let wildMoves = 0;
+  for (let index = state.history.length - 1; index >= 0; index -= 1) {
+    const { type } = state.history[index];
+    if (type === "draw" || type === "turn_passed" || type === "go_again") break;
+    if (type === "wild_move") wildMoves += 1;
+  }
+  return wildMoves;
+}
+function pileMates(player, color, cardId, variant) {
+  const set = propertySets(player, color, variant).find((candidate) => candidate.entries.some((entry) => entry.cardId === cardId));
+  return set ? set.entries.filter((entry) => entry.cardId !== cardId && isPileCard(entry.cardId, variant)).length : 0;
+}
+function placementOf(state, actorId, cardId, color) {
+  return propertyPlacementScore(state, actorId, { type: "play_property", playerId: actorId, cardId, color });
+}
+function takeValue(state, actorId, owner, cardId, sourceColor, destination) {
+  const variant = state.variant ?? "classic";
+  return placementOf(state, actorId, cardId, destination) + 10 * pileMates(owner, sourceColor, cardId, variant) + moneyValue(cardId, variant);
+}
+function giveCost(state, actor, cardId, color) {
+  const variant = state.variant ?? "classic";
+  return 30 * pileMates(actor, color, cardId, variant) + moneyValue(cardId, variant);
+}
+function bestTake(state, actorId, owner) {
+  const variant = state.variant ?? "classic";
+  let best = null;
+  for (const movable of movablePropertyCards(owner, variant)) {
+    const definition = getCardDefinition(movable.cardId, variant);
+    for (const color of PROPERTY_COLORS) {
+      if (!canCardBePlacedInColor(definition, color)) continue;
+      const value = takeValue(state, actorId, owner, movable.cardId, movable.color, color);
+      if (best === null || value > best) best = value;
+    }
+  }
+  return best;
+}
+function setWorth(player, color, setId, variant) {
+  const set = propertySets(player, color, variant).find((candidate) => setId === void 0 || candidate.setId === setId);
+  return set ? set.entries.reduce((sum, entry) => sum + moneyValue(entry.cardId, variant), 0) : 0;
+}
+function collectible(state, payers, amount, onePayer) {
+  const variant = state.variant ?? "classic";
+  let total = 0;
+  let best = 0;
+  for (const payer of payers) {
+    const paid = Math.min(amount, totalPayableValue(payer, variant));
+    total += paid;
+    best = Math.max(best, paid);
+  }
+  return onePayer ? best : total;
+}
+function rentCollection(state, actor, kind, color, multiplier) {
+  const variant = state.variant ?? "classic";
+  const opponents = state.players.filter((entry) => entry.id !== actor.id);
+  return collectible(state, opponents, getRentAmount(actor, color, variant) * multiplier, variant === "classic" && kind === "rent");
+}
+function bestRentInHand(state, actor, excludedCardId, multiplier) {
+  const variant = state.variant ?? "classic";
+  let best = 0;
+  for (const cardId of actor.hand) {
+    if (cardId === excludedCardId) continue;
+    const card = getCardDefinition(cardId, variant);
+    if (card.actionKind !== "rent" && card.actionKind !== "rent_wild") continue;
+    for (const color of PROPERTY_COLORS) {
+      if (!card.rentMatrix?.[color]) continue;
+      best = Math.max(best, rentCollection(state, actor, card.actionKind, color, multiplier));
+    }
+  }
+  return best;
+}
+function expectedCollection(state, actor, action) {
+  const variant = state.variant ?? "classic";
+  const target = playerById(state, action.targetPlayerId);
+  if (state.pending?.kind === "rent") return target ? collectible(state, [target], state.pending.payload.amount, true) : 0;
+  const kind = getCardDefinition(action.cardId, variant).actionKind;
+  const opponents = state.players.filter((entry) => entry.id !== actor.id);
+  const multiplier = state.pending ? 1 : state.turn.doubleRentMultiplier;
+  if (kind === "rent" || kind === "rent_wild") return action.color ? rentCollection(state, actor, kind, action.color, multiplier) : 0;
+  if (kind === "double_rent" && variant === "no_mercy") return action.color ? rentCollection(state, actor, kind, action.color, 2) : 0;
+  if (kind === "its_my_birthday") return collectible(state, opponents, 2, false);
+  if (kind === "debt_collector") return target ? collectible(state, [target], 5, true) : 0;
+  if (kind === "yoink") return target ? collectible(state, [target], 10, true) : 0;
+  return null;
+}
+function chargeScore(expected) {
+  return expected <= 0 ? 150 : 410 + 10 * expected;
+}
+function counterStake(state, request) {
+  const variant = state.variant ?? "classic";
+  const defending = request.awaitingPlayerId === request.targetPlayerId;
+  const effect = request.effect;
+  if (effect.kind === "payment") {
+    const target = playerById(state, effect.payload.targetPlayerId);
+    if (!target) return 0;
+    if (!defending) return collectible(state, [target], effect.payload.amount, true);
+    const cards = getSuggestedPaymentCards(state, target.id, effect.payload.amount);
+    return cards.reduce((sum, cardId) => sum + moneyValue(cardId, variant) + (isPileCard(cardId, variant) ? 3 : 0), 0);
+  }
+  if (effect.kind === "deal_breaker") return 20;
+  if (effect.kind === "sly_deal") return 5;
+  if (effect.kind === "forced_deal") return 4;
+  if (effect.kind === "no_mercy") {
+    const kind = effect.payload.effect;
+    if (ALWAYS_BLOCK.has(kind)) return 20;
+    if (kind === "forced_debt") return 3;
+    if (kind === "unfair_trade") return 4;
+    return 5;
+  }
+  return 4;
+}
+function wildPotential(player, variant) {
+  let rent = 0;
+  for (const color of PROPERTY_COLORS) rent += getRentAmount(player, color, variant);
+  return 50 * countCompleteSets(player, variant) + rent;
+}
+function wildMoveGain(state, actorId, action) {
+  const variant = state.variant ?? "classic";
+  const actor = playerById(state, actorId);
+  if (!actor) return 0;
+  const moved = {
+    ...actor,
+    properties: {
+      ...actor.properties,
+      [action.fromColor]: actor.properties[action.fromColor].filter((entry) => entry.cardId !== action.cardId),
+      [action.toColor]: [...actor.properties[action.toColor], { cardId: action.cardId, assignedColor: action.toColor, setId: action.setId }]
+    }
+  };
+  return wildPotential(moved, variant) - wildPotential(actor, variant);
+}
+function repayScore(cardId, variant) {
+  const card = getCardDefinition(cardId, variant);
+  const key = card.actionKind !== void 0 && HOLD_IN_HAND.has(card.actionKind) || isEveryColorWild(cardId, variant);
+  const tier = key ? 3 : card.kind === "money" ? 0 : card.kind === "property" || card.kind === "wild" ? 2 : 1;
+  return 540 - 20 * tier - moneyValue(cardId, variant);
+}
+function pickScore(state, actorId, action) {
+  const variant = state.variant ?? "classic";
+  const actor = playerById(state, actorId);
+  if (!actor) return 520;
+  if (action.type === "sly_deal_pick" && state.pending?.kind === "sly_deal") {
+    const owner = playerById(state, state.pending.payload.targetPlayerId);
+    return 520 + (owner ? takeValue(state, actorId, owner, action.cardId, action.sourceColor, action.destinationColor) : 0);
+  }
+  if (action.type === "forced_deal_pick" && state.pending?.kind === "forced_deal") {
+    const owner = playerById(state, state.pending.payload.targetPlayerId);
+    const gain = owner ? takeValue(state, actorId, owner, action.takeCardId, action.takeColor, action.destinationColor) : 0;
+    return 520 + gain - giveCost(state, actor, action.giveCardId, action.giveColor);
+  }
+  if (action.type === "deal_breaker_pick" && state.pending?.kind === "deal_breaker") {
+    const owner = playerById(state, state.pending.payload.targetPlayerId);
+    return 520 + (owner ? setWorth(owner, action.color, action.setId, variant) : 0);
+  }
+  if (action.type === "no_mercy_pick" && state.pending?.kind === "no_mercy") {
+    const request = state.pending.payload;
+    if (action.recipientPlayerId) {
+      const recipient = playerById(state, action.recipientPlayerId);
+      return 520 - (recipient ? 100 * countCompleteSets(recipient, variant) + totalBankValue(recipient, variant) : 0);
+    }
+    if (!action.cardId) return 520;
+    if (request.effect === "heist" || request.effect === "tax_collector") return 520 + moneyValue(action.cardId, variant);
+    const owner = playerById(state, action.targetPlayerId);
+    if (request.effect === "market_crash" && owner && action.color) {
+      return 520 + takeValue(state, actorId, owner, action.cardId, action.color, action.color);
+    }
+    if (request.effect === "repossession" && action.color) {
+      return 520 + 30 * pileMates(actor, action.color, action.cardId, variant) + moneyValue(action.cardId, variant);
+    }
+  }
+  return 520;
+}
+function targetBonus(state, actor, kind, targetId) {
+  const variant = state.variant ?? "classic";
+  const target = playerById(state, targetId);
+  if (!target) return 0;
+  if (kind === "sly_deal") return Math.min(100, bestTake(state, actor.id, target) ?? 0);
+  if (kind === "forced_deal") {
+    const take = bestTake(state, actor.id, target);
+    let give = null;
+    for (const own of movablePropertyCards(actor, variant)) {
+      const cost = giveCost(state, actor, own.cardId, own.color);
+      if (give === null || cost < give) give = cost;
+    }
+    if (take === null || give === null) return 0;
+    return Math.max(-100, Math.min(100, take - give));
+  }
+  if (kind === "deal_breaker") {
+    let best = 0;
+    for (const color of PROPERTY_COLORS) {
+      for (const set of propertySets(target, color, variant)) {
+        if (isCompletePropertySet(set.entries, color, variant)) best = Math.max(best, setWorth(target, color, set.setId, variant));
+      }
+    }
+    return Math.min(40, best);
+  }
+  return 0;
+}
 function actionScore(state, actorId, item) {
   const { action } = item;
   if (action.type === "draw_cards") {
@@ -2616,6 +2822,12 @@ function actionScore(state, actorId, item) {
   }
   if (action.type === "counter_response") {
     if (action.useJustSayNo) {
+      const variant = state.variant ?? "classic";
+      const held = (playerById(state, actorId)?.hand ?? []).filter((cardId) => getCardDefinition(cardId, variant).actionKind === "just_say_no").length;
+      const stake = state.pending?.kind === "counter" ? counterStake(state, state.pending.payload) : 0;
+      if (stake < (held >= 2 ? 2 : 4)) {
+        return { action, label: item.label, score: 200, reason: "Too little is at stake to spend a Just Say No." };
+      }
       return { action, label: item.label, score: 500, reason: "Countering can fully cancel the incoming effect." };
     }
     return { action, label: item.label, score: 260, reason: "Passing on the counter preserves cards for later." };
@@ -2645,12 +2857,11 @@ function actionScore(state, actorId, item) {
     };
   }
   if (action.type === "move_wild") {
+    const gain = wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN ? wildMoveGain(state, actorId, action) : 0;
     return {
       action,
       label: item.label,
-      // Wild repositioning is a free maintenance action. Keep it below Pass
-      // so bots cannot oscillate a wild between two legal lanes forever.
-      score: 5,
+      score: gain > 0 ? 215 + gain : 5,
       reason: "Moving a wild can optimize set completion and future rent value."
     };
   }
@@ -2697,7 +2908,20 @@ function actionScore(state, actorId, item) {
       unfair_trade: 360,
       yoink: 460
     };
-    const score = (kind ? actionKindScore[kind] : 300) + (item.requiresPropertyTransfer ? 40 : 0);
+    const actor = playerById(state, actorId);
+    const expected = actor ? expectedCollection(state, actor, action) : null;
+    let base = kind ? actionKindScore[kind] : 300;
+    if (expected !== null) {
+      base = chargeScore(expected);
+      if (!state.pending && state.turn.doubleRentMultiplier > 1 && (kind === "rent" || kind === "rent_wild") && expected > 0) base += 100;
+    } else if (kind === "double_rent" && actor) {
+      const single = bestRentInHand(state, actor, action.cardId, state.turn.doubleRentMultiplier);
+      const doubled = bestRentInHand(state, actor, action.cardId, state.turn.doubleRentMultiplier * 2);
+      base = doubled > single ? chargeScore(doubled) : 150;
+    } else if (kind && actor && action.targetPlayerId && !state.pending) {
+      base += targetBonus(state, actor, kind, action.targetPlayerId);
+    }
+    const score = base + (item.requiresPropertyTransfer ? 40 : 0);
     return {
       action,
       label: item.label,
@@ -2709,15 +2933,33 @@ function actionScore(state, actorId, item) {
     return {
       action,
       label: item.label,
-      score: 520,
+      score: pickScore(state, actorId, action),
       reason: "Resolving a targeted property selection can swing set control."
     };
   }
-  if (action.type === "repay_debt" || action.type === "resolve_debt_card") {
+  if (action.type === "repay_debt") {
     return {
       action,
       label: item.label,
-      score: 540,
+      score: repayScore(action.cardId, state.variant ?? "classic"),
+      reason: "Repaying with the card that costs least to lose."
+    };
+  }
+  if (action.type === "resolve_debt_card") {
+    const variant = state.variant ?? "classic";
+    let score = 540;
+    if (action.mode === "property" && action.color) score += placementOf(state, actorId, action.cardId, action.color);
+    if (action.mode === "action") {
+      const play = actionScore(state, actorId, {
+        label: item.label,
+        action: { type: "play_action", playerId: actorId, cardId: action.cardId, targetPlayerId: action.targetPlayerId, color: action.color }
+      }).score;
+      score = play > 200 + moneyValue(action.cardId, variant) * 6 ? 560 : 530;
+    }
+    return {
+      action,
+      label: item.label,
+      score,
       reason: "Clearing a required debt step keeps the turn moving legally."
     };
   }
@@ -2839,19 +3081,19 @@ function rolloutSimulation(startState, rootPlayerId, depth, rand) {
   }
   return evaluateState(state, rootPlayerId);
 }
-var MAX_WILD_MOVES_PER_TURN = 2;
 function allowedMoves(state, legalActions) {
-  let wildMoves = 0;
-  for (let index = state.history.length - 1; index >= 0; index -= 1) {
-    const { type } = state.history[index];
-    if (type === "draw" || type === "turn_passed" || type === "go_again") break;
-    if (type === "wild_move") wildMoves += 1;
-  }
-  if (wildMoves < MAX_WILD_MOVES_PER_TURN) return legalActions;
+  if (wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN) return legalActions;
   const others = legalActions.filter((item) => item.action.type !== "move_wild");
   return others.length > 0 ? others : legalActions;
 }
+var PICKS = /* @__PURE__ */ new Set(["sly_deal_pick", "forced_deal_pick", "deal_breaker_pick", "repay_debt"]);
 function bestPlacements(state, actorId, legalActions) {
+  if (legalActions.length > 0 && legalActions.every((item) => PICKS.has(item.action.type))) {
+    const ranked = rankHeuristicActions(state, actorId, legalActions);
+    const top = ranked[0].score;
+    const keep = new Set(ranked.filter((entry) => entry.score === top).map((entry) => JSON.stringify(entry.action)));
+    return legalActions.filter((item) => keep.has(JSON.stringify(item.action)));
+  }
   const best = /* @__PURE__ */ new Map();
   const score = (item) => item.action.type === "play_property" ? propertyPlacementScore(state, actorId, item.action) : 0;
   for (const item of legalActions) {
