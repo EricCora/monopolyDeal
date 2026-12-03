@@ -2720,24 +2720,37 @@ function counterStake(state, request) {
   }
   return 4;
 }
-function wildPotential(player, variant) {
-  let rent = 0;
-  for (const color of PROPERTY_COLORS) rent += getRentAmount(player, color, variant);
-  return 50 * countCompleteSets(player, variant) + rent;
+function colorPotential(player, color, variant) {
+  let complete = false;
+  let open = 0;
+  for (const set of propertySets(player, color, variant)) {
+    if (isCompletePropertySet(set.entries, color, variant)) complete = true;
+    else open = Math.max(open, set.entries.filter((entry) => isPileCard(entry.cardId, variant)).length);
+  }
+  return (complete ? 100 : 0) + 10 * open * open + getRentAmount(player, color, variant);
 }
-function wildMoveGain(state, actorId, action) {
+function wildMoveGain(state, actorId, action, cache) {
   const variant = state.variant ?? "classic";
   const actor = playerById(state, actorId);
   if (!actor) return 0;
-  const moved = {
-    ...actor,
-    properties: {
-      ...actor.properties,
-      [action.fromColor]: actor.properties[action.fromColor].filter((entry) => entry.cardId !== action.cardId),
-      [action.toColor]: [...actor.properties[action.toColor], { cardId: action.cardId, assignedColor: action.toColor, setId: action.setId }]
+  const memo = (key, compute) => {
+    let value = cache.get(key);
+    if (value === void 0) {
+      value = compute();
+      cache.set(key, value);
     }
+    return value;
   };
-  return wildPotential(moved, variant) - wildPotential(actor, variant);
+  const before = (color) => memo(`${actorId}|${color}`, () => colorPotential(actor, color, variant));
+  const fromAfter = memo(`${actorId}|${action.fromColor}|-${action.cardId}`, () => colorPotential({
+    ...actor,
+    properties: { ...actor.properties, [action.fromColor]: actor.properties[action.fromColor].filter((entry) => entry.cardId !== action.cardId) }
+  }, action.fromColor, variant));
+  const toAfter = colorPotential({
+    ...actor,
+    properties: { ...actor.properties, [action.toColor]: [...actor.properties[action.toColor], { cardId: action.cardId, assignedColor: action.toColor, setId: action.setId }] }
+  }, action.toColor, variant);
+  return fromAfter - before(action.fromColor) + toAfter - before(action.toColor);
 }
 function repayScore(cardId, variant) {
   const card = getCardDefinition(cardId, variant);
@@ -2806,7 +2819,7 @@ function targetBonus(state, actor, kind, targetId) {
   }
   return 0;
 }
-function actionScore(state, actorId, item) {
+function actionScore(state, actorId, item, cache = /* @__PURE__ */ new Map()) {
   const { action } = item;
   if (action.type === "draw_cards") {
     return { action, label: item.label, score: 900, reason: "Drawing unlocks the whole turn." };
@@ -2857,7 +2870,7 @@ function actionScore(state, actorId, item) {
     };
   }
   if (action.type === "move_wild") {
-    const gain = wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN ? wildMoveGain(state, actorId, action) : 0;
+    const gain = wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN ? wildMoveGain(state, actorId, action, cache) : 0;
     return {
       action,
       label: item.label,
@@ -2982,7 +2995,8 @@ function actionScore(state, actorId, item) {
   };
 }
 function rankHeuristicActions(state, actorId, legalActions) {
-  return legalActions.map((item) => actionScore(state, actorId, item)).sort((left, right) => right.score - left.score);
+  const cache = /* @__PURE__ */ new Map();
+  return legalActions.map((item) => actionScore(state, actorId, item, cache)).sort((left, right) => right.score - left.score);
 }
 function chooseHeuristicAction(state, actorId, legalActions) {
   if (legalActions.length === 0) return null;

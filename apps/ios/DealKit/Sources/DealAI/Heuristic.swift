@@ -213,21 +213,46 @@ public enum Heuristic {
         }
     }
 
-    /// Board strength a Wild move must raise: complete sets first, then rent.
-    private static func wildPotential(_ player: PlayerState, _ variant: GameVariant) -> Int {
-        var rent = 0
-        for color in PropertyColor.allCases { rent += Engine.getRentAmount(player, color, variant) }
-        return 50 * Engine.countCompleteSets(player, variant) + rent
+    /// Board strength a Wild move must raise: a complete set, then how full the fullest open
+    /// pile is (squared, so gathering cards beats spreading them), then rent. Colors add up
+    /// independently, and a move counts only if it raises the total, so moves can't cycle.
+    private static func colorPotential(_ player: PlayerState, _ color: PropertyColor, _ variant: GameVariant) -> Int {
+        var complete = false
+        var open = 0
+        for set in Engine.propertySets(player, color, variant) {
+            if Engine.isCompletePropertySet(set.entries, color, variant) { complete = true }
+            else { open = max(open, set.entries.filter { isPileCard($0.cardId, variant) }.count) }
+        }
+        return (complete ? 100 : 0) + 10 * open * open + Engine.getRentAmount(player, color, variant)
     }
 
-    private static func wildMoveGain(_ state: GameState, _ actorId: PlayerId, _ action: Action) -> Int {
+    /// Per-ranking memo of color potentials, since many Wild moves share a source or a color.
+    private final class PotentialCache {
+        var values: [String: Int] = [:]
+        func memo(_ key: String, _ compute: () -> Int) -> Int {
+            if let value = values[key] { return value }
+            let value = compute()
+            values[key] = value
+            return value
+        }
+    }
+
+    private static func wildMoveGain(_ state: GameState, _ actorId: PlayerId, _ action: Action, _ cache: PotentialCache) -> Int {
         let variant = state.resolvedVariant
         guard let actor = Engine.player(state, actorId), let cardId = action.cardId,
               let from = action.fromColor, let to = action.toColor else { return 0 }
-        var moved = actor
-        moved.properties[from] = actor.properties[from].filter { $0.cardId != cardId }
-        moved.properties[to].append(PropertyCardPlacement(cardId: cardId, assignedColor: to, setId: action.setId))
-        return wildPotential(moved, variant) - wildPotential(actor, variant)
+        func before(_ color: PropertyColor) -> Int {
+            cache.memo("\(actorId)|\(color.rawValue)") { colorPotential(actor, color, variant) }
+        }
+        let fromAfter = cache.memo("\(actorId)|\(from.rawValue)|-\(cardId)") {
+            var without = actor
+            without.properties[from] = actor.properties[from].filter { $0.cardId != cardId }
+            return colorPotential(without, from, variant)
+        }
+        var added = actor
+        added.properties[to].append(PropertyCardPlacement(cardId: cardId, assignedColor: to, setId: action.setId))
+        let toAfter = colorPotential(added, to, variant)
+        return fromAfter - before(from) + toAfter - before(to)
     }
 
     /// Repay a debt with the card that costs least to lose: money, then other actions, then properties, key cards last.
@@ -306,7 +331,7 @@ public enum Heuristic {
         }
     }
 
-    private static func score(_ state: GameState, actorId: PlayerId, item: LegalAction) -> ScoredAction {
+    private static func score(_ state: GameState, actorId: PlayerId, item: LegalAction, cache: PotentialCache = PotentialCache()) -> ScoredAction {
         let variant = state.resolvedVariant
         let action = item.action
         func scored(_ score: Double, _ reason: String) -> ScoredAction {
@@ -341,7 +366,7 @@ public enum Heuristic {
         case .move_wild:
             // Moving a Wild is free, so it only scores above Pass when it strictly raises complete
             // sets and rent. That can't go round in circles, and the per-turn cap backs it up.
-            let gain = wildMovesThisTurn(state) < maxWildMovesPerTurn ? wildMoveGain(state, actorId, action) : 0
+            let gain = wildMovesThisTurn(state) < maxWildMovesPerTurn ? wildMoveGain(state, actorId, action, cache) : 0
             return scored(gain > 0 ? Double(215 + gain) : 5, "Moving a wild can optimize set completion and future rent value.")
         case .play_to_bank:
             // Banked, a Deal Breaker is only $5. Hold it for a target, unless the hand has to shrink.
@@ -394,9 +419,10 @@ public enum Heuristic {
     }
 
     public static func rank(_ state: GameState, actorId: PlayerId, legalActions: [LegalAction]) -> [ScoredAction] {
+        let cache = PotentialCache()
         // Array.prototype.sort is stable, so ties keep their legal-action order.
-        legalActions.enumerated()
-            .map { (offset: $0.offset, scored: score(state, actorId: actorId, item: $0.element)) }
+        return legalActions.enumerated()
+            .map { (offset: $0.offset, scored: score(state, actorId: actorId, item: $0.element, cache: cache)) }
             .sorted { $0.scored.score != $1.scored.score ? $0.scored.score > $1.scored.score : $0.offset < $1.offset }
             .map(\.scored)
     }

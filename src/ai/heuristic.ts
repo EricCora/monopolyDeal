@@ -216,26 +216,46 @@ function counterStake(state: GameState, request: CounterRequest): number {
   return 4;
 }
 
-/** Board strength a Wild move must raise: complete sets first, then rent. */
-function wildPotential(player: PlayerState, variant: 'classic' | 'no_mercy'): number {
-  let rent = 0;
-  for (const color of PROPERTY_COLORS) rent += getRentAmount(player, color, variant);
-  return 50 * countCompleteSets(player, variant) + rent;
+/**
+ * Board strength a Wild move must raise: a complete set, then how full the fullest open
+ * pile is (squared, so gathering cards beats spreading them), then rent. Colors add up
+ * independently, and a move counts only if it raises the total, so moves can't cycle.
+ */
+function colorPotential(player: PlayerState, color: PropertyColor, variant: 'classic' | 'no_mercy'): number {
+  let complete = false;
+  let open = 0;
+  for (const set of propertySets(player, color, variant)) {
+    if (isCompletePropertySet(set.entries, color, variant)) complete = true;
+    else open = Math.max(open, set.entries.filter((entry) => isPileCard(entry.cardId, variant)).length);
+  }
+  return (complete ? 100 : 0) + 10 * open * open + getRentAmount(player, color, variant);
 }
 
-function wildMoveGain(state: GameState, actorId: PlayerId, action: Extract<Action, { type: 'move_wild' }>): number {
+/** Per-ranking memo of color potentials, since many Wild moves share a source or a color. */
+type PotentialCache = Map<string, number>;
+
+function wildMoveGain(state: GameState, actorId: PlayerId, action: Extract<Action, { type: 'move_wild' }>, cache: PotentialCache): number {
   const variant = state.variant ?? 'classic';
   const actor = playerById(state, actorId);
   if (!actor) return 0;
-  const moved: PlayerState = {
-    ...actor,
-    properties: {
-      ...actor.properties,
-      [action.fromColor]: actor.properties[action.fromColor].filter((entry) => entry.cardId !== action.cardId),
-      [action.toColor]: [...actor.properties[action.toColor], { cardId: action.cardId, assignedColor: action.toColor, setId: action.setId }],
-    },
+  const memo = (key: string, compute: () => number) => {
+    let value = cache.get(key);
+    if (value === undefined) {
+      value = compute();
+      cache.set(key, value);
+    }
+    return value;
   };
-  return wildPotential(moved, variant) - wildPotential(actor, variant);
+  const before = (color: PropertyColor) => memo(`${actorId}|${color}`, () => colorPotential(actor, color, variant));
+  const fromAfter = memo(`${actorId}|${action.fromColor}|-${action.cardId}`, () => colorPotential({
+    ...actor,
+    properties: { ...actor.properties, [action.fromColor]: actor.properties[action.fromColor].filter((entry) => entry.cardId !== action.cardId) },
+  }, action.fromColor, variant));
+  const toAfter = colorPotential({
+    ...actor,
+    properties: { ...actor.properties, [action.toColor]: [...actor.properties[action.toColor], { cardId: action.cardId, assignedColor: action.toColor, setId: action.setId }] },
+  }, action.toColor, variant);
+  return fromAfter - before(action.fromColor) + toAfter - before(action.toColor);
 }
 
 /** Repay a debt with the card that costs least to lose: money, then other actions, then properties, key cards last. */
@@ -311,7 +331,7 @@ function targetBonus(state: GameState, actor: PlayerState, kind: string, targetI
   return 0;
 }
 
-function actionScore(state: GameState, actorId: PlayerId, item: LegalAction): ScoredAction {
+function actionScore(state: GameState, actorId: PlayerId, item: LegalAction, cache: PotentialCache = new Map()): ScoredAction {
   const { action } = item;
 
   if (action.type === 'draw_cards') {
@@ -372,7 +392,7 @@ function actionScore(state: GameState, actorId: PlayerId, item: LegalAction): Sc
   if (action.type === 'move_wild') {
     // Moving a Wild is free, so it only scores above Pass when it strictly raises complete
     // sets and rent. That can't go round in circles, and the per-turn cap backs it up.
-    const gain = wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN ? wildMoveGain(state, actorId, action) : 0;
+    const gain = wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN ? wildMoveGain(state, actorId, action, cache) : 0;
     return {
       action,
       label: item.label,
@@ -508,8 +528,9 @@ function actionScore(state: GameState, actorId: PlayerId, item: LegalAction): Sc
 }
 
 export function rankHeuristicActions(state: GameState, actorId: PlayerId, legalActions: LegalAction[]): ScoredAction[] {
+  const cache: PotentialCache = new Map();
   return legalActions
-    .map((item) => actionScore(state, actorId, item))
+    .map((item) => actionScore(state, actorId, item, cache))
     .sort((left, right) => right.score - left.score);
 }
 
