@@ -84,7 +84,7 @@ struct HomePanelView: View {
                     .foregroundStyle(.white)
                 Text(recap.beat)
                     .font(.footnote)
-                    .foregroundStyle(SoftWhite(0.85))
+                    .foregroundStyle(SoftWhite(0.92))
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
@@ -143,7 +143,7 @@ private struct HomeEyebrow: View {
                 .accessibilityAddTraits(.isHeader)
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Text(detail)
-                .foregroundStyle(SoftWhite(0.85))
+                .foregroundStyle(SoftWhite(0.92))
         }
         .font(.caption.weight(.heavy))
         .tracking(1)
@@ -170,7 +170,7 @@ private struct HomePanelFooter: View {
             row {
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(SoftWhite(0.85))
+                    .foregroundStyle(SoftWhite(0.92))
                     .padding(.top, typeSize.isAccessibilitySize ? 8 : 0)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Button(action: perform) {
@@ -201,6 +201,22 @@ private struct HomeDealtHand: View {
 
     var body: some View {
         ZStack(alignment: .top) {
+            cards
+                // The card art prints its own small text, which VoiceOver and the audit should not see.
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 132, alignment: .top)
+        .padding(.top, 4)
+        .onAppear { dealt = true }
+        // One description stands in for the whole hand.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cardIds.map { Engine.cardLabel($0, .classic) }.joined(separator: ", "))
+        .accessibilityAddTraits(.isImage)
+    }
+
+    private var cards: some View {
+        ZStack(alignment: .top) {
             ForEach(Array(cardIds.enumerated()), id: \.element) { index, id in
                 let from = Double(index) - Double(cardIds.count - 1) / 2
                 let landed = dealt || reduceMotion
@@ -212,16 +228,6 @@ private struct HomeDealtHand: View {
                     .opacity(landed ? 1 : 0)
                     .animation(reduceMotion ? nil : .snappy(duration: 0.55).delay(Double(index) * 0.11), value: dealt)
             }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 132, alignment: .top)
-        .padding(.top, 4)
-        .onAppear { dealt = true }
-        // The card art prints its own small text, which VoiceOver and the audit should not see:
-        // one plain description stands in for the whole hand.
-        .accessibilityRepresentation {
-            Text(cardIds.map { Engine.cardLabel($0, .classic) }.joined(separator: ", "))
-                .accessibilityAddTraits(.isImage)
         }
     }
 }
@@ -301,7 +307,7 @@ private struct HomeTableView: View {
     private func numbers(_ seat: HomeSeat) -> some View {
         Text("\(handText(seat.handCount)) · $\(seat.bank) bank")
             .font(tight ? .caption2 : .caption)
-            .foregroundStyle(SoftWhite(0.8))
+            .foregroundStyle(SoftWhite(0.92))
     }
 
     private func piles(_ seat: HomeSeat) -> some View {
@@ -361,7 +367,7 @@ struct HomeRow: View {
                     .foregroundStyle(.white)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(SoftWhite(0.8))
+                    .foregroundStyle(SoftWhite(0.92))
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
