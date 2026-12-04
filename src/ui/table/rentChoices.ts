@@ -4,9 +4,13 @@ import { getRentAmount, type Action, type GameState } from '../../engine';
 interface Choice {
   action: Action;
   description?: string;
+  hideRiskBadge?: boolean;
 }
 
-/** Puts a rent card's colors in order of what they'd earn, and says how much. Other options keep their place. */
+/**
+ * Puts a rent card's colors in order of what they'd earn, and says how much. Other options keep their place.
+ * Only the colors that earn the most keep the "Big play" badge. Mirrored in iOS `RentChoiceOrder`.
+ */
 export function orderRentChoices<T extends Choice>(choices: T[], game: GameState | null | undefined, playerId: string | undefined, variant: GameVariant): T[] {
   const player = game?.players.find((entry) => entry.id === playerId);
   if (!player) return choices;
@@ -20,11 +24,13 @@ export function orderRentChoices<T extends Choice>(choices: T[], game: GameState
     .map((choice, index) => ({ choice, index, rent: rentOf(choice) }))
     .filter((item): item is { choice: T; index: number; rent: number } => item.rent != null)
     .sort((left, right) => right.rent - left.rent || left.index - right.index);
+  const topRent = rents[0]?.rent ?? 0;
   let nextRent = 0;
   return choices.map((choice) => {
     if (rentOf(choice) == null) return choice;
     const { choice: placed, rent } = rents[nextRent];
     nextRent += 1;
-    return { ...placed, description: `Earns $${rent}. ${placed.description ?? ''}`.trim() };
+    const described = { ...placed, description: `Earns $${rent}. ${placed.description ?? ''}`.trim() };
+    return rent < topRent ? { ...described, hideRiskBadge: true } : described;
   });
 }

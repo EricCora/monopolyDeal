@@ -894,7 +894,7 @@ struct ChooserSheet: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(Array(content.options.enumerated()), id: \.element.id) { index, option in
-                        let showRisk = confirmRisky && option.legal.requiresConfirmation == true
+                        let showRisk = confirmRisky && option.legal.requiresConfirmation == true && !option.hidesRiskBadge
                         let isHigh = option.legal.riskLevel == .high
                         Button {
                             onChoose(option)

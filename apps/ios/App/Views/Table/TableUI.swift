@@ -10,6 +10,8 @@ struct CardOption: Identifiable {
     var label: String
     var detail: String?
     var legal: LegalAction
+    /// Leave off the "Big play" badge, as on a rent color that earns less than another.
+    var hidesRiskBadge = false
 }
 
 struct ChooserContent: Identifiable {
@@ -114,16 +116,13 @@ struct TableActions {
     }
 
     /// Puts a rent card's colors in order of what they'd earn, and says how much. Other options keep their place.
+    /// Only the colors that earn the most keep the "Big play" badge.
     private func orderingRent(_ options: [CardOption]) -> [CardOption] {
-        let rents = options.enumerated()
-            .compactMap { index, option in rentEarned(option).map { (index: index, option: option, rent: $0) } }
-            .sorted { $0.rent != $1.rent ? $0.rent > $1.rent : $0.index < $1.index }
-        var next = 0
-        return options.map { option in
-            guard rentEarned(option) != nil else { return option }
-            var placed = rents[next].option
-            placed.detail = "Earns $\(rents[next].rent). \(placed.detail ?? "")".trimmingCharacters(in: .whitespaces)
-            next += 1
+        RentChoiceOrder.arrange(options.map(rentEarned)).map { slot in
+            var placed = options[slot.index]
+            guard let rent = slot.rent else { return placed }
+            placed.detail = "Earns $\(rent). \(placed.detail ?? "")".trimmingCharacters(in: .whitespaces)
+            placed.hidesRiskBadge = slot.hidesRiskBadge
             return placed
         }
     }

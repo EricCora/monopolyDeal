@@ -11,6 +11,8 @@ export interface ActionVariantView {
   requiresConfirmation?: boolean;
   riskLevel?: 'low' | 'medium' | 'high';
   previewText?: string;
+  /** Leave off the "Big play" badge, as on a rent color that earns less than another. */
+  hideRiskBadge?: boolean;
 }
 
 interface PlayChooserProps {
@@ -110,7 +112,7 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRi
         ) : null}
         <div className="play-options">
           {options.map((option, index) => {
-            const showRisk = confirmRisky && option.requiresConfirmation;
+            const showRisk = confirmRisky && option.requiresConfirmation && !option.hideRiskBadge;
             const detail = option.description ?? (showRisk ? option.previewText : undefined);
             const riskTone = option.riskLevel === 'high' ? 'is-high' : 'is-medium';
             return (
