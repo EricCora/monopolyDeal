@@ -5,6 +5,7 @@ import { ActionLabelText } from '../components/ActionLabelText';
 import { CardView } from '../components/CardView';
 import { Icon } from '../components/icons';
 import { boardLanes, PROPERTY_COLORS } from './boardModel';
+import { bankByValueDescending } from './paymentOrder';
 
 export interface PanelChoice {
   id: string;
@@ -67,8 +68,8 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
     const card = getCardDefinition(cardId, variant);
     return !(card.kind === 'wild' && (card.colors?.length ?? 0) > 2);
   };
-  // Bank first, then properties, without the cards No Mercy forbids as payment.
-  const payableBank = viewer.bank.filter(isPayable);
+  // Bank first (most valuable first), then properties, without the cards No Mercy forbids as payment.
+  const payableBank = bankByValueDescending(viewer.bank.filter(isPayable), variant);
   const payableProperties = PROPERTY_COLORS.flatMap((color) => (
     propertySets(viewer, color, variant).flatMap((set) => {
       const complete = isCompletePropertySet(set.entries, color, variant);

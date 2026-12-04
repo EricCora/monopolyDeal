@@ -136,7 +136,7 @@ private struct PaymentPanel: View {
         !(session.variant == .no_mercy && Catalog.isEveryColorWild(cardId, session.variant))
     }
 
-    /// Bank first, then properties, without the cards No Mercy forbids as payment.
+    /// Bank first (most valuable first), then properties, without the cards No Mercy forbids as payment.
     private var payableGroups: (bank: [PayableItem], properties: [PayableItem], all: [String]) {
         guard let payer else { return ([], [], []) }
         let variant = session.variant
@@ -144,7 +144,7 @@ private struct PaymentPanel: View {
         var propItems: [PayableItem] = []
         var all: [String] = []
 
-        for cardId in payer.bank where isPayable(cardId) {
+        for cardId in PaymentOrder.bankByValueDescending(payer.bank.filter(isPayable), variant) {
             bankItems.append(PayableItem(cardId: cardId, index: all.count, inCompleteSet: false))
             all.append(cardId)
         }
