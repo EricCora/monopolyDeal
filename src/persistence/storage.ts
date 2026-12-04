@@ -1,3 +1,4 @@
+import { PROPERTY_COLORS } from '../engine/core';
 import { DEFAULT_RULESET, type GameState } from '../engine';
 import { defaultAchievementState, defaultDailyChallenge, ensureTodayDailyChallenge } from '../stats/retention';
 import type { AchievementStateV1, DailyChallengeV1, GrowthMetricEvent, GrowthMetricsV1, LifetimeStatsV1, MatchRecordV1 } from '../stats/types';
@@ -318,6 +319,10 @@ export function loadMatchHistory(): MatchRecordV1[] {
         surface: surface as MatchSurface,
         presetId,
         roomCode: typeof candidate.roomCode === 'string' ? candidate.roomCode : undefined,
+        variant: candidate.variant === 'classic' || candidate.variant === 'no_mercy' ? candidate.variant : undefined,
+        winningSets: Array.isArray(candidate.winningSets)
+          ? candidate.winningSets.filter((color) => PROPERTY_COLORS.includes(color))
+          : undefined,
       }];
     });
   } catch {

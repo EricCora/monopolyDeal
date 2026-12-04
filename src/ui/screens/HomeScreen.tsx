@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { GameVariant } from '../../cards/catalog';
 import type { BotDifficulty } from '../../engine/types';
-import { CardView } from '../components/CardView';
-import { Icon } from '../components/icons';
+import type { HomePanelModel } from '../../stats/homePanel';
+import { Icon, type IconName } from '../components/icons';
 import { getMatchModeDefinition, HOME_PRIMARY_MATCH_MODES } from '../experience';
+import { HomePanel } from './HomePanel';
 
 interface HomeScreenProps {
   error: string | null;
@@ -22,6 +23,8 @@ interface HomeScreenProps {
   showMultiplayer: boolean;
   /** The game autosave would resume, when there is one. */
   activeGame?: { players: string[]; turn: number; variant?: GameVariant } | null;
+  /** What the felt panel at the top shows. */
+  panel?: HomePanelModel | null;
   reducedEffects?: boolean;
   onNewGame: () => void;
   onStartPracticeGame: (variant?: GameVariant, difficulty?: BotDifficulty) => void;
@@ -34,55 +37,26 @@ interface HomeScreenProps {
   onOpenRules?: () => void;
 }
 
-const HAND_CARDS = [
-  { id: 'rent_color#1', angle: -30, x: -46, y: 18, lift: 3 },
-  { id: 'wild_all#1', angle: -16, x: -22, y: 6, lift: -3 },
-  { id: 'deal_breaker#1', angle: -2, x: 4, y: 0, lift: 4 },
-  { id: 'red_1#1', angle: 13, x: 30, y: 4, lift: -4 },
-];
-
-const THUMB_CARDS = [
-  { id: 'wild_all#1', angle: -16, x: -12 },
-  { id: 'deal_breaker#1', angle: -2, x: 0 },
-  { id: 'red_1#1', angle: 14, x: 12 },
-];
-
-/** City towers behind the hero, from the same seed as the iOS skyline. */
-const SKYLINE = (() => {
-  let state = 7n;
-  const mask = (1n << 64n) - 1n;
-  const next = () => {
-    state = (state + 0x9e3779b97f4a7c15n) & mask;
-    let z = state;
-    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & mask;
-    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & mask;
-    z ^= z >> 31n;
-    return Number(z >> 11n) / 2 ** 53;
-  };
-  const height = 150;
-  const towers: Array<{ x: number; y: number; w: number; h: number; spire: boolean }> = [];
-  const windows: Array<{ x: number; y: number }> = [];
-  for (let x = -6; x < 600;) {
-    const w = 16 + next() * 26;
-    const h = height * (0.25 + next() * 0.75);
-    const tower = { x, y: height - h, w, h, spire: next() > 0.6 };
-    towers.push(tower);
-    for (let wy = tower.y + 8; wy < height - 6; wy += 9) {
-      for (let wx = x + 4; wx < x + w - 6; wx += 7) {
-        if (next() > 0.72) windows.push({ x: wx, y: wy });
-      }
-    }
-    x += w + 2 + next() * 8;
-  }
-  return { towers, windows };
-})();
-
 const PRACTICE_OPTIONS: Array<{ label: string; variant: GameVariant; difficulty: BotDifficulty }> = [
   { label: 'Classic, Easy', variant: 'classic', difficulty: 'easy' },
   { label: 'Classic, Hard', variant: 'classic', difficulty: 'hard' },
   { label: 'No Mercy, Easy', variant: 'no_mercy', difficulty: 'easy' },
   { label: 'No Mercy, Hard', variant: 'no_mercy', difficulty: 'hard' },
 ];
+
+function ModeRow({ icon, title, detail, badge }: { icon: IconName; title: string; detail: string; badge?: string }) {
+  return (
+    <>
+      <span className="home-row-icon" aria-hidden="true"><Icon name={icon} /></span>
+      <span className="home-copy">
+        <strong>{title}</strong>
+        <small>{detail}</small>
+      </span>
+      {badge ? <span className="home-today">{badge}</span> : null}
+      <Icon name="chevron" />
+    </>
+  );
+}
 
 export function HomeScreen({
   error,
@@ -92,6 +66,7 @@ export function HomeScreen({
   achievementSummary,
   showMultiplayer,
   activeGame,
+  panel = null,
   reducedEffects = false,
   onNewGame,
   onStartPracticeGame,
@@ -111,49 +86,17 @@ export function HomeScreen({
       ? `Win within ${dailyChallenge.targetTurns} turns. Best so far: ${dailyChallenge.bestTurnCount}.`
       : `Today's deal: win within ${dailyChallenge.targetTurns} turns.`;
 
+  const newGameLabel = 'New Game (Hot Seat): Start Hot Seat';
+
   return (
     <section className={`home-screen card-enter ${reducedEffects ? 'is-still' : ''}`}>
       <div className="home-hero">
-        <svg className="home-skyline" viewBox="0 0 600 150" preserveAspectRatio="xMinYMax slice" aria-hidden="true">
-          {SKYLINE.towers.map((tower) => (
-            <g key={tower.x}>
-              <rect x={tower.x} y={tower.y} width={tower.w} height={tower.h} />
-              {tower.spire ? <rect x={tower.x + tower.w / 2 - 1.5} y={tower.y - 14} width={3} height={14} /> : null}
-            </g>
-          ))}
-          {SKYLINE.windows.map((window) => (
-            <rect key={`${window.x}-${window.y}`} className="home-skyline-window" x={window.x} y={window.y} width={3} height={4} />
-          ))}
-        </svg>
-        <div className="home-hand" aria-hidden="true">
-          {HAND_CARDS.map((card) => (
-            <span
-              key={card.id}
-              className="home-hero-card"
-              style={{
-                ['--angle' as string]: `${card.angle}deg`,
-                ['--x' as string]: `${card.x}px`,
-                ['--y' as string]: `${card.y}px`,
-                ['--lift' as string]: `${card.lift}px`,
-                ['--lift-angle' as string]: `${card.lift * 0.25}deg`,
-              }}
-            >
-              <CardView cardId={card.id} width={88} decorative />
-            </span>
-          ))}
-          <span className="home-sparks"><i /><i /><i /></span>
+        <div className="home-wordmark" aria-hidden="true">
+          <span>MONOPOLY</span>
+          <strong>DEAL</strong>
         </div>
-        <div className="home-brand">
-          <div className="home-logo" aria-hidden="true">
-            <span className="home-logo-card is-gold" />
-            <span className="home-logo-card is-red" />
-            <span className="home-logo-card is-brown" />
-            <span className="home-logo-banner">MONOPOLY</span>
-            <span className="home-logo-plate">DEAL</span>
-          </div>
-          <h1 className="sr-only" aria-label="Monopoly Deal Local">Monopoly Deal</h1>
-          <p className="home-subtitle">Collect three sets. Trust no one.</p>
-        </div>
+        <h1 className="sr-only" aria-label="Monopoly Deal Local">Monopoly Deal</h1>
+        {panel ? <HomePanel panel={panel} onPlayDaily={onStartDailyChallenge} onOpenStats={onOpenStats} /> : null}
       </div>
 
       <div className="sr-only">
@@ -169,73 +112,58 @@ export function HomeScreen({
         </ul>
       </div>
 
-      <button type="button" className="home-new-game" onClick={onNewGame} aria-label="New Game (Hot Seat): Start Hot Seat">
-        <Icon name="playFill" /> New Game
-      </button>
-
-      <div className="home-modes">
-        <div className="home-mode-wrap">
-          <button type="button" className="home-mode is-practice" onClick={() => onStartPracticeGame()} aria-label="Practice vs Bots">
-            <Icon name="people" />
-            <strong>Practice</strong>
-            <small>Learn &amp; refine</small>
-          </button>
-          <button type="button" className="home-mode-badge is-quiet" aria-label="More practice options" aria-expanded={practiceOpen} onClick={() => setPracticeOpen(true)}>
+      {activeGame ? (
+        <>
+          <button type="button" className="home-primary is-resume" onClick={onResumeGame} aria-label="Resume Saved Game: Continue Game">
+            <span className="home-resume-icon" aria-hidden="true"><Icon name="playFill" /></span>
+            <span className="home-copy">
+              <strong>Resume game</strong>
+              <small>{activeGame.variant === 'no_mercy' ? 'No Mercy' : 'Classic'} · {activeGame.players.length} players · Turn {activeGame.turn}</small>
+            </span>
             <Icon name="chevron" />
           </button>
-        </div>
+          <button type="button" className="home-secondary" onClick={onNewGame} aria-label={newGameLabel}>
+            <Icon name="cards" /> New Game
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="home-primary" onClick={onNewGame} aria-label={newGameLabel}>
+            <Icon name="spade" /> New Game
+          </button>
+          <button type="button" className="sr-only" onClick={onResumeGame}>Resume Saved Game</button>
+        </>
+      )}
+
+      <div className="home-list">
+        <button type="button" className="home-row" onClick={() => setPracticeOpen(true)} aria-label="Practice vs Bots" aria-haspopup="dialog" aria-expanded={practiceOpen}>
+          <ModeRow icon="bot" title="Practice" detail="Play against a bot" />
+        </button>
         {showMultiplayer ? (
-          <button type="button" className="home-mode is-online" onClick={onOpenMultiplayer} aria-label="Play Multiplayer: Open Live Room">
-            <Icon name="globe" />
-            <strong>Online</strong>
-            <small><span className="home-live-dot" />Play with friends</small>
+          <button type="button" className="home-row" onClick={onOpenMultiplayer} aria-label="Play Multiplayer: Open Live Room">
+            <ModeRow icon="globe" title="Online" detail="Play with friends" />
           </button>
         ) : null}
         {showDailyChallenge ? (
-          <div className="home-mode-wrap" aria-label="Daily challenge summary" role="group">
-            <button type="button" className="home-mode is-daily" onClick={onStartDailyChallenge} aria-label={`Start Daily Challenge. ${dailyDetail}`}>
-              <Icon name={dailyChallenge.completed ? 'seal' : 'calendar'} />
-              <strong>Daily Challenge</strong>
-              <small>{dailyChallenge.completed ? `Beaten in ${dailyChallenge.bestTurnCount ?? 0} turns` : `Win within ${dailyChallenge.targetTurns} turns`}</small>
+          <div aria-label="Daily challenge summary" role="group">
+            <button type="button" className="home-row" onClick={onStartDailyChallenge} aria-label={`Start Daily Challenge. ${dailyDetail}`}>
+              <ModeRow
+                icon={dailyChallenge.completed ? 'check' : 'calendar'}
+                title="Daily Challenge"
+                detail={dailyChallenge.completed ? `Beaten in ${dailyChallenge.bestTurnCount ?? 0} turns` : `Win within ${dailyChallenge.targetTurns} turns`}
+                badge={dailyChallenge.completed ? undefined : 'Today'}
+              />
             </button>
-            <span className="home-mode-badge" aria-hidden="true"><Icon name={dailyChallenge.completed ? 'check' : 'sparkles'} /></span>
           </div>
         ) : null}
       </div>
 
-      {activeGame ? (
-        <section className="home-continue-panel" aria-label="Continue Playing">
-          <header>
-            <span className="home-continue-title"><Icon name="clock" /> Continue Playing</span>
-            <button type="button" className="home-see-all" onClick={onOpenSavedGames} aria-label="See All Saved Games">
-              See All <Icon name="chevron" />
-            </button>
-          </header>
-          <button type="button" className="home-continue" onClick={onResumeGame} aria-label="Resume Saved Game: Continue Game">
-            <span className="home-continue-thumb" aria-hidden="true">
-              {THUMB_CARDS.map((card) => (
-                <span key={card.id} style={{ transform: `translateX(${card.x}px) rotate(${card.angle}deg)` }}>
-                  <CardView cardId={card.id} width={30} decorative />
-                </span>
-              ))}
-            </span>
-            <span className="home-card-copy">
-              <strong>{activeGame.variant === 'no_mercy' ? 'No Mercy' : 'Classic'} Game</strong>
-              <small>{activeGame.players.length} players · Turn {activeGame.turn}</small>
-            </span>
-            <span className="home-resume"><Icon name="playFill" /> Resume</span>
-          </button>
-        </section>
-      ) : (
-        <button type="button" className="sr-only" onClick={onResumeGame}>Resume Saved Game</button>
-      )}
-
-      <div className="home-menu">
-        <button type="button" className="home-menu-tile" onClick={onOpenSavedGames} aria-label="Saved Games"><Icon name="archive" /><span className="is-long">Saved Games</span></button>
-        <button type="button" className="home-menu-tile" onClick={onOpenStats} aria-label="Stats & History"><Icon name="chart" /><span>Stats</span></button>
-        <button type="button" className="home-menu-tile" onClick={onOpenRules} aria-label="Rules"><Icon name="book" /><span>Rules</span></button>
-        <button type="button" className="home-menu-tile" onClick={onOpenSettings} aria-label="Settings"><Icon name="gear" /><span>Settings</span></button>
-      </div>
+      <nav className="home-utility" aria-label="More">
+        <button type="button" onClick={onOpenSavedGames} aria-label="Saved Games"><Icon name="archive" /><span>Saved</span></button>
+        <button type="button" onClick={onOpenStats} aria-label="Stats & History"><Icon name="chart" /><span>Stats</span></button>
+        <button type="button" onClick={onOpenRules} aria-label="Rules"><Icon name="book" /><span>Rules</span></button>
+        <button type="button" onClick={onOpenSettings} aria-label="Settings"><Icon name="gear" /><span>Settings</span></button>
+      </nav>
 
       {showAchievements ? (
         <p className="home-achievements" aria-label="Achievements summary">

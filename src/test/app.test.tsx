@@ -1398,6 +1398,7 @@ describe('App', () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /practice vs bots/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Classic, Easy' }));
 
     expect(screen.getByRole('heading', { name: /game table/i })).toBeInTheDocument();
     expect(screen.getByText(/^practice$/i)).toBeInTheDocument();
@@ -2471,7 +2472,7 @@ describe('App', () => {
     localStorage.setItem(ACTIVE_GAME_KEY, JSON.stringify({ version: 1, timestamp: 1, gameState: baseState }));
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'See All Saved Games' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Saved Games' }));
     expect(screen.getByRole('region', { name: 'In Progress' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^delete (classic|no mercy) game$/i }));

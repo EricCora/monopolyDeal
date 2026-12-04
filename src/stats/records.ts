@@ -1,3 +1,4 @@
+import { completeSetColors } from '../engine/core';
 import type { GameState } from '../engine';
 import type { LifetimePlayerStats, LifetimeStatsV1, MatchRecordV1, MatchSurface } from './types';
 import type { MatchMode, MultiplayerSessionPresetId } from '../ui/experience';
@@ -34,6 +35,8 @@ export function buildMatchRecord(state: GameState, metadata: MatchRecordMetadata
     surface: metadata.surface,
     presetId: metadata.presetId,
     roomCode: metadata.roomCode,
+    variant: state.variant ?? 'classic',
+    winningSets: winner ? completeSetColors(winner, state.variant ?? 'classic') : [],
   };
 }
 

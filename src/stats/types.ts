@@ -1,3 +1,4 @@
+import type { GameVariant, PropertyColor } from '../cards/catalog';
 import type { MatchMode, MultiplayerSessionPresetId } from '../ui/experience';
 
 export type MatchSurface = 'local' | 'multiplayer';
@@ -18,6 +19,10 @@ export interface MatchRecordV1 {
   surface: MatchSurface;
   presetId?: MultiplayerSessionPresetId;
   roomCode?: string;
+  /** The home recap's extras. Records from before they were saved leave them out. */
+  variant?: GameVariant;
+  /** The winner's complete set colors at the end. */
+  winningSets?: PropertyColor[];
 }
 
 export interface LifetimePlayerStats {

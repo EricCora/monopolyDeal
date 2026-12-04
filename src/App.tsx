@@ -73,6 +73,7 @@ import {
   type GrowthMetricEvent,
   type GrowthMetricsV1,
 } from './stats';
+import { selectHomePanel } from './stats/homePanel';
 import type { ActionVariantView } from './ui/components/PlayChooser';
 import { GameShell } from './ui/layout/GameShell';
 import { ActionConfirmDialog } from './ui/components/ActionConfirmDialog';
@@ -471,10 +472,13 @@ function App() {
   const homeActiveGame = useMemo(() => {
     if (screen !== 'home' && !(screen === 'saved_games' && savedGamesBackScreen === 'home')) return null;
     const saved = loadActiveGame();
-    return saved ? { players: saved.gameState.players.map((player) => player.name), turn: saved.gameState.turnCount, variant: saved.gameState.variant } : null;
+    return saved ? { players: saved.gameState.players.map((player) => player.name), turn: saved.gameState.turnCount, variant: saved.gameState.variant, state: saved.gameState } : null;
     // activeGameRevision isn't read here: bumping it makes this read storage again after a delete or Undo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, savedGamesBackScreen, activeGameRevision]);
+  const homePanel = useMemo(() => (screen === 'home'
+    ? selectHomePanel({ activeGame: homeActiveGame?.state ?? null, history, daily: dailyChallenge, dailyEnabled: uiPreferences.experimental.dailyChallenges })
+    : null), [screen, homeActiveGame, history, dailyChallenge, uiPreferences.experimental.dailyChallenges]);
   const currentGameId = game ? gameIdentity(game) : null;
   const isPaused = isRetry ? retryPaused : Boolean(game && uiPreferences.gamePaused && uiPreferences.pausedGameId === currentGameId);
   const reduceCelebrationEffects = uiPreferences.reducedEffects;
@@ -2322,6 +2326,7 @@ function App() {
           achievementSummary={{ unlocked: unlockedAchievements.length, total: 4 }}
           showMultiplayer={true}
           activeGame={homeActiveGame}
+          panel={homePanel}
           reducedEffects={uiPreferences.reducedEffects || prefersReducedMotion}
           onOpenRules={() => setShowRulesDrawer(true)}
           onNewGame={openHotSeatSetup}

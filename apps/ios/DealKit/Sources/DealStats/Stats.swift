@@ -36,6 +36,10 @@ public struct MatchRecord: Codable, Hashable, Sendable, Identifiable {
     public var surface: MatchSurface
     public var presetId: String?
     public var roomCode: String?
+    /// The home recap's extras. Records from before they were saved leave them out.
+    public var variant: GameVariant?
+    /// The winner's complete set colors at the end.
+    public var winningSets: [String]?
 
     var didViewerWin: Bool { viewerWon ?? (winnerName != nil) }
 
@@ -202,7 +206,9 @@ public enum StatsBuilder {
             mode: mode,
             surface: surface,
             presetId: presetId,
-            roomCode: roomCode
+            roomCode: roomCode,
+            variant: state.resolvedVariant,
+            winningSets: winner.map { Engine.completeSetColors($0, state.resolvedVariant).map(\.rawValue) } ?? []
         )
     }
 

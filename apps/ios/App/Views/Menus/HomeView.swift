@@ -7,25 +7,28 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var floating = false
     @State private var practiceOptions = false
     @State private var showRules = false
 
+    private var style: TableTheme { app.preferences.tableStyle }
+
     var body: some View {
         ZStack {
-            HomeBackground()
+            TableBackground(style: style)
             GeometryReader { geometry in
                 ScrollView {
-                    VStack(spacing: 16) {
-                        hero(width: min(geometry.size.width, 560) - 32)
-                        newGameButton
-                        modeTiles
-                        if let active = app.activeGame { continuePanel(active) }
-                        menuRow
+                    VStack(spacing: 10) {
+                        Spacer(minLength: 0)
+                        hero
+                        Spacer(minLength: 0)
+                        playButtons
+                        modeList
+                        utilityRow
+                            .padding(.top, 8)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 18)
                     .padding(.top, 8)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 12)
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
@@ -33,110 +36,133 @@ struct HomeView: View {
             }
         }
         .navigationBarHidden(true)
-        .onAppear {
-            app.reloadStoredData()
-            if !reduceMotion && !app.preferences.reducedEffects {
-                withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { floating = true }
-            }
-        }
+        .onAppear { app.reloadStoredData() }
         .sheet(isPresented: $showRules) { RulesView() }
     }
 
-    // MARK: Hero
+    // MARK: Top
 
-    private func hero(width: CGFloat) -> some View {
-        let scale = min(1, width * 0.62 / 250)
-        return ZStack(alignment: .bottomLeading) {
-            HomeSkyline()
-                .frame(height: 150 * scale)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.horizontal, -16)
-
-            HomeCardHand(floating: floating)
-                .scaleEffect(scale)
-                .frame(width: 170 * scale, height: 200 * scale)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.bottom, 34)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                HomeLogo()
-                    .scaleEffect(scale, anchor: .topLeading)
-                    .frame(width: 250 * scale, height: 220 * scale, alignment: .topLeading)
-                    .accessibilityRepresentation {
-                        // Never drawn: the logo is artwork. It shrinks to the logo's frame
-                        // rather than reading as clipped at large text sizes.
-                        Text("Monopoly Deal")
-                            .font(.largeTitle)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.3)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                // A soft dark scrim keeps the tagline readable over the skyline's lit windows.
-                Text("Collect three sets. Trust no one.")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(.black.opacity(0.35)))
-                    .padding(.leading, -8)
-            }
-            .padding(.bottom, 10)
+    private var hero: some View {
+        VStack(spacing: 16) {
+            HomeWordmark(accent: style.accent)
+            HomePanelView(
+                panel: HomePanel.select(activeGame: app.activeGame?.gameState, history: app.history, daily: app.dailyChallenge),
+                style: style,
+                reduceMotion: reduceMotion || app.preferences.reducedEffects,
+                playDeal: { app.startDailyChallenge() },
+                openStats: { app.path.append(.stats) }
+            )
         }
-        .frame(height: 220 * scale + 64)
+        .padding(.bottom, 6)
     }
 
     // MARK: Play
 
-    private var newGameButton: some View {
-        Button {
-            app.path.append(.setup)
-        } label: {
-            HStack(spacing: 16) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 30, weight: .black))
-                Text("New Game")
-                    .font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+    /// One gold button: Resume while a game is in progress, otherwise New Game.
+    @ViewBuilder
+    private var playButtons: some View {
+        if let active = app.activeGame {
+            resumeButton(active)
+            Button {
+                app.path.append(.setup)
+            } label: {
+                Label("New Game", systemImage: "rectangle.on.rectangle")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .dealGlass(interactive: true, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .foregroundStyle(HomePalette.buttonInk)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity, minHeight: 76)
-            .background(
-                Capsule()
-                    .fill(LinearGradient(colors: [HomePalette.buttonGold, HomePalette.buttonGoldDeep], startPoint: .top, endPoint: .bottom))
-                    .shadow(color: HomePalette.buttonGoldDeep.opacity(0.6), radius: 14, y: 4)
+            .buttonStyle(HomePressStyle())
+            .accessibilityIdentifier("home.newGame")
+        } else {
+            Button {
+                app.path.append(.setup)
+            } label: {
+                goldSurface(
+                    Label("New Game", systemImage: "suit.spade.fill")
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                )
+            }
+            .buttonStyle(HomePressStyle())
+            .accessibilityIdentifier("home.newGame")
+        }
+    }
+
+    private func resumeButton(_ active: ActiveGame) -> some View {
+        Button {
+            app.resumeActive()
+        } label: {
+            goldSurface(
+                HStack(spacing: 12) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .black))
+                        .foregroundStyle(Palette.gold)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(Palette.ink))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Resume game")
+                            .font(.headline.weight(.heavy))
+                        Text("\(active.gameState.resolvedVariant.label) · \(active.gameState.players.count) players · Turn \(active.gameState.turnCount)")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.headline)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 66)
             )
-            .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1.5))
-            .contentShape(Capsule())
         }
         .buttonStyle(HomePressStyle())
-        .accessibilityIdentifier("home.newGame")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Continue Game")
+        .accessibilityValue("\(active.gameState.players.map(\.name).joined(separator: ", ")), turn \(active.gameState.turnCount)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("home.continue")
     }
 
-    private var modeTiles: some View {
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        let daily = app.dailyChallenge
-        return VStack(spacing: 10) {
-            row {
-                practiceTile
-                onlineTile
-            }
-            row {
-                nearbyTile
-                dailyTile(daily)
-            }
+    private func goldSurface(_ content: some View) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return content
+            .foregroundStyle(Palette.ink)
+            .background(
+                shape
+                    .fill(LinearGradient(colors: [Palette.gold, Palette.gold.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: .black.opacity(0.3), radius: 11, y: 8)
+            )
+            .overlay(shape.strokeBorder(.white.opacity(0.35), lineWidth: 1))
+            .contentShape(shape)
+    }
+
+    // MARK: Ways to play
+
+    private var modeList: some View {
+        VStack(spacing: 0) {
+            practiceRow
+            divider
+            onlineRow
+            divider
+            nearbyRow
+            divider
+            dailyRow(app.dailyChallenge)
         }
-        .fixedSize(horizontal: false, vertical: !typeSize.isAccessibilitySize)
+        .glassPanel(cornerRadius: 18)
     }
 
-    private var practiceTile: some View {
+    private var divider: some View {
+        Rectangle().fill(.white.opacity(0.09)).frame(height: 1)
+    }
+
+    private var practiceRow: some View {
         Button {
             practiceOptions = true
         } label: {
-            HomeModeTile(title: "Practice", detail: "Learn & refine", icon: "person.3.fill", colors: HomePalette.practice) { EmptyView() }
+            HomeRow(title: "Practice", detail: "Play against a bot", icon: "cpu", accent: style.accent)
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("home.practice")
@@ -151,44 +177,38 @@ struct HomeView: View {
         }
     }
 
-    private var onlineTile: some View {
+    private var onlineRow: some View {
         Button {
             app.path.append(.online)
         } label: {
-            HomeModeTile(title: "Online", detail: "Play with friends", icon: "globe", colors: HomePalette.online, showsLiveDot: true) { EmptyView() }
+            HomeRow(title: "Online", detail: "Play with friends", icon: "globe", accent: style.accent)
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("home.online")
     }
 
     /// Phones close together, with no internet. iOS only.
-    private var nearbyTile: some View {
+    private var nearbyRow: some View {
         Button {
             app.path.append(.nearby)
         } label: {
-            HomeModeTile(title: "Nearby", detail: "No internet needed", icon: "antenna.radiowaves.left.and.right", colors: HomePalette.nearby) { EmptyView() }
+            HomeRow(title: "Nearby", detail: "No internet needed", icon: "antenna.radiowaves.left.and.right", accent: style.accent)
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("home.nearby")
     }
 
-    private func dailyTile(_ daily: DailyChallenge) -> some View {
+    private func dailyRow(_ daily: DailyChallenge) -> some View {
         Button {
             app.startDailyChallenge()
         } label: {
-            HomeModeTile(
+            HomeRow(
                 title: "Daily Challenge",
                 detail: daily.completed ? "Beaten in \(daily.bestTurnCount ?? 0) turns" : "Win within \(daily.targetTurns) turns",
-                icon: daily.completed ? "checkmark.seal.fill" : "calendar",
-                colors: HomePalette.daily
-            ) {
-                Image(systemName: daily.completed ? "checkmark" : "sparkle")
-                    .font(.system(size: 15, weight: .black))
-                    .foregroundStyle(HomePalette.buttonInk)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(HomePalette.buttonGold))
-                    .overlay(Circle().strokeBorder(.white.opacity(0.6), lineWidth: 1))
-            }
+                icon: daily.completed ? "checkmark" : "calendar",
+                accent: style.accent,
+                badge: daily.completed ? nil : "Today"
+            )
         }
         .buttonStyle(HomePressStyle())
         .accessibilityLabel("Daily Challenge")
@@ -203,110 +223,35 @@ struct HomeView: View {
         return "Today's deal: win within \(challenge.targetTurns) turns."
     }
 
-    // MARK: Continue
-
-    private func continuePanel(_ active: ActiveGame) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "clock")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(SoftWhite(0.85))
-                Text("Continue Playing")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 6)
-                Button {
-                    app.path.append(.saved)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("See All")
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(SoftWhite(0.75))
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("See All Saved Games")
-                .accessibilityIdentifier("home.seeAll")
-            }
-
-            Button {
-                app.resumeActive()
-            } label: {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(.black.opacity(0.25))
-                        ZStack {
-                            CardView(cardId: "wild_all#1", variant: .classic, width: 30).rotationEffect(.degrees(-16)).offset(x: -12)
-                            CardView(cardId: "deal_breaker#1", variant: .classic, width: 30).rotationEffect(.degrees(-2))
-                            CardView(cardId: "red_1#1", variant: .classic, width: 30).rotationEffect(.degrees(14)).offset(x: 12)
-                        }
-                    }
-                    .frame(width: 72, height: 64)
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(active.gameState.resolvedVariant.label) Game")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Text("\(active.gameState.players.count) players · Turn \(active.gameState.turnCount)")
-                            .font(.subheadline)
-                            .foregroundStyle(SoftWhite(0.72))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    Spacer(minLength: 6)
-                    Label("Resume", systemImage: "play.fill")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .background(
-                            Capsule().fill(LinearGradient(colors: [HomePalette.resume.0, HomePalette.resume.1], startPoint: .top, endPoint: .bottom))
-                        )
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 1))
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.black.opacity(0.12)))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .buttonStyle(HomePressStyle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Continue Game")
-            .accessibilityValue("\(active.gameState.players.map(\.name).joined(separator: ", ")), turn \(active.gameState.turnCount)")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("home.continue")
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(HomePalette.panel))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
-    }
-
     // MARK: Menu
 
-    private var menuRow: some View {
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+    private var utilityRow: some View {
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
         return row {
-            menuTile("Saved Games", icon: "archivebox.fill", id: "home.saved") { app.path.append(.saved) }
-            menuTile("Stats", icon: "chart.bar.fill", id: "home.stats") { app.path.append(.stats) }
-            menuTile("Rules", icon: "book.fill", id: "home.rules") { showRules = true }
-            menuTile("Settings", icon: "gearshape.fill", id: "home.settings") { app.path.append(.settings) }
+            utility("Saved", spoken: "Saved Games", icon: "archivebox.fill", id: "home.saved") { app.path.append(.saved) }
+            utility("Stats", icon: "chart.bar.fill", id: "home.stats") { app.path.append(.stats) }
+            utility("Rules", icon: "book.fill", id: "home.rules") { showRules = true }
+            utility("Settings", icon: "gearshape.fill", id: "home.settings") { app.path.append(.settings) }
         }
-        .fixedSize(horizontal: false, vertical: !typeSize.isAccessibilitySize)
     }
 
-    private func menuTile(_ title: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
+    private func utility(_ title: String, spoken: String? = nil, icon: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HomeMenuTile(title: title, icon: icon)
+            VStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.title3)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(SoftWhite(0.85))
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .contentShape(Rectangle())
         }
         .buttonStyle(HomePressStyle())
+        .accessibilityLabel(spoken ?? title)
         .accessibilityIdentifier(id)
     }
 }

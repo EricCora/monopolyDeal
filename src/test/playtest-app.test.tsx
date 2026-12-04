@@ -24,6 +24,7 @@ describe('Practice vs Bots', () => {
   it('skips the pass-and-play screen and the bot takes its turn with default settings', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /practice vs bots/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Classic, Easy' }));
     expect(screen.queryByRole('button', { name: /reveal turn/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /draw cards/i }));
     fireEvent.click(await screen.findByRole('button', { name: /pass turn/i }));
