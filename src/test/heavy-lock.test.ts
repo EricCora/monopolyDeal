@@ -19,7 +19,7 @@ describe('heavy lock', () => {
       const parent = `import('${lockModule}').then((m) => { const g = m.tryAcquire('heavy', { task: 'parent' }); if (!g.ok) { console.log('PARENT-NO-LOCK'); return; }
         const r = require('node:child_process').spawnSync(process.execPath, ['--input-type=module', '-e', ${JSON.stringify(child)}], { encoding: 'utf8', env: process.env });
         process.stdout.write(r.stdout); g.release(); });`;
-      const env = { ...process.env, AR_LOCK_DIR: join(dir, 'locks'), AR_LOCK_MODULE: lockModule };
+      const env: NodeJS.ProcessEnv = { ...process.env, AR_LOCK_DIR: join(dir, 'locks'), AR_LOCK_MODULE: lockModule };
       delete env.AR_WHERE; delete env.MD_HEAVY_HELD;
       const r = spawnSync(process.execPath, ['-e', parent], { encoding: 'utf8', env, timeout: 60_000 });
       expect(r.stdout.trim()).toBe('RAN');
