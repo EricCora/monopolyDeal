@@ -22,6 +22,7 @@ Steps:
    - While you work, run just the UI test you're writing: `npm run verify -- --only <Class/test>` (both devices; add `--device phone` while iterating). `npx vitest run <file>` for web tests.
    - Commit the fix after your focused checks. The watcher runs `npm run verify` on that exact commit after you report back. It chooses lint, web tests, build, Swift tests and simulator checks based on the change. You can see the plan with `npm run verify -- --plan`.
    - Leave the full verification command to the watcher. Long simulator runs can outlive the fix session's shell. If a check fails, the watcher compares it with the baseline and returns any new failures to you.
+   - Any other heavy command you run yourself (xcodebuild, a simulator) goes under `node ~/.claude/skills/agentrunner/ar.mjs lock heavy -- <command>`, so it never overlaps another session's checks on this Mac. `npm run verify` already takes that lock itself.
    - For a visible change, check the real screen once: the iOS simulator, or headless Chrome for web.
    - Commit everything on `{{BRANCH}}` with clear messages. Don't merge, push or switch branches. The watcher does that after checking your work.
 5. Write `{{REPORT_DIR}}/result.json` as your last action, once nothing you started is still running (the watcher stops anything left behind, then runs its checks in this worktree):
