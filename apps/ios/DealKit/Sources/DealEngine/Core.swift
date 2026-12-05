@@ -25,7 +25,11 @@ public enum Engine {
         return state
     }
 
-    static func now() -> Double { (Date().timeIntervalSince1970 * 1000).rounded(.down) }
+    /// A fixed time for the engine's clock, in ms. Tests set it (`Engine.$pinnedNow.withValue`) so two runs of the same
+    /// action stamp the same times; it is task-local, so tests running in parallel don't see each other's. Unset, the wall clock.
+    @TaskLocal static var pinnedNow: Double?
+
+    static func now() -> Double { pinnedNow ?? (Date().timeIntervalSince1970 * 1000).rounded(.down) }
 
     public struct SeededRandom: Sendable {
         private var value: Int
