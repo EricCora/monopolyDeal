@@ -78,14 +78,29 @@ final class DrawPickTests: XCTestCase {
     }
 
     func testLogsAnOrdinaryDrawAndAChosenDrawTheSameWayAndBothReplay() {
-        for chosen in [false, true] {
-            let state = drawState()
-            var action = Action(.draw_cards, playerId: "p1")
-            if chosen { action.pick = [state.drawPile[3], state.drawPile[7]] }
-            let result = Engine.applyAction(state, action)
-            let logged = Engine.actionAsRecorded(before: state, after: result.state, action: action)
-            XCTAssertEqual(logged.pick, Array(result.state.players[0].hand.suffix(2)))
-            XCTAssertEqual(Engine.applyAction(state, logged).state, result.state)
+        // The engine stamps states and events with the time, so the clock is pinned: unpinned, the replay differed
+        // whenever the millisecond ticked between the two runs (failed 4 of 20, 2026-12-05).
+        Engine.$pinnedNow.withValue(1_796_000_000_000) {
+            for chosen in [false, true] {
+                let state = drawState()
+                var action = Action(.draw_cards, playerId: "p1")
+                if chosen { action.pick = [state.drawPile[3], state.drawPile[7]] }
+                let result = Engine.applyAction(state, action)
+                let logged = Engine.actionAsRecorded(before: state, after: result.state, action: action)
+                XCTAssertEqual(logged.pick, Array(result.state.players[0].hand.suffix(2)))
+                XCTAssertEqual(Engine.applyAction(state, logged).state, result.state)
+            }
         }
+    }
+
+    func testAPinnedClockStampsTheGameAndItsEvents() {
+        Engine.$pinnedNow.withValue(1_000) {
+            let state = drawState()
+            XCTAssertEqual(state.createdAt, 1_000)
+            let result = Engine.applyAction(state, Action(.draw_cards, playerId: "p1"))
+            XCTAssertEqual(result.state.updatedAt, 1_000)
+            XCTAssertEqual(result.state.history.last?.timestamp, 1_000)
+        }
+        XCTAssertGreaterThan(drawState().createdAt, 1_700_000_000_000, "unpinned, the engine uses the wall clock")
     }
 }
