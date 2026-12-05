@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult, gateOutcome, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  missingResult, gateOutcome, capacityStatus, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
   regressionChecks, regressionFiling, resumeGate, MAX_REGRESSION_REPORTS_PER_DAY,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
@@ -210,6 +210,33 @@ describe('report watcher recovery', () => {
     // The legacy record has neither field: retried straight away.
     expect(nextWork(failed({ summary: 'The fix session ended without a result.' }), empty, at))
       .toEqual({ kind: 'report', id: '20261127-080654-vpgu', resume: true, retry: true });
+  });
+
+  it('defers checks on the kept fix without ever charging a failure retry', () => {
+    const id = '20261127-080654-vpgu';
+    const pending = { state: 'fixing', checksOnly: true, fixSummary: 'Committed fix', retries: MAX_RETRIES - 1 };
+    let status = pending;
+    for (let i = 0; i < MAX_RETRIES + 2; i += 1) {
+      const now = at + i * 5 * 60_000;
+      status = { ...status, ...capacityStatus({ now }) };
+      expect(status).toMatchObject({ state: 'fixing', checksOnly: true, retries: pending.retries });
+      expect(failureKind(status)).toBeNull();
+      const index = { reports: { [id]: status }, install: null };
+      expect(nextWork(index, empty, now)).toBeNull();
+      expect(nextWork(index, { ...empty, installRequests: ['install-now'] }, now))
+        .toEqual({ kind: 'install', request: 'install-now' });
+      expect(nextWork(index, empty, now + 5 * 60_000))
+        .toEqual({ kind: 'report', id, resume: true });
+      expect(resumeGate(status, 1)).toEqual({ outcome: 'fixed', summary: 'Committed fix' });
+    }
+  });
+
+  it('distinguishes a structured lock deferral from a failed or incomplete verification', () => {
+    const result = (summary: object) => ({ ok: false, timedOut: false, output: `VERIFY_RESULT ${JSON.stringify(summary)}` });
+    expect(gateOutcome(result({ ok: false, deferred: 'heavy_lock_busy' }))).toEqual({ kind: 'deferred' });
+    expect(gateOutcome({ ...result({ ok: false, deferred: 'heavy_lock_busy' }), timedOut: true })).toEqual({ kind: 'infra' });
+    expect(gateOutcome(result({ ok: false, infra: true, reason: 'room server did not start' }))).toEqual({ kind: 'infra' });
+    expect(gateOutcome(result({ ok: false, reason: 'busy' }))).toEqual({ kind: 'problem' });
   });
 
   it('gives up after a few retries, and never retries a failure the session decided', () => {
