@@ -384,3 +384,7 @@ Eric disliked the home screen without being able to say why. The review (`docs/u
 - **Secondary text on home is full white** (row details, the panel's date and footer; seat and recap details at 92%), and the small labels use the caption style, so the iOS accessibility audit passes without exceptions. The dealt hand reads as one labeled image, because the card art's own small text failed the Dynamic Type check. The web matches.
 - **Tests changed for the approved behavior:** two web practice tests tap "Classic, Easy" after Practice; one web and two iOS saved-games tests open Saved where they opened See All (`testSeeAllListsTheGameInProgress` is now `testSavedGamesListsTheGameInProgress`). Their other assertions are unchanged.
 
+
+## 2026-12-05: Only the daily game counts toward the daily challenge, and history keeps who won
+- **The web counted every finished local game toward the daily challenge** (attempts, best turns, completed). iOS counts only games started as the daily. The web now matches iOS. This also changes the earlier home note that "the web counts every local game as an attempt": no longer true.
+- **The web's match history dropped `viewerWon` on reload,** so an old game a bot won read as your win (the fallback is "someone won"). History now keeps it. Records saved before it was tracked still use the fallback.

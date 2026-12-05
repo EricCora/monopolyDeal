@@ -311,6 +311,7 @@ export function loadMatchHistory(): MatchRecordV1[] {
         endedAt: Number.isFinite(endedAt) ? endedAt : Date.now(),
         players: candidate.players,
         winnerId: typeof candidate.winnerId === 'string' ? candidate.winnerId : undefined,
+        viewerWon: typeof candidate.viewerWon === 'boolean' ? candidate.viewerWon : undefined,
         winnerName: typeof candidate.winnerName === 'string' ? candidate.winnerName : undefined,
         turnCount: Number.isFinite(turnCount) ? turnCount : 0,
         durationSec: Number.isFinite(durationSec) ? durationSec : 0,
