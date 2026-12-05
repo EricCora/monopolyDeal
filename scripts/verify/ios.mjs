@@ -27,10 +27,12 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60 
   const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
   if (process.env.AR_WHERE || process.env.MD_HEAVY_HELD || !existsSync(lockModule)) return () => {};
   try {
-    const { tryAcquire } = await import(lockModule);
+    const { tryAcquire, adoptFromAncestor } = await import(lockModule);
     const started = Date.now();
     for (let said = false; ;) {
+      // Under `ar lock heavy -- npm run verify` the holder is our own ancestor: take the lock over instead of waiting on it.
       const got = tryAcquire('heavy', { repo: 'monopolyDeal', job: 'local', ...meta });
+      if (!got.ok && adoptFromAncestor) { const a = adoptFromAncestor('heavy', { repo: 'monopolyDeal', job: 'local', ...meta }); if (a) Object.assign(got, a); }
       if (got.ok) {
         const beat = setInterval(() => got.beat(), 30_000);
         beat.unref();
@@ -75,8 +77,9 @@ export function environmentFingerprint() {
 export async function tryHeavyLockNow(meta) {
   const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
   if (process.env.AR_WHERE || !existsSync(lockModule)) return () => {};
-  const { tryAcquire } = await import(lockModule);
-  const got = tryAcquire('heavy', { repo: 'monopolyDeal', job: 'local', ...meta });
+  const { tryAcquire, adoptFromAncestor } = await import(lockModule);
+  let got = tryAcquire('heavy', { repo: 'monopolyDeal', job: 'local', ...meta });
+  if (!got.ok) got = adoptFromAncestor?.('heavy', { repo: 'monopolyDeal', job: 'local', ...meta }) ?? got;
   if (!got.ok) return { busy: got.why };
   const beat = setInterval(() => got.beat(), 30_000);
   beat.unref();
