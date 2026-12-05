@@ -83,6 +83,10 @@ final class PlaytestRoundTests: XCTestCase {
         app.buttons["setup.start"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["table.clock"].waitForExistence(timeout: 10))
         for _ in 0..<70 { playAStep() }
+        // Answer whatever the last step left open (a "play as" choice, a payment) before opening the Bank:
+        // with another sheet up, the Bank sheet can't open (iPad, 2026-12-05).
+        let owed = ["counter.allow", "counter.jsn", "payment.auto", "payment.submit", "confirm.play", "chooser.0", "forced.give.0", "forced.take.0", "prompt.0"]
+        for _ in 0..<8 where ScreenLook(app).firstButton(owed) != nil { playAStep() }
         shot("table")
         let bank = app.buttons["table.bank"]
         if bank.exists {
@@ -97,7 +101,6 @@ final class PlaytestRoundTests: XCTestCase {
         }
         // Answer whatever a bot's play left waiting (an Accept, a payment), as a player would before
         // looking at the log: with a response owed, the game menu didn't open (release check, 2026-12-01).
-        let owed = ["counter.allow", "counter.jsn", "payment.auto", "payment.submit", "confirm.play", "chooser.0", "forced.give.0", "forced.take.0", "prompt.0"]
         for _ in 0..<8 where ScreenLook(app).firstButton(owed) != nil { playAStep() }
         let menu = app.buttons["table.menu"]
         let gameLog = app.buttons["Game Log"]

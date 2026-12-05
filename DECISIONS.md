@@ -388,3 +388,4 @@ Eric disliked the home screen without being able to say why. The review (`docs/u
 ## 2026-12-05: Only the daily game counts toward the daily challenge, and history keeps who won
 - **The web counted every finished local game toward the daily challenge** (attempts, best turns, completed). iOS counts only games started as the daily. The web now matches iOS. This also changes the earlier home note that "the web counts every local game as an attempt": no longer true.
 - **The web's match history dropped `viewerWon` on reload,** so an old game a bot won read as your win (the fallback is "someone won"). History now keeps it. Records saved before it was tracked still use the fallback.
+- **`testLocalGameScreens` answers any open prompt before tapping Bank** (approved by Eric). Its 70th automatic move could leave a "play as" sheet open on iPad, so the Bank sheet couldn't open. This is the same fix `caae813` made for the game menu. It adds a setup step and removes no check.
