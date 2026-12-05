@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
   LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, leftoverPids, sessionLeftovers, buildFromLog, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult,
-  nextWork, parseGitLog, placement, readResult, regressionChecks, regressionFiling, resumeGate, retryStatus, stepFromEvent,
+  capacityRetryState, capacityStatus, nextWork, parseGitLog, placement, readResult, regressionChecks, regressionFiling, resumeGate, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -134,7 +134,7 @@ function updateIndex(change, message) {
 }
 
 /** Progress lines only mean something while a report is being fixed. */
-const DONE = { phase: undefined, step: undefined, stepAt: undefined, checksOnly: undefined, fixSummary: undefined };
+const DONE = { phase: undefined, step: undefined, stepAt: undefined, checksOnly: undefined, fixSummary: undefined, capacityAfter: undefined, capacityRetry: undefined };
 
 function setStatus(id, status) {
   const progress = status.state && status.state !== 'fixing' ? DONE : {};
@@ -362,10 +362,12 @@ function gate(id, path) {
   const what = planned.output.split('\n').find((l) => l.trim().startsWith('→'))?.trim().replace(/^→ /, '') ?? '';
   log(id, `checks: ${tier} (${what})`);
   setStatus(id, { phase: tier === 'quality' ? 'checks' : 'ios_checks', step: `${tier} checks: ${what}`.slice(0, 160), stepAt: new Date().toISOString() });
-  const result = run('node', [verify, '--checkout', path, '--base', BASE, ...alsoArgs], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
+  const result = run('node', [verify, '--checkout', path, '--base', BASE, '--defer-heavy', ...alsoArgs], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
   const line = result.output.split('\n').reverse().find((l) => l.startsWith('VERIFY_RESULT '));
   const summary = line ? JSON.parse(line.slice('VERIFY_RESULT '.length)) : null;
-  if (gateOutcome(result).kind === 'infra' || summary?.infra) return { infra: summary?.reason ? `The checks couldn't run: ${summary.reason}.` : `The checks ran past ${config.iosVerifyMinutes} minutes.` };
+  const outcome = gateOutcome(result).kind;
+  if (outcome === 'deferred') return { deferred: true };
+  if (outcome === 'infra' || summary?.infra) return { infra: summary?.reason ? `The checks couldn't run: ${summary.reason}.` : `The checks ran past ${config.iosVerifyMinutes} minutes.` };
   if (summary?.ok) {
     log(id, summary.reused ? `checks already passed on this exact code (${summary.reused})` : `checks passed in ${summary.seconds} s (${tier})`);
     if (Object.keys(summary.preExisting ?? {}).length) log(id, "these also fail on master, so they don't block:", JSON.stringify(summary.preExisting));
@@ -403,7 +405,7 @@ function stopLeftovers(id, path, sessionStart) {
 }
 
 /** Runs (or resumes) the session until it fixes, asks, or gives up. */
-async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId, alreadyRan = null) {
+async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId, alreadyRan = null, chargedGateRetry = false) {
   let prompt = firstPrompt;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const sessionStart = alreadyRan?.startedAt ?? Date.now();
@@ -449,6 +451,14 @@ async function driveFix(id, { path, branch, reportDir }, firstPrompt, sessionId,
     }
     setStatus(id, { checksOnly: true, fixSummary: result.summary });
     const problem = verifyAndShip(id, path);
+    if (problem?.deferred) {
+      setStatus(id, {
+        ...capacityStatus(), ...capacityRetryState(readIndex().reports[id]?.retries ?? 0, chargedGateRetry),
+        sessionId, branch, checksOnly: true, fixSummary: result.summary,
+      });
+      log(id, 'checks deferred: AgentRunner heavy lock is busy');
+      return;
+    }
     if (problem?.infra) {
       // Not the fix's fault: try the checks again later, with the work kept, instead of sending the session after it.
       failInfra(id, `${problem.infra} The fix itself is kept on its branch.`, { sessionId, branch, checksOnly: true, fixSummary: result.summary });
@@ -487,14 +497,15 @@ const RETRY_PROMPT = (summary) => `The watcher is trying this report again by it
 async function handleReport(id, resume, retry) {
   const existing = readIndex().reports[id];
   if (retry || (resume && existing?.checksOnly)) {
-    setStatus(id, { state: 'fixing', phase: 'starting', failure: undefined, retryAfter: undefined, retries: (existing?.retries ?? 0) + Number(Boolean(retry)) });
+    const chargeRetry = Boolean(retry || existing?.capacityRetry);
+    setStatus(id, { state: 'fixing', phase: 'starting', failure: undefined, retryAfter: undefined, capacityAfter: undefined, capacityRetry: undefined, retries: (existing?.retries ?? 0) + Number(chargeRetry) });
     const place = prepareWorktree(id);
     const last = existing?.summary?.replace(/ It will try again.*$/, '') ?? '';
     const pendingFix = resumeGate(existing, place.kept);
     if (pendingFix) {
       log(id, 'retrying the checks only');
       writeFileSync(join(place.reportDir, 'result.json'), JSON.stringify(pendingFix));
-      await driveFix(id, place, null, existing.sessionId, { sessionId: existing.sessionId, timedOut: false, events: 0, code: 0 });
+      await driveFix(id, place, null, existing.sessionId, { sessionId: existing.sessionId, timedOut: false, events: 0, code: 0 }, chargeRetry);
       return;
     }
     setStatus(id, { checksOnly: undefined, fixSummary: undefined });

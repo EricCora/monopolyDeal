@@ -26,7 +26,8 @@ export function nextWork(index, inbox, now = Date.now()) {
   if (fresh.length) return { kind: 'report', id: fresh[0] };
 
   // A fix the watcher was part-way through when it stopped.
-  const stuck = Object.entries(index.reports).find(([, status]) => status.state === 'fixing' && (status.errors ?? 0) < MAX_ERRORS);
+  const stuck = Object.entries(index.reports).find(([, status]) => status.state === 'fixing' && (status.errors ?? 0) < MAX_ERRORS
+    && !(status.capacityAfter && Date.parse(status.capacityAfter) > now));
   if (stuck) return { kind: 'report', id: stuck[0], resume: true };
   // A fix the infrastructure stopped (out of time, crashed, a watcher error): tried again in place, by itself.
   const retry = Object.entries(index.reports).find(([, status]) => failureKind(status) === 'infra'
@@ -233,6 +234,19 @@ export function retryStatus({ summary, retries = 0, now = Date.now() }) {
   return { state: 'failed', failure: 'infra', retries: last ? MAX_RETRIES : retries, retryAfter, summary: `${summary}${note}` };
 }
 
+/** Runner contention is not a failed check: leave the committed fix queued on its branch. */
+export function capacityStatus({ now = Date.now() } = {}) {
+  return {
+    state: 'fixing', phase: 'ios_checks', step: 'Waiting for AgentRunner capacity; checks will resume automatically.',
+    stepAt: new Date(now).toISOString(), capacityAfter: new Date(now + 5 * 60_000).toISOString(),
+  };
+}
+
+/** A checks-only retry has not really started if it could not get capacity. */
+export function capacityRetryState(retries, charged) {
+  return { retries: Math.max(0, retries - Number(charged)), capacityRetry: charged || undefined };
+}
+
 /** Where a fix works: its existing worktree, the kept branch in a new worktree, or a fresh branch from master. */
 export function placement({ worktreeExists, branchExists, commitsAhead }) {
   if (worktreeExists) return 'reuse';
@@ -250,6 +264,14 @@ export const isWatcherCommand = (command) => /scripts\/feedback\/watcher\.mjs/.t
 export function gateOutcome({ ok, timedOut, output = '' }) {
   if (ok) return { kind: 'pass' };
   if (timedOut) return { kind: 'infra' };
+  const line = output.split('\n').reverse().find((row) => row.startsWith('VERIFY_RESULT '));
+  if (line) {
+    try {
+      const summary = JSON.parse(line.slice('VERIFY_RESULT '.length));
+      if (summary?.ok === false && summary.deferred === 'heavy_lock_busy') return { kind: 'deferred' };
+      if (summary?.infra === true) return { kind: 'infra' };
+    } catch { /* malformed output is an ordinary verification problem */ }
+  }
   return parseIosFailures(output) ? { kind: 'ui_failures' } : { kind: 'problem' };
 }
 

@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkS
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
-import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, keepSimulatorBriefly, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock } from './ios.mjs';
+import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, keepSimulatorBriefly, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
 import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
@@ -156,16 +156,16 @@ function fail(reason, infra = false) {
 
 function finish(summary) {
   summary.seconds = seconds(started);
-  if (recordable && summary.reused === undefined && !summary.infra) {
+  if (recordable && summary.reused === undefined && !summary.infra && !summary.deferred) {
     const all = readJson('runs.json', {});
     all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting };
     // Keep the newest 200.
     writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
   }
   if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
-  log(`\n${summary.ok ? 'verify passed' : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
-  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, reason: summary.reason })}`);
-  process.exit(summary.ok ? 0 : summary.infra ? 2 : 1);
+  log(`\n${summary.ok ? 'verify passed' : summary.deferred ? `verify deferred: ${summary.reason}` : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
+  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, reason: summary.reason })}`);
+  process.exit(summary.ok ? 0 : summary.deferred ? 75 : summary.infra ? 2 : 1);
 }
 
 for (const entry of alsoTests) {
@@ -177,6 +177,21 @@ for (const entry of alsoTests) {
 }
 if (plan.tier === 'none') finish(result);
 
+const needsHeavy = plan.dealkit || deviceTests.length > 0;
+let release;
+if (needsHeavy && flag('--defer-heavy')) {
+  // The report watcher should leave room for other work, rather than waiting or repeating quality.
+  try {
+    release = await tryHeavyLockNow({ task: `verify:${plan.tier}` });
+  } catch (error) {
+    fail(`could not acquire AgentRunner heavy lock: ${error.message}`, true);
+  }
+  if (typeof release !== 'function') {
+    finish({ ...result, ok: false, deferred: 'heavy_lock_busy', reason: 'another heavy job holds the Mac; iOS checks have not started' });
+  }
+  // tryHeavyLockNow owns the lock until this process exits, including during its child checks.
+}
+
 if (!onlyTests) {
   const t = Date.now();
   let quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' });
@@ -186,10 +201,12 @@ if (!onlyTests) {
   if (quality.status !== 0) fail('npm run quality failed');
 }
 
-if (!plan.dealkit && !deviceTests.length) finish(result);
+if (!needsHeavy) finish(result);
 
-const release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log });
-if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
+if (!flag('--defer-heavy')) {
+  release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log });
+  if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
+}
 const { dir: cache, port } = cacheFor(checkout);
 let server;
 try {

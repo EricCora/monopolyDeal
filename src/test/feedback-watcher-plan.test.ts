@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
-  missingResult, gateOutcome, capacityStatus, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
+  missingResult, gateOutcome, capacityRetryState, capacityStatus, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
   regressionChecks, regressionFiling, resumeGate, MAX_REGRESSION_REPORTS_PER_DAY,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
@@ -229,6 +229,11 @@ describe('report watcher recovery', () => {
         .toEqual({ kind: 'report', id, resume: true });
       expect(resumeGate(status, 1)).toEqual({ outcome: 'fixed', summary: 'Committed fix' });
     }
+  });
+
+  it('does not charge a retry when a checks-only retry encounters a busy runner', () => {
+    expect(capacityRetryState(2, true)).toEqual({ retries: 1, capacityRetry: true });
+    expect(capacityRetryState(2, false)).toEqual({ retries: 2, capacityRetry: undefined });
   });
 
   it('distinguishes a structured lock deferral from a failed or incomplete verification', () => {
