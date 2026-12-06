@@ -359,6 +359,57 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["replay.position"].waitForExistence(timeout: 5))
         app.buttons["replay.close"].tap()
         XCTAssertTrue(app.staticTexts["postgame.winner"].waitForExistence(timeout: 5))
+
+        // The same game is in the match history, with its log and replay (this was
+        // PlaytestRoundTests/testAMatchInTheHistoryOpensItsLogAndReplay, which played its own bot game).
+        app.buttons["postgame.done"].tap()
+        // Wait for the game cover to dismiss and for the iPhone to rotate back.
+        // The navigation button can exist behind the cover before it can receive the tap.
+        let back = app.navigationBars["New Game"].buttons["BackButton"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard !self.app.buttons["postgame.done"].exists, isSafelyHittable(back) else { return false }
+            guard UIDevice.current.userInterfaceIdiom == .phone else { return true }
+            guard let frame = try? self.app.windows.firstMatch.snapshot().frame else { return false }
+            return frame.height > frame.width
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+        back.tap()
+        let stats = app.buttons["home.stats"]
+        XCTAssertTrue(stats.waitForExistence(timeout: 5))
+        stats.tap()
+        sleep(1)
+        shot("stats")
+        let match = app.buttons["stats.match"].firstMatch
+        for _ in 0..<6 where !match.isHittable { app.swipeUp() }
+        shot("history")
+        match.tap()
+        XCTAssertTrue(app.buttons["match.replay"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("match-detail")
+        app.buttons["match.replay"].tap()
+        XCTAssertTrue(app.staticTexts["replay.position"].waitForExistence(timeout: 5))
+        app.buttons["replay.play"].tap()
+        let hand = app.buttons["replay.hand"]
+        hand.tap()
+        // The second seat is a bot, which draws a random name, so pick it by position.
+        let secondPlayer = app.buttons["replay.hand.1"].firstMatch
+        XCTAssertTrue(secondPlayer.waitForExistence(timeout: 5))
+        let secondName = secondPlayer.label
+        secondPlayer.tap()
+        let showing = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'replay.hand' AND label == %@", "Whose hand to show: \(secondName)")).firstMatch
+        XCTAssertTrue(showing.waitForExistence(timeout: 5), "The replay should show \(secondName)'s hand")
+        sleep(1)
+        shot("replay-player-2")
+        app.buttons["replay.log"].tap()
+        sleep(1)
+        shot("replay-log")
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testRetryPlaysFromTheRecordedTurnAndReturnsToThePausedReplay() {
