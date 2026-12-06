@@ -89,7 +89,8 @@ final class TurnOrderUITests: XCTestCase {
             retry.name = "first drag didn't move it"
             retry.lifetime = .keepAlways
             add(retry)
-            from.press(forDuration: 1.5, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
+            // The recording of a failed run shows the row lifted but not carried by the slow drag, so this one moves at normal speed.
+            from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 1.0)
         }
         XCTAssertTrue(movedToTop(within: 5), "the dragged bot reaches the top")
         XCTAssertEqual(onScreen()[1].label, host)
