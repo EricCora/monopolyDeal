@@ -309,3 +309,19 @@ export function runUiTests({ checkout, cache, device, tests, serverUrl, log, sel
   const flaky = Object.entries(results).filter(([, r]) => r.flaky).map(([name]) => name);
   return { ok: !failed.length, failed, flaky, results, seconds: run.seconds, bootSeconds, stoppedOthers: stopped, bundle, output: run.output };
 }
+
+/**
+ * What's wrong with the runner's check on itself (RunnerSelfTests, run with a self-test id), as sentences;
+ * empty when it caught the planted failure after a retry and reported the planted flake as a flaky pass.
+ */
+export function runnerCheckProblems(results) {
+  const problems = [];
+  const always = results['RunnerSelfTests/testAlwaysFails'];
+  const flake = results['RunnerSelfTests/testFailsOnceThenPasses'];
+  if (!always) problems.push('the planted failure has no result');
+  else if (always.result !== 'Failed') problems.push(`the planted failure came back ${always.result}`);
+  else if (always.attempts < 2) problems.push('the planted failure was not retried');
+  if (!flake) problems.push('the planted flake has no result');
+  else if (flake.result !== 'Passed' || !flake.flaky) problems.push(`the planted flake came back ${flake.result}${flake.result === 'Passed' ? ' without being marked flaky' : ''}`);
+  return problems;
+}

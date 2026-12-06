@@ -23,6 +23,9 @@ export const SMOKE_TESTS = [
  * them, touch no screen, and are chosen only by the runner tier, never by what a change shows. */
 export const RUNNER_SELF_TESTS = ['RunnerSelfTests/testAlwaysFails', 'RunnerSelfTests/testFailsOnceThenPasses'];
 
+/** The runner tier's check on each device: one fast real test, and the two planted failures above. */
+export const RUNNER_CHECK_TESTS = ['GameplayUITests/testTappingACardStillOpensItsOptions', ...RUNNER_SELF_TESTS];
+
 export const DEVICES = { phone: 'iPhone 18 Pro Max', pad: 'iPad Pro 13-inch (M5)' };
 
 /** An explicitly required check has to run and pass on the affected device. */
@@ -44,7 +47,11 @@ export function classifyPath(file) {
     [/\.(pbxproj|xcscheme|xctestplan|entitlements|plist|xcconfig)$/, { tier: 'full', area: 'iOS build settings' }],
     [/^apps\/ios\/(Config|MonopolyDeal\.xcodeproj)\//, { tier: 'full', area: 'iOS build settings' }],
     [/^apps\/ios\/DealKit\/Package\.(swift|resolved)$/, { tier: 'full', area: 'Swift package manifest' }],
-    [/^scripts\/(ios_verify\.mjs|verify\/)/, { tier: 'full', area: 'the verification tooling itself' }],
+    // The verification tooling is checked by what it does, not by running every app test (2026-12-06):
+    // the selector by replaying master's recent plans; the runner by a fast test and planted failures on
+    // each device, which the background run can't do for it (it runs on the same runner code).
+    [/^scripts\/verify\/(select|changes|plan-diff)\.mjs$/, { tier: 'quality', planDiff: true, area: 'the test selector (master\'s recent plans replayed)' }],
+    [/^scripts\/(ios_verify\.mjs|verify\/)/, { tier: 'targeted', planDiff: true, runner: true, area: 'the verification runner (a fast test and planted failures on both devices)' }],
     // Shared rules: the Swift engine must keep matching the TypeScript one, and every game screen plays them.
     [/^src\/engine\//, { tier: 'broad', dealkit: true, area: 'game rules (TypeScript engine, replayed by the Swift conformance tests)' }],
     [/^apps\/ios\/DealKit\/Sources\/(DealEngine|DealAI)\//, { tier: 'broad', dealkit: true, area: 'game rules or bots (Swift)' }],
@@ -328,11 +335,15 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
   const add = (tests, reason) => tests.forEach((t) => { if (!selected.has(t)) { selected.add(t); why[t] = reason; } });
   const appChanges = [];
   let smoke = false;
+  let planDiff = false;
+  let runnerCheck = false;
 
   for (const change of changes) {
     const rule = classifyPath(change.file);
     tier = higherTier(tier, rule.tier);
     if (rule.dealkit) dealkit = true;
+    if (rule.planDiff) planDiff = true;
+    if (rule.runner) runnerCheck = true;
     reasons.push(`${change.file}: ${rule.area} → ${rule.tier}${rule.dealkit ? ' + DealKit' : ''}`);
     if (rule.ui === 'impact' && change.file.startsWith('apps/ios/App/')) appChanges.push(change);
     if (rule.ui === 'impact' && rule.ids) add(testsTouching(index, [], rule.ids), `${rule.area}`);
@@ -353,11 +364,16 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
   }
   if (smoke) add(SMOKE_TESTS.filter((t) => index[t]), 'smoke');
 
-  const ui = tier === 'full' ? { phone: allTests, pad: allTests }
+  let ui = tier === 'full' ? { phone: allTests, pad: allTests }
     : tier === 'broad' ? { phone: allTests, pad: [...selected].sort() }
       : selected.size ? { phone: [...selected].sort(), pad: [...selected].sort() } : null;
   if (tier === 'full') dealkit = true;
-  return { tier, dealkit, ui, why, reasons, smoke: SMOKE_TESTS, allTests };
+  if (runnerCheck) {
+    const withCheck = (tests) => [...new Set([...(tests ?? []), ...RUNNER_CHECK_TESTS])].sort();
+    ui = { phone: withCheck(ui?.phone), pad: withCheck(ui?.pad) };
+    RUNNER_CHECK_TESTS.forEach((t) => { why[t] ??= 'the runner changed: checked on each device'; });
+  }
+  return { tier, dealkit, ui, why, reasons, smoke: SMOKE_TESTS, allTests, planDiff, runnerCheck };
 }
 
 // ---------- Reusing a result ----------

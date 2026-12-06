@@ -21,8 +21,8 @@ import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkS
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
-import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, keepSimulatorBriefly, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
-import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey } from './select.mjs';
+import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, keepSimulatorBriefly, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
+import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -75,7 +75,7 @@ const deviceTests = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.le
   .sort(([a], [b]) => Number(DEVICES[b] === alreadyBooted) - Number(DEVICES[a] === alreadyBooted));
 log(`Verifying ${checkout === process.cwd() ? 'this checkout' : checkout} against ${base.slice(0, 9)}: ${changes.length} changed file(s), tier ${plan.tier}.`);
 for (const line of plan.reasons) log(`  ${line}`);
-log(`  → quality${plan.dealkit ? ', DealKit' : ''}${deviceTests.map(([d, t]) => `, ${t.length === plan.allTests.length ? 'all' : t.length} UI test(s) on ${DEVICES[d]}`).join('')}`);
+log(`  → quality${plan.planDiff ? ', plan diff' : ''}${plan.dealkit ? ', DealKit' : ''}${plan.runnerCheck ? ', the runner\'s check on itself' : ''}${deviceTests.map(([d, t]) => `, ${t.length === plan.allTests.length ? 'all' : t.length} UI test(s) on ${DEVICES[d]}`).join('')}`);
 if (flag('--plan')) {
   for (const [d, t] of deviceTests) if (t.length !== plan.allTests.length) log(`  ${DEVICES[d]}: ${t.join(', ')}`);
   process.exit(0);
@@ -204,6 +204,13 @@ if (!onlyTests) {
   if (quality.status !== 0) { log('quality failed; retrying once'); quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' }); }
   step('quality', { ok: quality.status === 0, seconds: seconds(t) });
   if (quality.status !== 0) fail('npm run quality failed');
+  // A selector change is checked by its output: master's recent plans under the base's rules and these.
+  if (plan.planDiff) {
+    const t2 = Date.now();
+    const diff = spawnSync('node', [join(tools, 'scripts/verify/plan-diff.mjs'), '--checkout', checkout, '--base', base], { cwd: checkout, stdio: 'inherit' });
+    step('plan diff (the last 50 master commits, base rules against these)', { ok: diff.status === 0, seconds: seconds(t2) });
+    if (diff.status !== 0) fail('the selector broke on a real commit: see the plan diff');
+  }
 }
 
 if (!needsHeavy) finish(result);
@@ -243,9 +250,22 @@ if (deviceTests.length) {
   step('app build (for testing)', { ok: build.ok, seconds: seconds(t) });
   if (!build.ok) { log(build.output.slice(-6000)); fail('The app or its UI tests did not build'); }
 
+  const runnerProblems = [];
   for (const [device, tests] of deviceTests) {
     const name = DEVICES[device];
-    const run = runUiTests({ checkout, cache, device: name, tests: tests.length === plan.allTests.length ? 'all' : tests, serverUrl: server.url });
+    // The runner's own check: the planted failures in RunnerSelfTests run only with a fresh id.
+    const selfTest = tests.some((t) => RUNNER_SELF_TESTS.includes(t)) ? randomUUID() : undefined;
+    const run = runUiTests({ checkout, cache, device: name, tests: tests.length === plan.allTests.length ? 'all' : tests, serverUrl: server.url, selfTest });
+    if (selfTest) {
+      const problems = runnerCheckProblems(run.results);
+      step(`the runner's check on itself, ${name}`, { ok: !problems.length, problems });
+      runnerProblems.push(...problems.map((p) => `${name}: ${p}`));
+      // Planted on purpose: they aren't the change's failures or flakes.
+      run.failed = run.failed.filter((t) => !RUNNER_SELF_TESTS.includes(t));
+      run.flaky = run.flaky.filter((t) => !RUNNER_SELF_TESTS.includes(t));
+      for (const t of RUNNER_SELF_TESTS) delete run.results[t];
+      run.ok = !run.failed.length;
+    }
     result.uiTests[name] = run.results;
     step(`UI tests on ${name}`, { ok: run.ok, seconds: run.seconds, boot: run.bootSeconds, tests: Object.keys(run.results).length, failed: run.failed, flaky: run.flaky, bundle: run.bundle });
     for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}${r.flaky ? '  (passed on its retry: flaky)' : ''}`);
@@ -261,6 +281,8 @@ if (deviceTests.length) {
   for (const name of Object.values(DEVICES)) if (name !== last) shutdownSimulator(simulatorId(name).udid);
   keepSimulatorBriefly(simulatorId(last).udid, state);
 
+  // The runner itself is broken: no comparison with master can excuse that.
+  if (runnerProblems.length) fail(`the runner's check on itself failed: ${runnerProblems.join('; ')}`);
   if (Object.keys(result.failures).length && onlyTests) fail(`--only: failed ${JSON.stringify(result.failures)}`);
   if (Object.keys(result.failures).length) {
     const fresh = await notOnMaster(result.failures);

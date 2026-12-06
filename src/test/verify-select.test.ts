@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  classifyPath, idLiterals, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
+  classifyPath, idLiterals, RUNNER_CHECK_TESTS, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
@@ -106,8 +106,10 @@ describe('which checks a path needs', () => {
     ['apps/ios/DealKit/Sources/DealEngine/Engine.swift', 'broad'],
     ['apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', 'full'],
     ['apps/ios/DealKit/Package.swift', 'full'],
-    ['scripts/ios_verify.mjs', 'full'],
-    ['scripts/verify/select.mjs', 'full'],
+    ['scripts/ios_verify.mjs', 'targeted'],
+    ['scripts/verify/run.mjs', 'targeted'],
+    ['scripts/verify/select.mjs', 'quality'],
+    ['scripts/verify/plan-diff.mjs', 'quality'],
     ['apps/ios/App/Info.plist', 'full'],
   ])('%s → %s', (file, tier) => {
     expect(classifyPath(file).tier).toBe(tier);
@@ -309,6 +311,34 @@ describe('the plan', () => {
   it('escalates what it can\'t trace instead of skipping it', () => {
     expect(run([{ file: 'apps/ios/App/Views/Gone.swift', lines: [1], deleted: true }]).tier).toBe('broad');
     expect(run([{ file: 'apps/ios/App/Views/Unknown.swift', lines: [1] }]).tier).toBe('broad');
+  });
+
+  it('checks a selector change by replaying master\'s plans, with no simulator', () => {
+    for (const file of ['scripts/verify/select.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/plan-diff.mjs']) {
+      const p = run([{ file, lines: [1] }]);
+      expect(p.tier, file).toBe('quality');
+      expect(p.planDiff, file).toBe(true);
+      expect(p.ui, file).toBeNull();
+      expect(p.dealkit, file).toBe(false);
+    }
+  });
+
+  it('checks a runner change on both devices with a fast test and failures planted on purpose', () => {
+    expect(RUNNER_CHECK_TESTS).toEqual(expect.arrayContaining([...RUNNER_SELF_TESTS, 'GameplayUITests/testTappingACardStillOpensItsOptions']));
+    for (const file of ['scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/regression.mjs', 'scripts/ios_verify.mjs']) {
+      const p = run([{ file, lines: [1] }]);
+      expect(p.tier, file).toBe('targeted');
+      expect(p.planDiff, file).toBe(true);
+      expect(p.runnerCheck, file).toBe(true);
+      expect(p.ui.phone, file).toEqual([...RUNNER_CHECK_TESTS].sort());
+      expect(p.ui.pad, file).toEqual([...RUNNER_CHECK_TESTS].sort());
+    }
+  });
+
+  it('adds the runner check to whatever else a change needs', () => {
+    const p = run([{ file: 'scripts/verify/ios.mjs', lines: [1] }, { file: 'apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', lines: [1] }]);
+    expect(p.tier).toBe('full');
+    for (const test of [...p.allTests, ...RUNNER_SELF_TESTS]) expect(p.ui.pad).toContain(test);
   });
 
   it('runs nothing for no change', () => {

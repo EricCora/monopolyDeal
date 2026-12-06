@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module without types
-import { failedTests, flakyRecord, resultsFromTestNodes, RETRY_ARGS } from '../../scripts/verify/ios.mjs';
+import { failedTests, flakyRecord, resultsFromTestNodes, RETRY_ARGS, runnerCheckProblems } from '../../scripts/verify/ios.mjs';
 
 // The shape `xcresulttool get test-results tests` gives for a run with -retry-tests-on-failure
 // (recorded from RunnerSelfTests on the iPhone 18 Pro Max simulator, Xcode 27, 2026-12-06).
@@ -64,5 +64,27 @@ describe('the flake record', () => {
     const after = flakyRecord(before, { 'iPhone 18 Pro Max': ['A/b'], 'iPad Pro 13-inch (M5)': [] }, { at: '2026-12-06T00:00:00.000Z', head: 'abc', checkout: '/x' });
     expect(after).toHaveLength(500);
     expect(after.at(-1)).toEqual({ test: 'A/b', device: 'iPhone 18 Pro Max', at: '2026-12-06T00:00:00.000Z', head: 'abc', checkout: '/x' });
+  });
+});
+
+describe("the runner's check on itself", () => {
+  const ok = {
+    'RunnerSelfTests/testAlwaysFails': { result: 'Failed', attempts: 2, flaky: false },
+    'RunnerSelfTests/testFailsOnceThenPasses': { result: 'Passed', attempts: 2, flaky: true },
+    'GameplayUITests/testTappingACardStillOpensItsOptions': { result: 'Passed', attempts: 1, flaky: false },
+  };
+
+  it('passes when the planted failure fails twice and the planted flake passes on its retry', () => {
+    expect(runnerCheckProblems(ok)).toEqual([]);
+  });
+
+  it('fails when a planted failure is missed, passed, or not retried', () => {
+    expect(runnerCheckProblems({ ...ok, 'RunnerSelfTests/testAlwaysFails': { result: 'Passed', attempts: 1, flaky: false } })).toHaveLength(1);
+    expect(runnerCheckProblems({ ...ok, 'RunnerSelfTests/testAlwaysFails': { result: 'Failed', attempts: 1, flaky: false } })).toHaveLength(1);
+    expect(runnerCheckProblems({ ...ok, 'RunnerSelfTests/testFailsOnceThenPasses': { result: 'Passed', attempts: 1, flaky: false } })).toHaveLength(1);
+    expect(runnerCheckProblems({ ...ok, 'RunnerSelfTests/testFailsOnceThenPasses': { result: 'Skipped', attempts: 1, flaky: false } })).toHaveLength(1);
+    const missing: Record<string, unknown> = { ...ok };
+    delete missing['RunnerSelfTests/testAlwaysFails'];
+    expect(runnerCheckProblems(missing)).toHaveLength(1);
   });
 });
