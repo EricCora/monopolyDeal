@@ -268,15 +268,16 @@ export function bundleResults(bundle) {
 }
 
 /**
- * The tests that failed every attempt. ['*'] when the run failed without results for what it was asked to
- * run (a crash before a test, a build mismatch). xcodebuild exits non-zero for a flaky pass too, so a failed
+ * The tests that failed every attempt, with '*' added when the run failed and lacks a result for something
+ * it was asked to run (a crash before a test, a build mismatch). xcodebuild exits non-zero for a flaky pass too, so a failed
  * exit with every requested test passed is not a broken run.
  */
 export function failedTests(results, requested, ok) {
   const failed = Object.entries(results).filter(([, r]) => r.result === 'Failed').map(([name]) => name);
-  if (ok || failed.length) return failed;
+  if (ok) return failed;
+  // Checked even beside a named failure: the runner check always has one, and a silent gap must not pass.
   const missing = requested === 'all' ? !Object.keys(results).length : requested.some((t) => !results[t]);
-  return missing ? ['*'] : [];
+  return missing ? [...failed, '*'] : failed;
 }
 
 /** The flake record: each pass that needed a retry, newest last, the latest 500 kept. */

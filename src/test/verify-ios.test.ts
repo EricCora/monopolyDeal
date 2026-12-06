@@ -56,6 +56,10 @@ describe('which tests failed', () => {
     expect(failedTests(passed, ['A/a', 'A/b', 'A/missing'], false)).toEqual(['*']);
     expect(failedTests({}, 'all', false)).toEqual(['*']);
   });
+
+  it('still flags a missing result when another test failed (the runner check always has one failure)', () => {
+    expect(failedTests({ 'A/a': { result: 'Failed' } }, ['A/a', 'A/b'], false)).toEqual(['A/a', '*']);
+  });
 });
 
 describe('the flake record', () => {
