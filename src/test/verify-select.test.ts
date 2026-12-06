@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  classifyPath, idLiterals, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
+  classifyPath, idLiterals, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
@@ -323,7 +323,10 @@ describe('the real UI tests', () => {
 
   it('finds every test, and each touches at least one control', () => {
     const declared = Object.values(files).join('\n').match(/func test\w+/g) ?? [];
-    expect(Object.keys(index).length).toBe(declared.length);
+    // The runner's own self-checks aren't app tests: they're left out of the index, and they're all named.
+    const selfChecks = files['apps/ios/AppUITests/RunnerSelfTests.swift'].match(/func test\w+/g) ?? [];
+    expect(selfChecks.map((f) => `RunnerSelfTests/${f.slice(5)}`).sort()).toEqual([...RUNNER_SELF_TESTS].sort());
+    expect(Object.keys(index).length).toBe(declared.length - selfChecks.length);
     for (const [name, test] of Object.entries(index) as [string, { ids: Set<string> }][]) expect(test.ids.size, name).toBeGreaterThan(0);
   });
 

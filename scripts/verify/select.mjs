@@ -19,6 +19,10 @@ export const SMOKE_TESTS = [
   'GameplayUITests/testTappingACardStillOpensItsOptions',
 ];
 
+/** Checks on the runner itself (apps/ios/AppUITests/RunnerSelfTests.swift): they skip unless the runner asks for
+ * them, touch no screen, and are chosen only by the runner tier, never by what a change shows. */
+export const RUNNER_SELF_TESTS = ['RunnerSelfTests/testAlwaysFails', 'RunnerSelfTests/testFailsOnceThenPasses'];
+
 export const DEVICES = { phone: 'iPhone 18 Pro Max', pad: 'iPad Pro 13-inch (M5)' };
 
 /** An explicitly required check has to run and pass on the affected device. */
@@ -246,6 +250,7 @@ export function indexUiTests(testFiles) {
       const end = (funcs[i + 1]?.start ?? lines.length + 1) - 1;
       const body = lines.slice(f.start - 1, end).join('\n');
       const own = new Set([...idLiterals(body), ...matchPatterns(body)]);
+      if (/^test/.test(f.name) && f.cls === 'RunnerSelfTests') return;
       if (/^test/.test(f.name) && f.cls) tests[`${f.cls}/${f.name}`] = { file, own, body, line: f.start, end, ids: new Set() };
       else (helpers[f.name] ??= []).push({ own, body });
     });
