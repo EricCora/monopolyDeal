@@ -68,11 +68,31 @@ final class TurnOrderUITests: XCTestCase {
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let from = rows[rows.count - 1].coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
         let to = origin.withOffset(CGVector(dx: first.minX + first.width * 0.35, dy: first.minY + rowHeight / 2))
+        // The local-network alert can appear after the touch above and swallow the drag, so answer it first.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for title in ["Allow", "OK"] where springboard.alerts.buttons[title].waitForExistence(timeout: 1) {
+            springboard.alerts.buttons[title].tap()
+        }
+        // A synthesized drag sometimes never picks the row up (it failed in 2 of 3 iPhone simulator runs
+        // on 2026-12-05, on master too, with the roster unchanged), so one more drag is allowed. A real move is still required.
+        func movedToTop(within seconds: TimeInterval) -> Bool {
+            let deadline = Date().addingTimeInterval(seconds)
+            while Date() < deadline {
+                if onScreen().first?.label == lastBot { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            }
+            return onScreen().first?.label == lastBot
+        }
         from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.0)
-
-        let moved = NSPredicate { _, _ in onScreen().first?.label == lastBot }
-        expectation(for: moved, evaluatedWith: nil)
-        waitForExpectations(timeout: 5)
+        if !movedToTop(within: 5) {
+            let retry = XCTAttachment(screenshot: app.screenshot())
+            retry.name = "first drag didn't move it"
+            retry.lifetime = .keepAlways
+            add(retry)
+            // The recording of a failed run shows the row lifted but not carried by the slow drag, so this one moves at normal speed.
+            from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 1.0)
+        }
+        XCTAssertTrue(movedToTop(within: 5), "the dragged bot reaches the top")
         XCTAssertEqual(onScreen()[1].label, host)
         XCTAssertEqual(onScreen().map { $0.value as? String }, ["1st", "2nd", "3rd"], "The places follow the new order")
 
