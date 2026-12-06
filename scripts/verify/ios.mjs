@@ -229,19 +229,61 @@ export function claimSimulators(stateDir) {
   try { writeFileSync(join(stateDir, 'simulator-keep.json'), JSON.stringify({ token: `claimed-${process.pid}` })); } catch { /* fine */ }
 }
 
-/** Per-test results from a result bundle: name → { result, seconds }. */
-export function bundleResults(bundle) {
-  const json = spawnSync('xcrun', ['xcresulttool', 'get', 'test-results', 'tests', '--path', bundle], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (json.status !== 0) return null;
+/**
+ * A failed UI test is retried once inside the same xcodebuild run, so a retry costs the test's own time and
+ * not another simulator setup (2 to 4 min a device run, measured 2026-12-06: docs/verification.md).
+ */
+export const RETRY_ARGS = ['-retry-tests-on-failure', '-test-iterations', '2'];
+
+/**
+ * Per-test results from `xcresulttool get test-results tests`: name → { result, seconds, attempts, flaky }.
+ * A retried test lists its attempts as "Repetition" children. One that passed only on a retry is `flaky`:
+ * it counts as a pass, and it is reported and recorded so a flaky test is caught early.
+ */
+export function resultsFromTestNodes(json) {
   const out = {};
+  const round = (n) => Math.round(n * 10) / 10;
   const walk = (node, suite) => {
     if (node.nodeType === 'Test Case') {
-      out[`${suite}/${node.name.replace(/\(\)$/, '')}`] = { result: node.result, seconds: Math.round((node.durationInSeconds ?? 0) * 10) / 10 };
+      const attempts = (node.children ?? []).filter((c) => c.nodeType === 'Repetition');
+      const seconds = attempts.length ? attempts.reduce((sum, a) => sum + (a.durationInSeconds ?? 0), 0) : (node.durationInSeconds ?? 0);
+      out[`${suite}/${node.name.replace(/\(\)$/, '')}`] = {
+        result: node.result,
+        seconds: round(seconds),
+        attempts: Math.max(attempts.length, 1),
+        flaky: node.result === 'Passed' && attempts.some((a) => a.result === 'Failed'),
+      };
     }
     for (const child of node.children ?? []) walk(child, node.nodeType === 'Test Suite' ? node.name : suite);
   };
-  for (const node of JSON.parse(json.stdout).testNodes ?? []) walk(node, '');
+  for (const node of json.testNodes ?? []) walk(node, '');
   return out;
+}
+
+/** Per-test results from a result bundle, or null when it can't be read. */
+export function bundleResults(bundle) {
+  const json = spawnSync('xcrun', ['xcresulttool', 'get', 'test-results', 'tests', '--path', bundle], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (json.status !== 0) return null;
+  return resultsFromTestNodes(JSON.parse(json.stdout));
+}
+
+/**
+ * The tests that failed every attempt, with '*' added when the run failed and lacks a result for something
+ * it was asked to run (a crash before a test, a build mismatch). xcodebuild exits non-zero for a flaky pass too, so a failed
+ * exit with every requested test passed is not a broken run.
+ */
+export function failedTests(results, requested, ok) {
+  const failed = Object.entries(results).filter(([, r]) => r.result === 'Failed').map(([name]) => name);
+  if (ok) return failed;
+  // Checked even beside a named failure: the runner check always has one, and a silent gap must not pass.
+  const missing = requested === 'all' ? !Object.keys(results).length : requested.some((t) => !results[t]);
+  return missing ? [...failed, '*'] : failed;
+}
+
+/** The flake record: each pass that needed a retry, newest last, the latest 500 kept. */
+export function flakyRecord(record, flakyByDevice, { at, head, checkout }) {
+  const added = Object.entries(flakyByDevice).flatMap(([device, tests]) => tests.map((test) => ({ test, device, at, head, checkout })));
+  return [...record, ...added].slice(-500);
 }
 
 /**
@@ -249,7 +291,7 @@ export function bundleResults(bundle) {
  * 'all'. Returns per-test results read from the result bundle; `failed` lists failures, or ['*'] when
  * the run failed without naming one (a crash before any test, a build mismatch).
  */
-export function runUiTests({ checkout, cache, device, tests, serverUrl, log }) {
+export function runUiTests({ checkout, cache, device, tests, serverUrl, log, selfTest }) {
   const { udid } = simulatorId(device);
   const stopped = shutdownOtherSimulators(udid);
   const bootSeconds = bootSimulator(udid);
@@ -259,12 +301,28 @@ export function runUiTests({ checkout, cache, device, tests, serverUrl, log }) {
   for (const old of readdirSync(bundles).sort().slice(0, -6)) rmSync(join(bundles, old), { recursive: true, force: true });
   const bundle = join(bundles, `${new Date().toISOString().replace(/[:.]/g, '-')}-${device.replace(/\W+/g, '_')}.xcresult`);
   const only = tests === 'all' ? [] : tests.map((t) => `-only-testing:MonopolyDealUITests/${t}`);
-  const run = runLogged('xcodebuild', [...xcodebuildBase(cache), '-destination', `id=${udid}`, 'test-without-building', '-resultBundlePath', bundle, '-quiet', ...only], {
+  const run = runLogged('xcodebuild', [...xcodebuildBase(cache), '-destination', `id=${udid}`, 'test-without-building', '-resultBundlePath', bundle, '-quiet', ...RETRY_ARGS, ...only], {
     cwd: join(checkout, 'apps/ios'),
-    env: { ...process.env, TEST_RUNNER_DEAL_TEST_SERVER_URL: serverUrl },
+    env: { ...process.env, TEST_RUNNER_DEAL_TEST_SERVER_URL: serverUrl, ...(selfTest ? { TEST_RUNNER_DEAL_RUNNER_SELFTEST: selfTest } : {}) },
   }, log);
   const results = existsSync(bundle) ? bundleResults(bundle) ?? {} : {};
-  let failed = Object.entries(results).filter(([, r]) => r.result === 'Failed').map(([name]) => name);
-  if (!run.ok && failed.length === 0) failed = ['*'];
-  return { ok: run.ok, failed, results, seconds: run.seconds, bootSeconds, stoppedOthers: stopped, bundle, output: run.output };
+  const failed = failedTests(results, tests, run.ok);
+  const flaky = Object.entries(results).filter(([, r]) => r.flaky).map(([name]) => name);
+  return { ok: !failed.length, failed, flaky, results, seconds: run.seconds, bootSeconds, stoppedOthers: stopped, bundle, output: run.output };
+}
+
+/**
+ * What's wrong with the runner's check on itself (RunnerSelfTests, run with a self-test id), as sentences;
+ * empty when it caught the planted failure after a retry and reported the planted flake as a flaky pass.
+ */
+export function runnerCheckProblems(results) {
+  const problems = [];
+  const always = results['RunnerSelfTests/testAlwaysFails'];
+  const flake = results['RunnerSelfTests/testFailsOnceThenPasses'];
+  if (!always) problems.push('the planted failure has no result');
+  else if (always.result !== 'Failed') problems.push(`the planted failure came back ${always.result}`);
+  else if (always.attempts < 2) problems.push('the planted failure was not retried');
+  if (!flake) problems.push('the planted flake has no result');
+  else if (flake.result !== 'Passed' || !flake.flaky) problems.push(`the planted flake came back ${flake.result}${flake.result === 'Passed' ? ' without being marked flaky' : ''}`);
+  return problems;
 }

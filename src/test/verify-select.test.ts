@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  classifyPath, idLiterals, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
+  classifyPath, GAME_TESTS, idLiterals, RUNNER_CHECK_TESTS, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
@@ -46,6 +46,40 @@ final class GameplayUITests: XCTestCase {
 
     func testChooserOpens() throws {
         app.buttons["chooser.0"].tap()
+    }
+}
+`,
+};
+
+const deviceTests = {
+  'apps/ios/AppUITests/Layout.swift': `import XCTest
+final class LayoutUITests: XCTestCase {
+    func testPadStatsInLandscape() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPhone stays in portrait.")
+        app.buttons["saves.inProgress"].tap()
+    }
+
+    func testPhoneStatsTurn() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Only the iPhone turns") }
+        app.buttons["saves.inProgress"].tap()
+    }
+}
+`,
+};
+
+const gameTests = {
+  'apps/ios/AppUITests/Games.swift': `import XCTest
+final class GameplayUITests: XCTestCase {
+    func testClassicGamePlaysToAWinner() throws {
+        app.buttons["action.draw"].tap()
+    }
+
+    func testNoMercyGamePlaysToAWinner() throws {
+        app.buttons["action.draw"].tap()
+    }
+
+    func testSpeedGameRunsItsClockThenABotMovesAndTheGameCanBeWatchedBack() throws {
+        app.buttons["postgame.replay"].tap()
     }
 }
 `,
@@ -98,16 +132,19 @@ describe('which checks a path needs', () => {
     ['docs/verification.md', 'quality'],
     ['apps/ios/App/Views/Menus/HomeView.swift', 'targeted'],
     ['apps/ios/AppUITests/SmokeTests.swift', 'targeted'],
-    ['src/engine/reducer.ts', 'broad'],
+    ['src/engine/reducer.ts', 'rules'],
     ['packages/shared/multiplayer.ts', 'targeted'],
     ['packages/shared/protocol.ts', 'targeted'],
     ['src/ai/rollout.ts', 'targeted'],
     ['packages/shared/PROTOCOL_COMPATIBILITY.md', 'quality'],
-    ['apps/ios/DealKit/Sources/DealEngine/Engine.swift', 'broad'],
+    ['apps/ios/DealKit/Sources/DealEngine/Engine.swift', 'rules'],
+    ['apps/ios/DealKit/Sources/DealAI/Bot.swift', 'rules'],
     ['apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', 'full'],
     ['apps/ios/DealKit/Package.swift', 'full'],
-    ['scripts/ios_verify.mjs', 'full'],
-    ['scripts/verify/select.mjs', 'full'],
+    ['scripts/ios_verify.mjs', 'targeted'],
+    ['scripts/verify/run.mjs', 'targeted'],
+    ['scripts/verify/select.mjs', 'quality'],
+    ['scripts/verify/plan-diff.mjs', 'quality'],
     ['apps/ios/App/Info.plist', 'full'],
   ])('%s → %s', (file, tier) => {
     expect(classifyPath(file).tier).toBe(tier);
@@ -270,13 +307,48 @@ describe('the plan', () => {
     expect(p.dealkit).toBe(false);
   });
 
-  it('runs the tests that reach a changed screen, and the smoke set, on both devices', () => {
+  it('runs the tests that reach a changed screen on iPhone, and the smoke set on iPad', () => {
     const p = run([{ file: 'apps/ios/App/Views/Home.swift', lines: [12] }]);
     expect(p.tier).toBe('targeted');
-    expect(p.ui.phone).toEqual(p.ui.pad);
     expect(p.ui.phone).toContain('GameplayUITests/testSeeAllListsTheGameInProgress');
     expect(p.ui.phone).not.toContain('GameplayUITests/testChooserOpens');
     for (const smoke of SMOKE_TESTS) expect(p.ui.phone).toContain(smoke);
+    expect(p.ui.pad).toEqual([...SMOKE_TESTS].sort());
+  });
+
+  it('runs a changed UI test on both devices', () => {
+    const p = run([{ file: 'apps/ios/AppUITests/Smoke.swift', lines: [37] }]);
+    expect(p.ui.phone).toContain('GameplayUITests/testChooserOpens');
+    expect(p.ui.pad).toContain('GameplayUITests/testChooserOpens');
+  });
+
+  it('runs an iPad-only test the change reaches on the iPad, where it runs', () => {
+    const p = plan({ changes: [{ file: 'apps/ios/App/Views/Home.swift', lines: [12] }], appSources, uiTestFiles: { ...uiTests, ...deviceTests } });
+    expect(p.ui.pad).toContain('LayoutUITests/testPadStatsInLandscape');
+    expect(p.ui.pad).not.toContain('LayoutUITests/testPhoneStatsTurn');
+    expect(p.ui.phone).toContain('LayoutUITests/testPhoneStatsTurn');
+  });
+
+  it('runs DealKit and the games to a winner on iPhone for a rule change, and the smoke set on iPad', () => {
+    const p = plan({ changes: [{ file: 'src/engine/rules.ts', lines: [1] }], appSources, uiTestFiles: { ...uiTests, ...gameTests } });
+    expect(p.tier).toBe('rules');
+    expect(p.dealkit).toBe(true);
+    expect(p.ui.phone).toEqual([...GAME_TESTS, ...SMOKE_TESTS].sort());
+    expect(p.ui.pad).toEqual([...SMOKE_TESTS].sort());
+  });
+
+  it('adds the screens a rule change touches to the games', () => {
+    const p = plan({ changes: [{ file: 'src/engine/rules.ts', lines: [1] }, { file: 'apps/ios/App/Views/Home.swift', lines: [12] }], appSources, uiTestFiles: { ...uiTests, ...gameTests } });
+    expect(p.tier).toBe('rules');
+    expect(p.ui.phone).toContain('GameplayUITests/testSeeAllListsTheGameInProgress');
+    for (const game of GAME_TESTS) expect(p.ui.phone).toContain(game);
+  });
+
+  it("runs every test on iPhone for app code it can't trace, and on iPad the smoke set and the iPad-only tests", () => {
+    const p = plan({ changes: [{ file: 'apps/ios/App/Views/Unknown.swift', lines: [1] }], appSources, uiTestFiles: { ...uiTests, ...deviceTests } });
+    expect(p.tier).toBe('broad');
+    expect(p.ui.phone).toEqual(p.allTests);
+    expect(p.ui.pad).toEqual([...SMOKE_TESTS, 'LayoutUITests/testPadStatsInLandscape'].sort());
   });
 
   it('runs a changed UI test, and every test in its file when a helper changed', () => {
@@ -291,11 +363,11 @@ describe('the plan', () => {
     expect([...index['GameplayUITests/testTappingACardStillOpensItsOptions'].ids]).toContain('hand.\\(n)');
   });
 
-  it('runs the whole suite on iPhone for a rule change, and on both for build settings', () => {
-    expect(run([{ file: 'src/engine/rules.ts', lines: [1] }]).ui.phone.length).toBe(7);
+  it('runs everything on both devices for build settings', () => {
     const full = run([{ file: 'apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', lines: [1] }]);
     expect(full.tier).toBe('full');
     expect(full.dealkit).toBe(true);
+    expect(full.ui.phone.length).toBe(7);
     expect(full.ui.pad.length).toBe(7);
   });
 
@@ -311,6 +383,36 @@ describe('the plan', () => {
     expect(run([{ file: 'apps/ios/App/Views/Unknown.swift', lines: [1] }]).tier).toBe('broad');
   });
 
+  it('checks a selector change by replaying master\'s plans, with no simulator', () => {
+    for (const file of ['scripts/verify/select.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/plan-diff.mjs']) {
+      const p = run([{ file, lines: [1] }]);
+      expect(p.tier, file).toBe('quality');
+      expect(p.planDiff, file).toBe(true);
+      expect(p.ui, file).toBeNull();
+      expect(p.dealkit, file).toBe(false);
+    }
+  });
+
+  it('checks a runner change on both devices with a fast test and failures planted on purpose', () => {
+    expect(RUNNER_CHECK_TESTS).toEqual(expect.arrayContaining([...RUNNER_SELF_TESTS, 'GameplayUITests/testTappingACardStillOpensItsOptions']));
+    for (const file of ['scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/regression.mjs', 'scripts/ios_verify.mjs']) {
+      const p = run([{ file, lines: [1] }]);
+      expect(p.tier, file).toBe('targeted');
+      expect(p.planDiff, file).toBe(true);
+      expect(p.runnerCheck, file).toBe(true);
+      // The runner also runs and reads DealKit, which the background run can't check for it either.
+      expect(p.dealkit, file).toBe(true);
+      expect(p.ui.phone, file).toEqual([...RUNNER_CHECK_TESTS].sort());
+      expect(p.ui.pad, file).toEqual([...RUNNER_CHECK_TESTS].sort());
+    }
+  });
+
+  it('adds the runner check to whatever else a change needs', () => {
+    const p = run([{ file: 'scripts/verify/ios.mjs', lines: [1] }, { file: 'apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', lines: [1] }]);
+    expect(p.tier).toBe('full');
+    for (const test of [...p.allTests, ...RUNNER_SELF_TESTS]) expect(p.ui.pad).toContain(test);
+  });
+
   it('runs nothing for no change', () => {
     expect(run([]).tier).toBe('none');
   });
@@ -323,12 +425,24 @@ describe('the real UI tests', () => {
 
   it('finds every test, and each touches at least one control', () => {
     const declared = Object.values(files).join('\n').match(/func test\w+/g) ?? [];
-    expect(Object.keys(index).length).toBe(declared.length);
+    // The runner's own self-checks aren't app tests: they're left out of the index, and they're all named.
+    const selfChecks = files['apps/ios/AppUITests/RunnerSelfTests.swift'].match(/func test\w+/g) ?? [];
+    expect(selfChecks.map((f) => `RunnerSelfTests/${f.slice(5)}`).sort()).toEqual([...RUNNER_SELF_TESTS].sort());
+    expect(Object.keys(index).length).toBe(declared.length - selfChecks.length);
     for (const [name, test] of Object.entries(index) as [string, { ids: Set<string> }][]) expect(test.ids.size, name).toBeGreaterThan(0);
   });
 
-  it('has every smoke test', () => {
-    for (const smoke of SMOKE_TESTS) expect(index, smoke).toHaveProperty([smoke]);
+  it('has every smoke test and every game test', () => {
+    for (const smoke of [...SMOKE_TESTS, ...GAME_TESTS]) expect(index, smoke).toHaveProperty([smoke]);
+  });
+
+  it('knows which tests run on only one kind of device', () => {
+    const only = Object.fromEntries(Object.entries(index).filter(([, t]) => (t as { device?: string }).device).map(([n, t]) => [n, (t as { device: string }).device]));
+    expect(only).toEqual({
+      'GameplayUITests/testIPadTableWorksInLandscape': 'pad',
+      'GameplayUITests/testHandCardNamesStayOnScreen': 'phone',
+      'GameplayUITests/testPhoneTableNeverShowsTheUprightLayoutWhileTurning': 'phone',
+    });
   });
 });
 

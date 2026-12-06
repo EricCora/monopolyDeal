@@ -77,16 +77,40 @@ Measured 2026-11-29/30 with `npm run ios:verify` on this branch, run the same wa
 
 <!-- AFTER-REPORTS -->
 
+## Audit of 2026-12-06
+Measured from this Mac's records, 2026-11-29 to 12-06: 125 Xcode result bundles, 24 recorded `npm run verify` runs and 98 master commits. Bundles are pruned per checkout, so the sample is about a week.
+
+| Recorded gate | Runs | Wall time | Share in the simulator |
+|---|---|---|---|
+| targeted, both devices | 5 | 23 to 41 min | 64 to 96% |
+| broad (rule changes) | 6 | 30 to 45 min | 88 to 96% |
+| full | 4 | 57 to 75 min | about 85 to 90% |
+
+- One full UI pass took 24 min of tests on iPhone and 27 on iPad (36 tests). Each device run paid 2 to 4 min of setup.
+- 18 of 98 commits ran `full` only for edits to `scripts/verify/`. Three of the four full gates of 12-05/06 ran in the two tooling checkouts.
+- iPad failed differently from iPhone once for the same code (`testLocalGameScreens`, fixed in the test by `2628714`).
+- Retries: 71 rerun bundles took 239 min. Two whole gates (107 min) failed only on the drag flake.
+- Flaky tests: the lobby drag test failed 34 of 63 runs, local game screens 10 of 47, deleting saves 10 of 38 (including a planted bug), the table audit 3 of 25. Each passed every run after its last fix (7, 3, 3 and 3 runs).
+- Repriced under the new tiers with one model (per-test medians plus 150 s setup a device run), the same recorded gates come to 4.2 h instead of 11.2 h: tooling 4.1 h saved, rules 2.2 h, app changes 0.8 h. This is an estimate, to check against a week of runs under the new rules.
+
+
 ## The tiers
-Chosen by `scripts/verify/select.mjs` from the diff against where the branch left `master`. `npm run verify -- --plan` prints the choice and every reason. Each tier includes the ones above it.
+Chosen by `scripts/verify/select.mjs` from the diff against where the branch left `master`. `npm run verify -- --plan` prints the choice and every reason. Revised 2026-12-06 (spec `docs/specs/2026-12-06-tiered-verify.md`, measurements under "Audit of 2026-12-06" below).
 
 | Tier | When | What runs |
 |---|---|---|
-| quality | always | `npm run quality`: lint, 700+ TypeScript tests (engine, fuzz, conformance traces, app, watcher, selector), web build. About 40 s. |
-| DealKit | Swift rules, bots, saves, multiplayer, shared room protocol, the room server and its bot logic, `src/engine` | The Swift package tests on macOS, no simulator: conformance with 1,000 recorded TypeScript games, fuzzing, bots, saves, and online matches against a real room server. |
-| targeted | any app or UI test change | The UI tests that reach the changed code, plus the smoke set, on iPhone then iPad. |
-| broad | rules (`src/engine`, `DealEngine`, `DealAI`), deleted app files, anything it can't trace | Every UI test on iPhone, the targeted set on iPad, and DealKit. |
-| full | build settings (`.pbxproj`, `Info.plist`, schemes, `Package.swift`), the verification tooling, any path no rule knows | Everything on both devices. |
+| quality | always | `npm run quality`: lint, 700+ TypeScript tests (engine, fuzz, conformance traces, app, watcher, selector), web build. About 1 min. |
+| quality + plan diff | the selector (`select.mjs`, `changes.mjs`, `plan-diff.mjs`) | `scripts/verify/plan-diff.mjs`: what the base rules and the new ones choose for master's last 50 commits, every changed plan listed. Fails if the new rules throw or give a change no checks. About 30 s. |
+| DealKit | Swift tests and fixtures; also added for rules, bots, saves, multiplayer, the shared protocol and the room server | The Swift package tests on macOS, no simulator: conformance with 1,000 recorded TypeScript games, fuzzing, bots, saves, and online matches against a real room server. About 3 min. |
+| targeted | app screens, UI tests, multiplayer, the room server | iPhone: the UI tests that reach the changed code, and the smoke set. iPad: the smoke set, any UI test changed in the diff, and iPad-only tests the change reaches. |
+| targeted (runner) | `run.mjs`, `ios.mjs`, `regression.mjs`, `ios_verify.mjs` | The plan diff, DealKit, and on each device one fast test plus `RunnerSelfTests`: a planted failure that must fail after its retry, and a planted flake that must come back flaky. |
+| rules | `src/engine`, `DealEngine`, `DealAI` | DealKit; on iPhone the smoke set and the three games played to a winner (Classic, No Mercy, the speed game), plus tests for any screen the change touches; the smoke set on iPad. |
+| broad | deleted app files, existing app code no screen reaches | Every UI test on iPhone; the smoke set and the iPad-only tests on iPad. |
+| full | build settings (`.pbxproj`, `Info.plist`, schemes, `Package.swift`), any path no rule knows | Everything on both devices, and DealKit. |
+
+**Retries and flaky tests:** every UI run passes `-retry-tests-on-failure -test-iterations 2`, so a failure is retried once inside the same run. A test that passed only on its retry counts as a pass. It is printed as flaky, kept in the run's record (`flaky` in `VERIFY_RESULT`), and added to `flaky.json` in the verify state folder (`~/Library/Application Support/MonopolyDealVerify`). The background run records its flakes there too.
+
+**Where iPad coverage went:** the whole suite runs on both devices for every master commit in the background run, so an iPad-only bug that the smoke set misses is found up to one background pass later (one pass took 102 min of work spread over about 9.5 h on 2026-12-06).
 
 **How UI tests are chosen (no list to maintain):**
 - Each UI test is indexed by the screen identifiers it touches (`"home.seeAll"`), including those of the helpers it calls.
@@ -94,6 +118,8 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 - Model code, and views that show nothing a test touches, are traced upwards through the types that use what changed, until something a test touches is found.
 - Code that is new since the base isn't traced, because its callers are in the same diff.
 - Existing code that no screen reaches (the app's root, a service) escalates to broad.
+- A test that skips on one kind of device (`XCTSkipUnless(... == .pad)`, `guard ... == .phone else { throw XCTSkip`) is known as device-only, so it's run where it actually runs.
+- `RunnerSelfTests` aren't app tests. They skip unless the runner sets `TEST_RUNNER_DEAL_RUNNER_SELFTEST`, and only the runner tier picks them.
 - A changed UI test runs itself. A changed helper in a test file runs every test in that file.
 - **Smoke set** (about 2 minutes per device): `testMenusOpen`, `testPassAndPlayHidesHandsUntilRevealed`, `testSavedGameSurvivesRelaunch`, `testCreatesAnOnlineRoom` and `testTappingACardStillOpensItsOptions`. Together they cover launch, every menu, a local turn, a save across relaunch, an online room, and the hand.
 

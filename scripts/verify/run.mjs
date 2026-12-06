@@ -21,8 +21,8 @@ import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkS
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
-import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, keepSimulatorBriefly, runDealKit, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
-import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey } from './select.mjs';
+import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, keepSimulatorBriefly, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
+import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -75,7 +75,7 @@ const deviceTests = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.le
   .sort(([a], [b]) => Number(DEVICES[b] === alreadyBooted) - Number(DEVICES[a] === alreadyBooted));
 log(`Verifying ${checkout === process.cwd() ? 'this checkout' : checkout} against ${base.slice(0, 9)}: ${changes.length} changed file(s), tier ${plan.tier}.`);
 for (const line of plan.reasons) log(`  ${line}`);
-log(`  → quality${plan.dealkit ? ', DealKit' : ''}${deviceTests.map(([d, t]) => `, ${t.length === plan.allTests.length ? 'all' : t.length} UI test(s) on ${DEVICES[d]}`).join('')}`);
+log(`  → quality${plan.planDiff ? ', plan diff' : ''}${plan.dealkit ? ', DealKit' : ''}${plan.runnerCheck ? ', the runner\'s check on itself' : ''}${deviceTests.map(([d, t]) => `, ${t.length === plan.allTests.length ? 'all' : t.length} UI test(s) on ${DEVICES[d]}`).join('')}`);
 if (flag('--plan')) {
   for (const [d, t] of deviceTests) if (t.length !== plan.allTests.length) log(`  ${DEVICES[d]}: ${t.join(', ')}`);
   process.exit(0);
@@ -144,7 +144,7 @@ const markActivity = () => { if (!flag('--background')) writeJson('activity.json
 markActivity();
 process.on('exit', markActivity);
 
-const result = { ok: true, tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {} };
+const result = { ok: true, tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
 const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s${fields.boot !== undefined ? `, simulator ready after ${fields.boot} s` : ''})` : ''}`); };
 
 function fail(reason, infra = false) {
@@ -158,13 +158,18 @@ function finish(summary) {
   summary.seconds = seconds(started);
   if (recordable && summary.reused === undefined && !summary.infra && !summary.deferred) {
     const all = readJson('runs.json', {});
-    all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting };
+    all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky };
     // Keep the newest 200.
     writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
   }
+  // Every pass that needed a retry goes in the flake record, uncommitted runs and --only included.
+  if (summary.flaky && Object.values(summary.flaky).some((t) => t.length)) {
+    writeJson('flaky.json', flakyRecord(readJson('flaky.json', []), summary.flaky, { at: new Date().toISOString(), head, checkout }));
+    log(`\nPassed only on a retry (recorded in flaky.json): ${JSON.stringify(summary.flaky)}`);
+  }
   if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
   log(`\n${summary.ok ? 'verify passed' : summary.deferred ? `verify deferred: ${summary.reason}` : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
-  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, reason: summary.reason })}`);
+  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
   process.exit(summary.ok ? 0 : summary.deferred ? 75 : summary.infra ? 2 : 1);
 }
 
@@ -199,6 +204,13 @@ if (!onlyTests) {
   if (quality.status !== 0) { log('quality failed; retrying once'); quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' }); }
   step('quality', { ok: quality.status === 0, seconds: seconds(t) });
   if (quality.status !== 0) fail('npm run quality failed');
+  // A selector change is checked by its output: master's recent plans under the base's rules and these.
+  if (plan.planDiff) {
+    const t2 = Date.now();
+    const diff = spawnSync('node', [join(tools, 'scripts/verify/plan-diff.mjs'), '--checkout', checkout, '--base', base], { cwd: checkout, stdio: 'inherit' });
+    step('plan diff (the last 50 master commits, base rules against these)', { ok: diff.status === 0, seconds: seconds(t2) });
+    if (diff.status !== 0) fail('the selector broke on a real commit: see the plan diff');
+  }
 }
 
 if (!needsHeavy) finish(result);
@@ -238,22 +250,29 @@ if (deviceTests.length) {
   step('app build (for testing)', { ok: build.ok, seconds: seconds(t) });
   if (!build.ok) { log(build.output.slice(-6000)); fail('The app or its UI tests did not build'); }
 
+  const runnerProblems = [];
   for (const [device, tests] of deviceTests) {
     const name = DEVICES[device];
-    const run = runUiTests({ checkout, cache, device: name, tests: tests.length === plan.allTests.length ? 'all' : tests, serverUrl: server.url });
+    // The runner's own check: the planted failures in RunnerSelfTests run only with a fresh id.
+    const selfTest = tests.some((t) => RUNNER_SELF_TESTS.includes(t)) ? randomUUID() : undefined;
+    const run = runUiTests({ checkout, cache, device: name, tests: tests.length === plan.allTests.length ? 'all' : tests, serverUrl: server.url, selfTest });
+    if (selfTest) {
+      const problems = runnerCheckProblems(run.results);
+      step(`the runner's check on itself, ${name}`, { ok: !problems.length, problems });
+      runnerProblems.push(...problems.map((p) => `${name}: ${p}`));
+      // Planted on purpose: they aren't the change's failures or flakes.
+      run.failed = run.failed.filter((t) => !RUNNER_SELF_TESTS.includes(t));
+      run.flaky = run.flaky.filter((t) => !RUNNER_SELF_TESTS.includes(t));
+      for (const t of RUNNER_SELF_TESTS) delete run.results[t];
+      run.ok = !run.failed.length;
+    }
     result.uiTests[name] = run.results;
-    step(`UI tests on ${name}`, { ok: run.ok, seconds: run.seconds, boot: run.bootSeconds, tests: Object.keys(run.results).length, failed: run.failed, bundle: run.bundle });
-    for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}`);
+    step(`UI tests on ${name}`, { ok: run.ok, seconds: run.seconds, boot: run.bootSeconds, tests: Object.keys(run.results).length, failed: run.failed, flaky: run.flaky, bundle: run.bundle });
+    for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}${r.flaky ? '  (passed on its retry: flaky)' : ''}`);
+    if (run.flaky.length) result.flaky[name] = run.flaky;
     if (run.failed.includes('*')) { log(run.output.slice(-4000)); result.failures[name] = ['*']; continue; }
-    const required = requiredUi[name];
-    const checksToRetry = [...new Set([...run.failed, ...requiredUiFailures(required, run.results)])];
-    if (!checksToRetry.length) continue;
-    // Iterating on a test (--only): report it as it ran, without the rerun and master comparison the gate does.
-    if (onlyTests) { result.failures[name] = run.failed; continue; }
-    // A UI test can fail once on a busy Mac. Rerun the failures once before believing them.
-    const again = runUiTests({ checkout, cache, device: name, tests: checksToRetry, serverUrl: server.url });
-    const still = checksToRetry.filter((test) => again.failed.includes('*') || again.results[test]?.result !== 'Passed');
-    step(`rerun of ${checksToRetry.length} failure(s) on ${name}`, { ok: !still.length, seconds: again.seconds, failed: still });
+    // Each failure was already retried inside the run (RETRY_ARGS): what's still failing failed twice.
+    const still = [...new Set([...run.failed, ...requiredUiFailures(requiredUi[name], run.results)])];
     if (still.length) result.failures[name] = still;
   }
   server.stop();
@@ -262,6 +281,8 @@ if (deviceTests.length) {
   for (const name of Object.values(DEVICES)) if (name !== last) shutdownSimulator(simulatorId(name).udid);
   keepSimulatorBriefly(simulatorId(last).udid, state);
 
+  // The runner itself is broken: no comparison with master can excuse that.
+  if (runnerProblems.length) fail(`the runner's check on itself failed: ${runnerProblems.join('; ')}`);
   if (Object.keys(result.failures).length && onlyTests) fail(`--only: failed ${JSON.stringify(result.failures)}`);
   if (Object.keys(result.failures).length) {
     const fresh = await notOnMaster(result.failures);
@@ -340,7 +361,7 @@ function recordMaster(summary) {
   const known = readJson('master-results.json', {});
   for (const [device, results] of Object.entries(summary.uiTests)) {
     for (const [test, r] of Object.entries(results)) {
-      // A failure that passed on its rerun counts as a pass; one that failed twice, as a fail.
+      // A pass, flaky or clean, counts as a pass; a failure here failed its retry too.
       const failedTwice = [...(summary.failures[device] ?? []), ...(summary.preExisting[device] ?? [])].includes(test);
       if (r.result === 'Passed' || r.result === 'Failed') ((known[masterKey] ??= {})[device] ??= {})[test] = failedTwice ? 'fail' : 'pass';
     }
