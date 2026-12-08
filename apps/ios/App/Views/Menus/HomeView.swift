@@ -11,7 +11,7 @@ struct HomeView: View {
     @State private var showRules = false
 
     private var style: TableTheme { app.preferences.tableStyle }
-    private var polishHome: Bool { app.preferences.polishHomeHierarchy }
+    private var polishHome: Bool { ReleaseExperience.homeHierarchy }
 
     var body: some View {
         let panel = HomePanel.select(activeGame: app.activeGame?.gameState, history: app.history, daily: app.dailyChallenge)
@@ -175,7 +175,7 @@ struct HomeView: View {
             practiceRow
             divider
             onlineRow
-            if !app.preferences.polishFriendsHub {
+            if !ReleaseExperience.friendsHub {
                 divider
                 nearbyRow
             }
@@ -214,7 +214,7 @@ struct HomeView: View {
         Button {
             app.path.append(.online)
         } label: {
-            if app.preferences.polishFriendsHub {
+            if ReleaseExperience.friendsHub {
                 HomeRow(title: "Play with friends", detail: "Join, host or find a nearby table", icon: "person.2.fill", accent: style.accent)
             } else {
                 HomeRow(title: "Online", detail: "Play with friends", icon: "globe", accent: style.accent)
@@ -762,14 +762,6 @@ struct SettingsView: View {
                     Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
                         .accessibilityIdentifier("settings.landscape")
                 }
-            }
-            Section("Experience Preview") {
-                Toggle("Table Scoreboard", isOn: $app.preferences.polishTableScoreboard)
-                Toggle("Rent on the Table", isOn: $app.preferences.polishRentFlow)
-                Toggle("Card Feedback", isOn: $app.preferences.polishCardFeedback)
-                Toggle("Simpler Home", isOn: $app.preferences.polishHomeHierarchy)
-                Toggle("Play with Friends Hub", isOn: $app.preferences.polishFriendsHub)
-                    .accessibilityIdentifier("settings.friendsHub")
             }
             Section("Feedback") {
                 Toggle("Sound", isOn: $app.preferences.soundEnabled)

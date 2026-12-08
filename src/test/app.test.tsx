@@ -2536,6 +2536,22 @@ describe('App', () => {
     });
   });
 
+  it('ignores old preview choices and does not show demo switches in Settings', () => {
+    localStorage.setItem('monopolyDeal.polishFlags.v1', JSON.stringify({
+      tableScoreboard: false, rentFlow: false, cardFeedback: false, homeHierarchy: false, friendsHub: false,
+    }));
+    render(<App />);
+
+    expect(screen.getByRole('button', { name: 'Play with friends' })).toBeInTheDocument();
+    expect(document.querySelector('.home-screen')).toHaveClass('has-play-hierarchy');
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    expect(screen.getByRole('heading', { name: /^settings$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /experience preview/i })).not.toBeInTheDocument();
+    for (const label of ['Table Scoreboard', 'Rent on the Table', 'Card Feedback', 'Simpler Home', 'Play with Friends']) {
+      expect(screen.queryByRole('checkbox', { name: label })).not.toBeInTheDocument();
+    }
+  });
+
   it('navigates to settings from both home and game screens', () => {
     render(<App />);
 

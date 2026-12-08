@@ -27,11 +27,11 @@ struct PokerTable: View {
     }
 
     private var rentPayers: [PlayerId: TableRentFlow.SeatChoice]? {
-        TableRentFlow.choices(session, enabled: app.preferences.polishRentFlow)
+        TableRentFlow.choices(session, enabled: ReleaseExperience.rentFlow)
     }
 
     private func isRentSource(_ player: PlayerState, _ lane: BoardLane) -> Bool {
-        app.preferences.polishRentFlow && !session.isReplay
+        ReleaseExperience.rentFlow && !session.isReplay
             && TableRentFlow.pending(session.game?.pending)?.isSource(player, lane, session.variant) == true
     }
 
@@ -39,7 +39,7 @@ struct PokerTable: View {
     private var finished: Bool { session.game.map { Engine.isGameOver($0).done } ?? false }
 
     private func score(for player: PlayerState) -> TableScoreboard.Score? {
-        guard app.preferences.polishTableScoreboard else { return nil }
+        guard ReleaseExperience.tableScoreboard else { return nil }
         return TableScoreboard.Score(player, variant: session.variant, needed: needed, finished: finished)
     }
 

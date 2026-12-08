@@ -41,7 +41,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
 
     private var needed: Int { session.game.map { Engine.ruleset($0).winCompleteSets } ?? 3 }
     private func score(for player: PlayerState) -> TableScoreboard.Score? {
-        guard app.preferences.polishTableScoreboard else { return nil }
+        guard ReleaseExperience.tableScoreboard else { return nil }
         let finished = session.game.map { Engine.isGameOver($0).done } ?? false
         return TableScoreboard.Score(player, variant: session.variant, needed: needed, finished: finished)
     }
@@ -84,7 +84,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
     // MARK: Opponents
 
     private var rentPayers: [PlayerId: TableRentFlow.SeatChoice]? {
-        TableRentFlow.choices(session, enabled: app.preferences.polishRentFlow)
+        TableRentFlow.choices(session, enabled: ReleaseExperience.rentFlow)
     }
 
     private var opponentStrip: some View {
@@ -152,7 +152,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                             SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, space: space) { cardId in
                                 if isViewer { actions.tapBoardCard(cardId, in: lane.color) }
                             }
-                            .rentSourceOutline(app.preferences.polishRentFlow && !session.isReplay
+                            .rentSourceOutline(ReleaseExperience.rentFlow && !session.isReplay
                                 && TableRentFlow.pending(session.game?.pending)?.isSource(player, lane, session.variant) == true)
                         }
                     }

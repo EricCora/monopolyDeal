@@ -29,16 +29,16 @@ struct TableView: View {
     #endif
 
     private var rentContext: TableRentFlow? {
-        guard app.preferences.polishRentFlow, !session.isReplay else { return nil }
+        guard ReleaseExperience.rentFlow, !session.isReplay else { return nil }
         return TableRentFlow.pending(session.game?.pending)
     }
 
     private var rentPayersOnTable: Bool {
-        TableRentFlow.choices(session, enabled: app.preferences.polishRentFlow) != nil
+        TableRentFlow.choices(session, enabled: ReleaseExperience.rentFlow) != nil
     }
 
     private var rentResult: String? {
-        guard app.preferences.polishRentFlow, !session.isReplay, let game = session.game, !Engine.isGameOver(game).done else { return nil }
+        guard ReleaseExperience.rentFlow, !session.isReplay, let game = session.game, !Engine.isGameOver(game).done else { return nil }
         return TableRentFlow.result(game.history)
     }
 
@@ -64,7 +64,7 @@ struct TableView: View {
 
     private var tableTransition: Animation? {
         guard cardsAnimate else { return nil }
-        return .snappy(duration: app.preferences.polishCardFeedback && !session.isReplay ? 0.30 : 0.42)
+        return .snappy(duration: ReleaseExperience.cardFeedback && !session.isReplay ? 0.30 : 0.42)
     }
 
     var body: some View {
@@ -73,12 +73,9 @@ struct TableView: View {
                 showSpotlightIfNeeded(previousTop: old, newTop: new)
             }
             .onChange(of: viewerCompleteSets) { old, new in
-                if !app.preferences.polishCardFeedback { celebrateIfNeeded(old: old, new: new) }
+                if !ReleaseExperience.cardFeedback { celebrateIfNeeded(old: old, new: new) }
             }
             .onChange(of: feedbackStamp, initial: true) { updateCardFeedback() }
-            .onChange(of: app.preferences.polishCardFeedback) { _, enabled in
-                if !enabled { cardFeedback = nil }
-            }
             .onChange(of: session.isViewersPrompt) { _, yours in
                 if yours { AccessibilityNotification.Announcement("Your move").post() }
             }
@@ -835,7 +832,7 @@ struct TableView: View {
     private func updateCardFeedback() {
         let previous = feedbackPreviousGame
         feedbackPreviousGame = session.game
-        guard app.preferences.polishCardFeedback, !session.isReplay,
+        guard ReleaseExperience.cardFeedback, !session.isReplay,
               let previous, let game = session.game else { return }
         if Engine.isGameOver(game).done {
             cardFeedback = nil
@@ -859,7 +856,7 @@ struct TableView: View {
                     JustSayNoStampView(stamp: stamp)
                         .transition(reduceMotion ? .opacity : .scale(scale: 2.2).combined(with: .opacity))
                 }
-                if app.preferences.polishCardFeedback, let cue = cardFeedback {
+                if ReleaseExperience.cardFeedback, let cue = cardFeedback {
                     CardFeedbackBadge(cue: cue)
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
@@ -870,7 +867,7 @@ struct TableView: View {
                             withAnimation(cardsAnimate ? .easeOut(duration: 0.12) : nil) { cardFeedback = nil }
                         }
                 }
-                if let banner = ui.setBanner, !app.preferences.polishCardFeedback {
+                if let banner = ui.setBanner, !ReleaseExperience.cardFeedback {
                     ZStack {
                         if cardsAnimate {
                             GoldBurst()

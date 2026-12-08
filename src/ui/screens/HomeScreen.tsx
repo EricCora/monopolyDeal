@@ -4,7 +4,7 @@ import type { BotDifficulty } from '../../engine/types';
 import type { HomePanelModel } from '../../stats/homePanel';
 import { Icon, type IconName } from '../components/icons';
 import { getMatchModeDefinition, HOME_PRIMARY_MATCH_MODES } from '../experience';
-import { usePolishFlags } from '../polishFlags';
+import { releaseExperience } from '../releaseExperience';
 import { HomePanel } from './HomePanel';
 
 interface HomeScreenProps {
@@ -80,7 +80,7 @@ export function HomeScreen({
   onOpenRules,
 }: HomeScreenProps) {
   const [practiceOpen, setPracticeOpen] = useState(false);
-  const { homeHierarchy, friendsHub } = usePolishFlags();
+  const { homeHierarchy, friendsHub } = releaseExperience;
   const modes = HOME_PRIMARY_MATCH_MODES.filter((mode) => showMultiplayer || mode !== 'live_online').map((mode) => getMatchModeDefinition(mode));
   const dailyDetail = dailyChallenge.completed
     ? `Beaten today in ${dailyChallenge.bestTurnCount ?? 0} turns.`

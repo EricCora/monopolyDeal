@@ -18,7 +18,7 @@ import { getRentAmount } from '../../engine/core';
 import { CENTRE, PILE_GAP, VIEWER_AREA, VIEWER_PILL, pileGrid, tableFrame, tableSeats, type Point } from '../table/seatLayout';
 import { CardFlights } from '../components/CardFlights';
 import { TableScoreboard } from '../table/TableScoreboard';
-import { usePolishFlags } from '../polishFlags';
+import { releaseExperience } from '../releaseExperience';
 import { resolveCardFeedback, type CardFeedback } from '../table/cardFeedback';
 import '../table/cardFeedback.css';
 import { cardSummary } from '../cards';
@@ -553,8 +553,8 @@ export function GameTableScreen({
   onNavigateHome,
 }: GameTableScreenProps) {
   const variant: GameVariant = game.variant ?? 'classic';
-  const showScoreboard = usePolishFlags().tableScoreboard;
-  const cardFeedbackPolished = usePolishFlags().cardFeedback;
+  const showScoreboard = releaseExperience.tableScoreboard;
+  const cardFeedbackPolished = releaseExperience.cardFeedback;
   const over = isGameOver(game);
   const isMultiplayer = mode === 'multiplayer';
   const multiplayerUiState = multiplayerConnectionUiState ?? 'connected';
@@ -670,7 +670,7 @@ export function GameTableScreen({
   const seatedOpponents = game.players.map((_, offset) => game.players[(bottomIndex + offset) % game.players.length]).slice(1);
   const revealedPlayerIdMatches = isMultiplayer || revealedPlayerId === prompt.playerId;
   const isViewersPrompt = Boolean(!replayBar && viewer && prompt.playerId === viewer.id && !over.done && revealedPlayerIdMatches);
-  const rentFlow = usePolishFlags().rentFlow && !replayBar;
+  const rentFlow = releaseExperience.rentFlow && !replayBar;
   const rentContext = rentFlow ? pendingRentContext(game.pending) : null;
   const rentResult = rentFlow && !over.done ? rentResultText(game.history) : null;
   const rentPayers = rentFlow && isViewersPrompt && !inputBlocked && game.pending?.kind === 'rent'

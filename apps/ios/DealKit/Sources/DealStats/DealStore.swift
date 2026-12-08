@@ -62,18 +62,12 @@ public struct Preferences: Codable, Hashable, Sendable {
     public var pausedGameId: String?
     /// On a phone, the game table turns sideways. Off keeps it upright.
     public var landscapeTable = true
-    public var polishTableScoreboard = true
-    public var polishRentFlow = true
-    public var polishCardFeedback = true
-    public var polishHomeHierarchy = true
-    public var polishFriendsHub = true
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case tableStyle, cardBack, reducedEffects, confirmRiskyActions, soundEnabled, hapticsEnabled, coachEnabled
         case hardCoach, customRulesEnabled, onlineName, gamePaused, pausedGameId, landscapeTable
-        case polishTableScoreboard, polishRentFlow, polishCardFeedback, polishHomeHierarchy, polishFriendsHub
     }
 
     /// Every field falls back to its default, so a newer build can add settings freely.
@@ -92,11 +86,6 @@ public struct Preferences: Codable, Hashable, Sendable {
         gamePaused = (try? c.decodeIfPresent(Bool.self, forKey: .gamePaused)) ?? false
         pausedGameId = try? c.decodeIfPresent(String.self, forKey: .pausedGameId)
         landscapeTable = (try? c.decodeIfPresent(Bool.self, forKey: .landscapeTable)) ?? true
-        polishTableScoreboard = (try? c.decodeIfPresent(Bool.self, forKey: .polishTableScoreboard)) ?? true
-        polishRentFlow = (try? c.decodeIfPresent(Bool.self, forKey: .polishRentFlow)) ?? true
-        polishCardFeedback = (try? c.decodeIfPresent(Bool.self, forKey: .polishCardFeedback)) ?? true
-        polishHomeHierarchy = (try? c.decodeIfPresent(Bool.self, forKey: .polishHomeHierarchy)) ?? true
-        polishFriendsHub = (try? c.decodeIfPresent(Bool.self, forKey: .polishFriendsHub)) ?? true
     }
 }
 

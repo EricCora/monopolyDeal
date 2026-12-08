@@ -26,22 +26,16 @@ final class StatsAndStoreTests: XCTestCase {
         return state
     }
 
-    func testExperiencePolishPreferencesDefaultIndependentlyAndPersist() throws {
-        let old = try JSONDecoder().decode(Preferences.self, from: Data(#"{"soundEnabled":false}"#.utf8))
-        XCTAssertTrue(old.polishTableScoreboard)
-        XCTAssertTrue(old.polishRentFlow)
-        XCTAssertTrue(old.polishCardFeedback)
-        XCTAssertTrue(old.polishHomeHierarchy)
-        XCTAssertTrue(old.polishFriendsHub)
-        XCTAssertFalse(old.soundEnabled)
-
-        var edited = old
-        edited.polishTableScoreboard = false
-        edited.polishHomeHierarchy = false
-        edited.polishFriendsHub = false
-        store.savePreferences(edited)
+    func testLegacyPreviewSettingsAreIgnoredWithoutLosingOtherPreferences() throws {
+        let saved = Data(#"{"polishTableScoreboard":false,"polishRentFlow":false,"polishCardFeedback":false,"polishHomeHierarchy":false,"polishFriendsHub":false,"soundEnabled":false,"onlineName":"Tester"}"#.utf8)
+        let upgraded = try JSONDecoder().decode(Preferences.self, from: saved)
+        XCTAssertFalse(upgraded.soundEnabled)
+        XCTAssertEqual(upgraded.onlineName, "Tester")
+        store.savePreferences(upgraded)
         let reopened = DealStore(directory: directory).preferences()
-        XCTAssertEqual(reopened, edited)
+        XCTAssertEqual(reopened, upgraded)
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reopened)) as? [String: Any])
+        XCTAssertFalse(encoded.keys.contains { $0.hasPrefix("polish") })
     }
 
     func testActiveGameSurvivesARestart() {
