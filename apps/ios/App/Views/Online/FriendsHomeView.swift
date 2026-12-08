@@ -192,7 +192,7 @@ struct FriendsHomeView: View {
     private var nearbyPanel: some View {
         modeButton(
             title: "Nearby",
-            detail: "Same room, separate phones. No internet needed.",
+            detail: "Turn on Bluetooth and Wi-Fi on both phones. No internet needed.",
             icon: "antenna.radiowaves.left.and.right",
             id: "friends.nearby"
         ) { app.path.append(.nearby) }

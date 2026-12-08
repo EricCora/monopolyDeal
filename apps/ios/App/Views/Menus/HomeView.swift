@@ -229,7 +229,7 @@ struct HomeView: View {
         Button {
             app.path.append(.nearby)
         } label: {
-            HomeRow(title: "Nearby", detail: "No internet needed", icon: "antenna.radiowaves.left.and.right", accent: style.accent)
+            HomeRow(title: "Nearby", detail: "Bluetooth and Wi-Fi on. No internet needed.", icon: "antenna.radiowaves.left.and.right", accent: style.accent)
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("home.nearby")
