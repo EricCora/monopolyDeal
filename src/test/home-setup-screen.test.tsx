@@ -1,51 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setPolishFlag } from '../ui/polishFlags';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { HomeScreen } from '../ui/screens/HomeScreen';
 import { SetupScreen } from '../ui/screens/SetupScreen';
 
-afterEach(() => {
-  act(() => setPolishFlag('homeHierarchy', true));
-});
-
 describe('Home and setup screens', () => {
-  it('restores the original home when Simpler Home is switched off', () => {
-    setPolishFlag('homeHierarchy', false);
-    render(
-      <HomeScreen
-        error={null}
-        showDailyChallenge
-        dailyChallenge={{
-          targetTurns: 5,
-          completed: false,
-          attempts: 2,
-          bestTurnCount: 6,
-        }}
-        showAchievements
-        achievementSummary={{ unlocked: 4, total: 10 }}
-        showMultiplayer
-        onNewGame={vi.fn()}
-        onStartPracticeGame={vi.fn()}
-        onStartDailyChallenge={vi.fn()}
-        onResumeGame={vi.fn()}
-        onOpenSavedGames={vi.fn()}
-        onOpenStats={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onOpenMultiplayer={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText(/premium tabletop match night/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /start hot seat/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Play with friends' })).toBeInTheDocument();
-    expect(screen.getByLabelText(/quick match facts/i)).toBeInTheDocument();
-    expect(screen.getByText(/2-5/i)).toBeInTheDocument();
-    expect(screen.getByText(/jump back into active tables/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /resume saved game/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/daily challenge summary/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/achievements summary/i)).toBeInTheDocument();
-  });
-
   it('shows the setup snapshot and preserves start flow controls', () => {
     const onPlayerCountChange = vi.fn();
     const onStartMatch = vi.fn();
@@ -129,9 +87,6 @@ describe('The home screen', () => {
     fireEvent.click(screen.getByRole('button', { name: /play this hand/i }));
     expect(onStartDailyChallenge).toHaveBeenCalledTimes(1);
 
-    act(() => setPolishFlag('homeHierarchy', false));
-    expect(deal.compareDocumentPosition(screen.getByRole('button', { name: /new game/i })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole('button', { name: /start daily challenge/i })).toBeInTheDocument();
   });
 
   it('shows the table and makes Resume the main button while a game is in progress', () => {

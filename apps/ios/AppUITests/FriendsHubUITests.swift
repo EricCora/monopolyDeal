@@ -44,7 +44,7 @@ final class FriendsHubUITests: XCTestCase {
         XCTAssertFalse(app.textFields["nearby.name"].exists)
     }
 
-    func testTheHubCanBeTurnedOffIndependently() throws {
+    func testSettingsDoesNotOfferDemoSwitches() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-storeDirectory", "uitest-\(UUID().uuidString)"]
@@ -53,21 +53,17 @@ final class FriendsHubUITests: XCTestCase {
         let settings = app.buttons["home.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
         settings.tap()
-        let toggle = app.switches["settings.friendsHub"]
-        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
-        XCTAssertTrue(toggle.exists)
-        XCTAssertEqual(toggle.value as? String, "1")
-        // SwiftUI exposes the whole settings row as the switch. Tapping the row's
-        // center lands on its inert label; the switch control is on the trailing edge.
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        let off = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [off], timeout: 5), .completed, "The Friends Hub switch must turn off before checking Home")
-        app.navigationBars.buttons.firstMatch.tap()
-
-        let online = app.buttons["home.online"]
-        XCTAssertTrue(online.waitForExistence(timeout: 5))
-        XCTAssertTrue(online.label.contains("Online"))
-        XCTAssertTrue(app.buttons["home.nearby"].exists)
-        XCTAssertTrue(app.buttons["home.newGame"].exists)
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        for _ in 0..<4 where !app.switches["Sound"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.switches["Sound"].exists, "Regular preferences are still available")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Experience Preview")).firstMatch.exists)
+        for label in ["Table Scoreboard", "Rent on the Table", "Card Feedback", "Simpler Home", "Play with Friends Hub", "settings.friendsHub"] {
+            XCTAssertFalse(app.switches[label].exists)
+        }
+        app.navigationBars["Settings"].buttons.firstMatch.tap()
+        let friends = app.buttons["home.online"]
+        XCTAssertTrue(friends.waitForExistence(timeout: 5))
+        XCTAssertTrue(friends.label.contains("Play with friends"))
+        XCTAssertFalse(app.buttons["home.nearby"].exists)
     }
 }

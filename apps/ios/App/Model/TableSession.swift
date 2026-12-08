@@ -265,7 +265,7 @@ final class LocalMatch: TableSession {
             onFeedback(.error)
             return
         }
-        onFeedback(preferences().polishCardFeedback && action.type == .play_to_bank ? .tap : .success)
+        onFeedback(ReleaseExperience.cardFeedback && action.type == .play_to_bank ? .tap : .success)
         errorMessage = nil
         let previousPrompt = prompt?.playerId
         let nextPrompt = Engine.nextPrompt(result.state).playerId

@@ -103,7 +103,7 @@ import { StatsScreen } from './ui/screens/StatsScreen';
 import { MultiplayerScreen } from './ui/screens/MultiplayerScreen';
 import { generatePostGameSharePng, postGameShareFilename } from './ui/share/postGameShare';
 import { useFeedback } from './app/useFeedback';
-import { usePolishFlags } from './ui/polishFlags';
+import { releaseExperience } from './ui/releaseExperience';
 import { useMultiplayerRoom } from './app/useMultiplayerRoom';
 import { resolveMultiplayerFeatureFlags } from './network/multiplayerClient';
 import type { RiskyActionConfirmation, SetupViewModel, ShareStatus } from './ui/types';
@@ -491,7 +491,7 @@ function App() {
   const isPaused = isRetry ? retryPaused : Boolean(game && uiPreferences.gamePaused && uiPreferences.pausedGameId === currentGameId);
   const reduceCelebrationEffects = uiPreferences.reducedEffects;
   const celebrationEnabled = Boolean(postGameSummary && !prefersReducedMotion && !reduceCelebrationEffects);
-  const cardFeedbackPolished = usePolishFlags().cardFeedback;
+  const cardFeedbackPolished = releaseExperience.cardFeedback;
   const { emitFeedback } = useFeedback({
     soundEnabled: uiPreferences.soundEnabled,
     hapticsEnabled: uiPreferences.hapticsEnabled,

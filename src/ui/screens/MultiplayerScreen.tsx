@@ -4,7 +4,7 @@ import { TurnOrderCard } from './TurnOrderCard';
 import { Icon } from '../components/icons';
 import { loadTurnRooms } from '../../persistence/turnRooms';
 import { isTurnRoomCode } from '../../network/roomRouting';
-import { usePolishFlags } from '../polishFlags';
+import { releaseExperience } from '../releaseExperience';
 import { PlayWithFriendsEntry } from './PlayWithFriendsEntry';
 import { canUseTurnPush, enableTurnPush, type TurnPushResult } from '../../network/turnPush';
 
@@ -324,7 +324,7 @@ export function MultiplayerScreen({
   onClearRecoveryNotice,
   onBack,
 }: MultiplayerScreenProps) {
-  const { friendsHub } = usePolishFlags();
+  const { friendsHub } = releaseExperience;
   const unifiedEntry = friendsHub && !session;
   const roomIsTurnBased = roomView?.turnBased ?? (session ? isTurnRoomCode(session.roomCode) : false);
   const screenTitle = unifiedEntry ? 'Play with friends' : friendsHub ? (roomIsTurnBased ? 'Turn-by-turn room' : 'Live room') : 'Online';

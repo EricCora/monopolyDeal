@@ -1,5 +1,14 @@
 import SwiftUI
 
+/// The reviewed experience is shipped, not stored as an app preference.
+enum ReleaseExperience {
+    static let tableScoreboard = true
+    static let rentFlow = true
+    static let cardFeedback = true
+    static let homeHierarchy = true
+    static let friendsHub = true
+}
+
 @main
 struct MonopolyDealApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -37,7 +46,7 @@ struct RootView: View {
                     case .stats: StatsView()
                     case .settings: SettingsView()
                     case .online:
-                        if app.preferences.polishFriendsHub { FriendsHomeView() }
+                        if ReleaseExperience.friendsHub { FriendsHomeView() }
                         else { OnlineHomeView() }
                     case .nearby: NearbyHomeView()
                     }
