@@ -54,3 +54,11 @@ describe('mobile/touch layout contracts', () => {
     expect(cardsCss).toMatch(/\.hand-fan\s*{[\s\S]*width:\s*100%;[\s\S]*max-width:\s*100%;[\s\S]*min-width:\s*0;[\s\S]*box-sizing:\s*border-box;/);
   });
 });
+
+describe('draw-pile card backs', () => {
+  it('offsets only the card wrappers so the Deal mark remains centered inside each card', () => {
+    expect(tableCss).toMatch(/\.table-draw-deck\s*>\s*span\s*\{[^}]*position:\s*absolute;/);
+    expect(tableCss).not.toMatch(/\.table-draw-deck\s+span\s*\{/);
+    expect(cardsCss).toMatch(/\.card-back-frame\s*\{[^}]*display:\s*grid;[^}]*place-items:\s*center;/);
+  });
+});
