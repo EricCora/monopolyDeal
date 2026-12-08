@@ -8,6 +8,7 @@ import UIKit
 /// thumb rests. Your hand fans along the bottom edge, large, and runs off it.
 /// `TableView` supplies the menu, the status cell, the turn buttons and the hand.
 struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: View>: View {
+    @Environment(AppModel.self) private var app
     var session: any TableSession
     var actions: TableActions
     var ui: TableUI
@@ -39,6 +40,12 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
     }
 
     private var needed: Int { session.game.map { Engine.ruleset($0).winCompleteSets } ?? 3 }
+    private func score(for player: PlayerState) -> TableScoreboard.Score? {
+        guard app.preferences.polishTableScoreboard else { return nil }
+        let finished = session.game.map { Engine.isGameOver($0).done } ?? false
+        return TableScoreboard.Score(player, variant: session.variant, needed: needed, finished: finished)
+    }
+
 
     var body: some View {
         GeometryReader { proxy in
@@ -76,9 +83,14 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
 
     // MARK: Opponents
 
+    private var rentPayers: [PlayerId: TableRentFlow.SeatChoice]? {
+        TableRentFlow.choices(session, enabled: app.preferences.polishRentFlow)
+    }
+
     private var opponentStrip: some View {
         HStack(alignment: .top, spacing: 6) {
             ForEach(opponents, id: \.id) { player in
+                let payer = rentPayers?[player.id]
                 OpponentSummary(
                     player: player,
                     variant: session.variant,
@@ -87,9 +99,15 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                     needed: needed,
                     connection: (session as? OnlineMatch)?.view?.players.first { $0.id == player.id },
                     botPlaying: session.botSeatIds.contains(player.id),
-                    compact: true
+                    compact: true,
+                    scoreboard: score(for: player),
+                    rentChoice: payer
                 ) {
-                    ui.inspectedOpponent = player.id
+                    if let payer {
+                        actions.perform(payer.action.action)
+                    } else {
+                        ui.inspectedOpponent = player.id
+                    }
                 }
                 .frame(maxWidth: 230, maxHeight: .infinity, alignment: .top)
             }
@@ -111,7 +129,11 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                     .font(.caption.weight(.heavy))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                SetCountBadge(count: Engine.countCompleteSets(player, session.variant), needed: needed)
+                if let score = score(for: player) {
+                    TableScoreboard(score: score, showLanes: false)
+                } else {
+                    SetCountBadge(count: Engine.countCompleteSets(player, session.variant), needed: needed)
+                }
                 if session.variant == .no_mercy { DebtBadge(player: player) }
             }
             GeometryReader { proxy in
@@ -130,6 +152,8 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                             SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, space: space) { cardId in
                                 if isViewer { actions.tapBoardCard(cardId, in: lane.color) }
                             }
+                            .rentSourceOutline(app.preferences.polishRentFlow && !session.isReplay
+                                && TableRentFlow.pending(session.game?.pending)?.isSource(player, lane, session.variant) == true)
                         }
                     }
                     .padding(.horizontal, 2)

@@ -4,6 +4,7 @@ interface CardFlightsProps {
   /** Changes whenever the game does. Cards are only measured across a change. */
   flightKey: number;
   enabled: boolean;
+  duration?: number;
   className?: string;
   children: ReactNode;
 }
@@ -98,7 +99,7 @@ export class CardFlights extends Component<CardFlightsProps> {
         { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width})`, boxShadow: '0 18px 30px rgba(0,0,0,0.5)' },
         { transform: 'none', boxShadow: '0 2px 4px rgba(0,0,0,0.3)' },
       ],
-      { duration: FLIGHT_MS, easing: EASING },
+      { duration: this.props.duration ?? FLIGHT_MS, easing: EASING },
     );
     const finish = () => {
       element.style.visibility = '';

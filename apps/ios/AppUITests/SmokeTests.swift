@@ -474,7 +474,7 @@ final class GameplayUITests: XCTestCase {
 
     func testMenusOpen() throws {
         launch(seed: 3)
-        for (button, title) in [("home.saved", "Saved Games"), ("home.stats", "Stats"), ("home.settings", "Settings"), ("home.online", "Online")] {
+        for (button, title) in [("home.saved", "Saved Games"), ("home.stats", "Stats"), ("home.settings", "Settings"), ("home.online", "Play with friends")] {
             XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 20), button)
             app.buttons[button].tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), title)
@@ -495,7 +495,12 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Tester")
-        app.buttons["online.host"].tap()
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 1) { tip.tap() }
+        if app.keyboards.firstMatch.exists { app.typeText("\n") }
+        let host = app.buttons["online.host"]
+        for _ in 0..<4 where !host.isHittable { app.swipeUp() }
+        host.tap()
         XCTAssertTrue(app.staticTexts["room.code"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["room.start"].exists)
         app.buttons["room.forget"].tap()

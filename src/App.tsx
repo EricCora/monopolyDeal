@@ -103,6 +103,7 @@ import { StatsScreen } from './ui/screens/StatsScreen';
 import { MultiplayerScreen } from './ui/screens/MultiplayerScreen';
 import { generatePostGameSharePng, postGameShareFilename } from './ui/share/postGameShare';
 import { useFeedback } from './app/useFeedback';
+import { usePolishFlags } from './ui/polishFlags';
 import { useMultiplayerRoom } from './app/useMultiplayerRoom';
 import { resolveMultiplayerFeatureFlags } from './network/multiplayerClient';
 import type { RiskyActionConfirmation, SetupViewModel, ShareStatus } from './ui/types';
@@ -490,6 +491,7 @@ function App() {
   const isPaused = isRetry ? retryPaused : Boolean(game && uiPreferences.gamePaused && uiPreferences.pausedGameId === currentGameId);
   const reduceCelebrationEffects = uiPreferences.reducedEffects;
   const celebrationEnabled = Boolean(postGameSummary && !prefersReducedMotion && !reduceCelebrationEffects);
+  const cardFeedbackPolished = usePolishFlags().cardFeedback;
   const { emitFeedback } = useFeedback({
     soundEnabled: uiPreferences.soundEnabled,
     hapticsEnabled: uiPreferences.hapticsEnabled,
@@ -1574,7 +1576,7 @@ function App() {
       emitFeedback('error');
       return;
     }
-    emitFeedback('success');
+    emitFeedback(cardFeedbackPolished && action.type === 'play_to_bank' ? 'tap' : 'success');
     setError(null);
     const previousPromptPlayerId = prompt?.playerId ?? null;
     const nextPromptPlayerId = getNextPrompt(result.state).playerId;
@@ -1611,7 +1613,7 @@ function App() {
     }
     setGame(result.state);
     if (!isRetry) finalizeIfGameOver(game, result.state);
-  }, [emitFeedback, finalizeIfGameOver, game, isPaused, isRetry, prompt, setGame]);
+  }, [cardFeedbackPolished, emitFeedback, finalizeIfGameOver, game, isPaused, isRetry, prompt, setGame]);
 
   const queueRiskyAction = (
     action: Action,

@@ -11,18 +11,28 @@ struct HomeView: View {
     @State private var showRules = false
 
     private var style: TableTheme { app.preferences.tableStyle }
+    private var polishHome: Bool { app.preferences.polishHomeHierarchy }
 
     var body: some View {
+        let panel = HomePanel.select(activeGame: app.activeGame?.gameState, history: app.history, daily: app.dailyChallenge)
         ZStack {
             TableBackground(style: style)
             GeometryReader { geometry in
                 ScrollView {
                     VStack(spacing: 10) {
-                        Spacer(minLength: 0)
-                        hero
-                        Spacer(minLength: 0)
-                        playButtons
-                        modeList
+                        if polishHome {
+                            HomeWordmark(accent: style.accent)
+                                .padding(.vertical, 5)
+                            playButtons
+                            preview(panel)
+                        } else {
+                            Spacer(minLength: 0)
+                            hero(panel)
+                            Spacer(minLength: 0)
+                            playButtons
+                        }
+                        modeList(panel)
+                        if polishHome { Spacer(minLength: 0) }
                         utilityRow
                             .padding(.top, 8)
                     }
@@ -42,18 +52,23 @@ struct HomeView: View {
 
     // MARK: Top
 
-    private var hero: some View {
+    private func hero(_ panel: HomePanel) -> some View {
         VStack(spacing: 16) {
             HomeWordmark(accent: style.accent)
-            HomePanelView(
-                panel: HomePanel.select(activeGame: app.activeGame?.gameState, history: app.history, daily: app.dailyChallenge),
-                style: style,
-                reduceMotion: reduceMotion || app.preferences.reducedEffects,
-                playDeal: { app.startDailyChallenge() },
-                openStats: { app.path.append(.stats) }
-            )
+            preview(panel)
         }
         .padding(.bottom, 6)
+    }
+
+    private func preview(_ panel: HomePanel) -> some View {
+        HomePanelView(
+            panel: panel,
+            style: style,
+            reduceMotion: reduceMotion || app.preferences.reducedEffects,
+            playDeal: { app.startDailyChallenge() },
+            openStats: { app.path.append(.stats) },
+            dailyAccessibilityValue: polishHome ? dailyDetail : nil
+        )
     }
 
     // MARK: Play
@@ -63,18 +78,20 @@ struct HomeView: View {
     private var playButtons: some View {
         if let active = app.activeGame {
             resumeButton(active)
-            Button {
-                app.path.append(.setup)
-            } label: {
-                Label("New Game", systemImage: "rectangle.on.rectangle")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .dealGlass(interactive: true, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if !polishHome {
+                Button {
+                    app.path.append(.setup)
+                } label: {
+                    Label("New Game", systemImage: "rectangle.on.rectangle")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .dealGlass(interactive: true, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(HomePressStyle())
+                .accessibilityIdentifier("home.newGame")
             }
-            .buttonStyle(HomePressStyle())
-            .accessibilityIdentifier("home.newGame")
         } else {
             Button {
                 app.path.append(.setup)
@@ -102,7 +119,7 @@ struct HomeView: View {
                         .frame(width: 38, height: 38)
                         .background(Circle().fill(Palette.ink))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Resume game")
+                        Text(polishHome ? "Continue game" : "Resume game")
                             .font(.headline.weight(.heavy))
                         Text("\(active.gameState.resolvedVariant.label) · \(active.gameState.players.count) players · Turn \(active.gameState.turnCount)")
                             .font(.footnote.weight(.medium))
@@ -141,15 +158,31 @@ struct HomeView: View {
 
     // MARK: Ways to play
 
-    private var modeList: some View {
-        VStack(spacing: 0) {
+    private func modeList(_ panel: HomePanel) -> some View {
+        let featuredDaily: Bool
+        if case .deal = panel { featuredDaily = true } else { featuredDaily = false }
+        return VStack(spacing: 0) {
+            if polishHome && app.activeGame != nil {
+                Button {
+                    app.path.append(.setup)
+                } label: {
+                    HomeRow(title: "New Game", detail: "Pass and play", icon: "rectangle.on.rectangle", accent: style.accent)
+                }
+                .buttonStyle(HomePressStyle())
+                .accessibilityIdentifier("home.newGame")
+                divider
+            }
             practiceRow
             divider
             onlineRow
-            divider
-            nearbyRow
-            divider
-            dailyRow(app.dailyChallenge)
+            if !app.preferences.polishFriendsHub {
+                divider
+                nearbyRow
+            }
+            if !polishHome || !featuredDaily {
+                divider
+                dailyRow(app.dailyChallenge)
+            }
         }
         .glassPanel(cornerRadius: 18)
     }
@@ -181,7 +214,11 @@ struct HomeView: View {
         Button {
             app.path.append(.online)
         } label: {
-            HomeRow(title: "Online", detail: "Play with friends", icon: "globe", accent: style.accent)
+            if app.preferences.polishFriendsHub {
+                HomeRow(title: "Play with friends", detail: "Join, host or find a nearby table", icon: "person.2.fill", accent: style.accent)
+            } else {
+                HomeRow(title: "Online", detail: "Play with friends", icon: "globe", accent: style.accent)
+            }
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("home.online")
@@ -192,7 +229,7 @@ struct HomeView: View {
         Button {
             app.path.append(.nearby)
         } label: {
-            HomeRow(title: "Nearby", detail: "No internet needed", icon: "antenna.radiowaves.left.and.right", accent: style.accent)
+            HomeRow(title: "Nearby", detail: "Bluetooth and Wi-Fi on. No internet needed.", icon: "antenna.radiowaves.left.and.right", accent: style.accent)
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("home.nearby")
@@ -725,6 +762,14 @@ struct SettingsView: View {
                     Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
                         .accessibilityIdentifier("settings.landscape")
                 }
+            }
+            Section("Experience Preview") {
+                Toggle("Table Scoreboard", isOn: $app.preferences.polishTableScoreboard)
+                Toggle("Rent on the Table", isOn: $app.preferences.polishRentFlow)
+                Toggle("Card Feedback", isOn: $app.preferences.polishCardFeedback)
+                Toggle("Simpler Home", isOn: $app.preferences.polishHomeHierarchy)
+                Toggle("Play with Friends Hub", isOn: $app.preferences.polishFriendsHub)
+                    .accessibilityIdentifier("settings.friendsHub")
             }
             Section("Feedback") {
                 Toggle("Sound", isOn: $app.preferences.soundEnabled)

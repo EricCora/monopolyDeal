@@ -7,6 +7,7 @@ import SwiftUI
 /// laid out on the felt in front of them, turned to face them, so you watch the sets get
 /// built. `TableLayout` says where each seat goes; this scales it to the space given.
 struct PokerTable: View {
+    @Environment(AppModel.self) private var app
     var session: any TableSession
     var actions: TableActions
     var ui: TableUI
@@ -25,7 +26,23 @@ struct PokerTable: View {
         return (1..<game.players.count).map { game.players[(start + $0) % game.players.count] }
     }
 
+    private var rentPayers: [PlayerId: TableRentFlow.SeatChoice]? {
+        TableRentFlow.choices(session, enabled: app.preferences.polishRentFlow)
+    }
+
+    private func isRentSource(_ player: PlayerState, _ lane: BoardLane) -> Bool {
+        app.preferences.polishRentFlow && !session.isReplay
+            && TableRentFlow.pending(session.game?.pending)?.isSource(player, lane, session.variant) == true
+    }
+
     private var needed: Int { session.game.map { Engine.ruleset($0).winCompleteSets } ?? 3 }
+    private var finished: Bool { session.game.map { Engine.isGameOver($0).done } ?? false }
+
+    private func score(for player: PlayerState) -> TableScoreboard.Score? {
+        guard app.preferences.polishTableScoreboard else { return nil }
+        return TableScoreboard.Score(player, variant: session.variant, needed: needed, finished: finished)
+    }
+
 
     var body: some View {
         GeometryReader { proxy in
@@ -76,6 +93,7 @@ struct PokerTable: View {
                         cardWidth: cardWidth,
                         space: space
                     )
+                    .rentSourceOutline(isRentSource(player, lane))
                 }
                 if !player.bank.isEmpty {
                     TablePile(
@@ -111,7 +129,8 @@ struct PokerTable: View {
     }
 
     private func seatPill(_ player: PlayerState) -> some View {
-        SeatPill(
+        let payer = rentPayers?[player.id]
+        return SeatPill(
             player: player,
             variant: session.variant,
             needed: needed,
@@ -119,9 +138,15 @@ struct PokerTable: View {
             isPrompted: session.prompt?.playerId == player.id,
             connection: (session as? OnlineMatch)?.view?.players.first { $0.id == player.id },
             botPlaying: session.botSeatIds.contains(player.id),
-            accent: accent
+            accent: accent,
+            scoreboard: score(for: player),
+            rentChoice: payer
         ) {
-            ui.inspectedOpponent = player.id
+            if let payer {
+                actions.perform(payer.action.action)
+            } else {
+                ui.inspectedOpponent = player.id
+            }
         }
     }
 
@@ -145,6 +170,7 @@ struct PokerTable: View {
                     SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, space: space) { cardId in
                         if isViewer { actions.tapBoardCard(cardId, in: lane.color) }
                     }
+                    .rentSourceOutline(isRentSource(player, lane))
                 }
             }
             .frame(width: area.width * frame.sx)
@@ -163,7 +189,11 @@ struct PokerTable: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            SetCountBadge(count: Engine.countCompleteSets(player, session.variant), needed: needed)
+            if let score = score(for: player) {
+                TableScoreboard(score: score, showLanes: false)
+            } else {
+                SetCountBadge(count: Engine.countCompleteSets(player, session.variant), needed: needed)
+            }
             if session.variant == .no_mercy { DebtBadge(player: player) }
         }
         .padding(.horizontal, 16)
@@ -352,6 +382,8 @@ private struct SeatPill: View {
     var connection: RoomPlayer?
     var botPlaying: Bool
     var accent: Color
+    var scoreboard: TableScoreboard.Score?
+    var rentChoice: TableRentFlow.SeatChoice?
     var onTap: () -> Void
 
     var body: some View {
@@ -362,27 +394,60 @@ private struct SeatPill: View {
                     .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     nameLine
-                    detailLine
+                    if rentChoice != nil {
+                        Text("Charge rent")
+                            .font(.caption2.weight(.heavy))
+                            .foregroundStyle(Palette.gold)
+                    } else if let scoreboard {
+                        TableScoreboard(score: scoreboard)
+                            .accessibilityHidden(true)
+                        if variant == .no_mercy { DebtBadge(player: player) }
+                        if botPlaying {
+                            Text("Bot playing").font(.caption2.weight(.heavy)).foregroundStyle(Palette.gold)
+                        }
+                    } else {
+                        detailLine
+                    }
                 }
             }
             .padding(.leading, 6)
             .padding(.trailing, 12)
             .padding(.vertical, 5)
+            .frame(minHeight: rentChoice == nil ? nil : 44)
             .background(background)
             .overlay(ring)
+            .overlay {
+                if rentChoice != nil {
+                    Capsule().strokeBorder(Palette.gold, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(maxWidth: scoreboard == nil ? nil : 152)
             .fixedSize()
+
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(accessibilitySummary)
-        .accessibilityHint("Shows their whole board")
+        .accessibilityLabel(rentChoice?.label ?? accessibilitySummary)
+        .accessibilityHint(rentChoice == nil ? "Shows their whole board" : "Choose this player to pay rent")
+        .modifier(RentChoiceIdentifier(choice: rentChoice))
     }
 
     private var nameLine: some View {
         HStack(spacing: 4) {
-            Text(player.name)
-                .font(.footnote.weight(.heavy))
-                .foregroundStyle(.white)
-                .lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                Text(player.name)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(player.name)
+                    .lineLimit(scoreboard == nil ? 1 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.footnote.weight(.heavy))
+            .foregroundStyle(.white)
+            // The enclosing seat button already supplies the full spoken name.
+            .accessibilityHidden(true)
+            if scoreboard != nil && !botPlaying {
+                ScoreboardHandCount(count: player.hand.count)
+            }
             if let connection, !connection.connected, !botPlaying {
                 Image(systemName: "wifi.slash")
                     .font(.caption2.weight(.bold))
@@ -396,7 +461,8 @@ private struct SeatPill: View {
     }
 
     private var nearWin: Bool {
-        Engine.countCompleteSets(player, variant) >= max(needed - 1, 1)
+        if let scoreboard { return scoreboard.nearWin }
+        return Engine.countCompleteSets(player, variant) >= max(needed - 1, 1)
     }
 
     private var detailLine: some View {
@@ -441,6 +507,9 @@ private struct SeatPill: View {
             "\(player.hand.count) cards in hand",
             "Bank \(Engine.totalBankValue(player, variant)) dollars",
         ]
+        if let scoreboard {
+            parts = [player.name, scoreboard.spoken(showLanes: true), "\(player.hand.count) cards in hand"]
+        }
         if isCurrent { parts.append("their turn") }
         if variant == .no_mercy, let debts = player.debts?.count, debts > 0 { parts.append("\(debts) debts owed") }
         if let connection, !connection.connected { parts.append("disconnected") }

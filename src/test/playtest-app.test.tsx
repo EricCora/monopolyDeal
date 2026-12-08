@@ -76,13 +76,13 @@ describe('returning to a live room', () => {
   it('opens the multiplayer screen on load', () => {
     saveRecoveryEntry(entry);
     render(<App />);
-    expect(screen.queryByText(/choose your format/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Monopoly Deal Local' })).not.toBeInTheDocument();
   });
 
   it('stays on Home after the player exited that room on purpose', () => {
     saveRecoveryEntry({ ...entry, userExited: true });
     render(<App />);
-    expect(screen.getByText(/choose your format/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Monopoly Deal Local' })).toBeInTheDocument();
   });
 });
 
@@ -124,9 +124,9 @@ describe('live table controls', () => {
 
   async function openTable() {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Ann' } });
-    fireEvent.click(await screen.findByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^play now/i }));
     await screen.findByRole('button', { name: /forget room/i }, { timeout: 4000 });
   }
 

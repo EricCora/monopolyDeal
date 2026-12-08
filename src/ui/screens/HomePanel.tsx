@@ -5,10 +5,11 @@ import { CardView } from '../components/CardView';
 import { Icon } from '../components/icons';
 
 /** The felt panel at the top of home. Mirrors `HomePanelView` in the iOS app. */
-export function HomePanel({ panel, onPlayDaily, onOpenStats }: {
+export function HomePanel({ panel, onPlayDaily, onOpenStats, singleDailyEntry = false }: {
   panel: HomePanelModel;
   onPlayDaily: () => void;
   onOpenStats: () => void;
+  singleDailyEntry?: boolean;
 }) {
   if (panel.kind === 'table') return <LiveTable table={panel.table} />;
 
@@ -30,7 +31,7 @@ export function HomePanel({ panel, onPlayDaily, onOpenStats }: {
         </div>
         <div className="home-felt-foot">
           <span>Win within {panel.targetTurns} turns</span>
-          <button type="button" onClick={onPlayDaily}>Play this hand <Icon name="chevron" /></button>
+          <button type="button" onClick={onPlayDaily} aria-label={singleDailyEntry ? `Play this hand: Daily Challenge. Win within ${panel.targetTurns} turns.` : undefined}>Play this hand <Icon name="chevron" /></button>
         </div>
       </section>
     );

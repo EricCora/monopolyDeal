@@ -33,6 +33,7 @@ struct HomePanelView: View {
     var reduceMotion: Bool
     var playDeal: () -> Void
     var openStats: () -> Void
+    var dailyAccessibilityValue: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -63,9 +64,9 @@ struct HomePanelView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .accessibilityAddTraits(.isHeader)
-        HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion)
+        HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion, fitsCompactWidth: dailyAccessibilityValue != nil)
             .padding(.vertical, 8)
-        HomePanelFooter(text: "Win within \(targetTurns) turns", action: "Play this hand", accent: style.accent, identifier: "home.playDeal", perform: playDeal)
+        HomePanelFooter(text: "Win within \(targetTurns) turns", action: "Play this hand", accent: style.accent, identifier: "home.playDeal", perform: playDeal, spokenAction: dailyAccessibilityValue.map { "Play this hand: Daily Challenge. \($0)" })
     }
 
     @ViewBuilder
@@ -162,6 +163,7 @@ private struct HomePanelFooter: View {
     var accent: Color
     var identifier: String
     var perform: () -> Void
+    var spokenAction: String? = nil
 
     var body: some View {
         let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
@@ -184,6 +186,7 @@ private struct HomePanelFooter: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HomePressStyle())
+                .accessibilityLabel(spokenAction ?? action)
                 .accessibilityIdentifier(identifier)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -197,11 +200,22 @@ private struct HomePanelFooter: View {
 private struct HomeDealtHand: View {
     var cardIds: [String]
     var reduceMotion: Bool
+    var fitsCompactWidth: Bool
     @State private var dealt = false
 
     var body: some View {
-        cards
-            .frame(maxWidth: .infinity)
+        Group {
+            if fitsCompactWidth {
+                GeometryReader { geometry in
+                    let spread = max(26, min(50, (geometry.size.width - 112) / 4))
+                    cards(spread: spread)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+            } else {
+                cards(spread: 50)
+                    .frame(maxWidth: .infinity)
+            }
+        }
             .frame(height: 132, alignment: .top)
             .padding(.top, 4)
             .onAppear { dealt = true }
@@ -213,7 +227,7 @@ private struct HomeDealtHand: View {
             }
     }
 
-    private var cards: some View {
+    private func cards(spread: CGFloat) -> some View {
         ZStack(alignment: .top) {
             ForEach(Array(cardIds.enumerated()), id: \.element) { index, id in
                 let from = Double(index) - Double(cardIds.count - 1) / 2
@@ -222,7 +236,7 @@ private struct HomeDealtHand: View {
                     .shadow(color: .black.opacity(0.4), radius: 8, y: 8)
                     .scaleEffect(landed ? 1 : 0.7)
                     .rotationEffect(.degrees(landed ? from * 8 : -24), anchor: .bottom)
-                    .offset(x: landed ? from * 50 : 0, y: landed ? from * from * 3 : -190)
+                    .offset(x: landed ? CGFloat(from) * spread : 0, y: landed ? from * from * 3 : -190)
                     .opacity(landed ? 1 : 0)
                     .animation(reduceMotion ? nil : .snappy(duration: 0.55).delay(Double(index) * 0.11), value: dealt)
             }

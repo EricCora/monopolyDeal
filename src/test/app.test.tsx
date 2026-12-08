@@ -1419,12 +1419,12 @@ describe('App', () => {
     );
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
 
-    expect(await screen.findByRole('heading', { name: /multiplayer/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Play with friends' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/server url/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/no local server setup required/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/local testing uses a local multiplayer service/i)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /join a friend's game/i })).toBeInTheDocument();
 
     fetchSpy.mockRestore();
   });
@@ -1440,7 +1440,7 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: /multiplayer/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Play with friends' })).toBeInTheDocument();
     expect(screen.getByLabelText(/join code/i)).toHaveValue('ABCDE');
     const metrics = JSON.parse(localStorage.getItem(GROWTH_METRICS_KEY) ?? '{}') as { events?: Record<string, number> };
     expect(metrics.events?.multiplayer_deep_link_opened).toBe(1);
@@ -1448,11 +1448,35 @@ describe('App', () => {
     fetchSpy.mockRestore();
   });
 
+  it.each([
+    ['ABCDE', '/api/multiplayer/rooms/ABCDE/join'],
+    ['TURN42', '/api/turn/api/multiplayer/rooms/TURN42/join'],
+  ])('joins code %s through its existing route without a mode picker', async (code, path) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const joining = String(input).endsWith('/join');
+      return new Response(JSON.stringify(joining ? { error: 'room_not_found' } : { ok: true }), {
+        status: joining ? 404 : 200, headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
+      fireEvent.change(screen.getByLabelText(/join code/i), { target: { value: code } });
+      fireEvent.click(screen.getByRole('button', { name: 'Join game' }));
+      await waitFor(() => {
+        const requests = fetchSpy.mock.calls.filter(([input, init]) => String(input).endsWith('/join') && init?.method === 'POST');
+        expect(requests.map(([input]) => new URL(String(input), window.location.origin).pathname)).toEqual([path]);
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('shows local troubleshooting guidance when multiplayer health check fails', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network_unavailable'));
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
 
     expect(await screen.findByText(/multiplayer server not reachable at/i)).toBeInTheDocument();
     expect(screen.getByText(/run npm run dev:lan:all/i)).toBeInTheDocument();
@@ -1516,9 +1540,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     const copyInviteButton = await screen.findByRole('button', { name: /copy invite link/i });
     expect(screen.getByText(/^You$/)).toBeInTheDocument();
     await waitFor(() => {
@@ -1594,9 +1618,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     await waitFor(() => {
       expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/api/multiplayer/dev/lan-origins'))).toBe(true);
     });
@@ -1666,9 +1690,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     await waitFor(() => {
       expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/api/multiplayer/dev/lan-origins'))).toBe(true);
     });
@@ -1780,15 +1804,15 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     await screen.findByRole('heading', { name: /room aaaaa/i });
     fireEvent.click(screen.getByRole('button', { name: /forget room/i }));
-    await screen.findByRole('button', { name: /host multiplayer game/i });
+    await screen.findByRole('button', { name: /^play now/i });
 
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     await screen.findByRole('heading', { name: /room bbbbb/i });
 
     await waitFor(() => {
@@ -1847,9 +1871,9 @@ describe('App', () => {
     vi.spyOn(window, 'prompt').mockReturnValue('1');
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     expect(await screen.findByRole('button', { name: /start from checkpoint/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /start from checkpoint/i }));
@@ -1985,9 +2009,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
 
     expect(await screen.findByRole('heading', { name: /multiplayer table/i })).toBeInTheDocument();
     expect(screen.getByText(/connection: connected/i)).toBeInTheDocument();
@@ -1997,10 +2021,12 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: /forget room/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^nice$/i })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/guest sent a reaction/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /chat/i }));
-    expect(screen.getByLabelText(/recent room activity/i)).toBeInTheDocument();
-    expect(screen.getByText(/guest: wow/i)).toBeInTheDocument();
-    expect(within(screen.getByLabelText(/recent room activity/i)).getByText(/checkpoint saved/i)).toBeInTheDocument();
+    const chatToggle = screen.getByRole('button', { name: /^chat\b/i, expanded: false });
+    fireEvent.click(chatToggle);
+    const chat = await screen.findByRole('dialog', { name: /room chat/i });
+    const recentActivity = await within(chat).findByLabelText(/recent room activity/i);
+    expect(within(recentActivity).getByText(/guest: wow/i)).toBeInTheDocument();
+    expect(within(recentActivity).getByText(/checkpoint saved/i)).toBeInTheDocument();
     expect(screen.getByText(/chat rail is covering live chatter/i)).toBeInTheDocument();
     expect(within(screen.getByLabelText(/^room watch$/i)).queryByText(/checkpoint saved/i)).not.toBeInTheDocument();
     expect(within(screen.getByLabelText(/^room watch summary$/i)).getByText(/connection/i)).toBeInTheDocument();
@@ -2066,9 +2092,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     expect(await screen.findByRole('heading', { name: /multiplayer table/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /rules reference/i }));
@@ -2134,9 +2160,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     const winnerDialog = await screen.findByRole('dialog', { name: /multiplayer winner/i });
     expect(winnerDialog).toBeInTheDocument();
     expect(within(winnerDialog).getByRole('button', { name: /exit match/i })).toBeInTheDocument();
@@ -2205,9 +2231,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
 
     await waitFor(() => {
       expect(screen.getAllByText(/host disconnected\. room is paused until reconnect or timeout/i).length).toBeGreaterThan(0);
@@ -2276,20 +2302,22 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     expect(await screen.findByRole('heading', { name: /multiplayer table/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /exit match/i }));
     expect(await screen.findByRole('heading', { name: /monopoly deal local/i })).toBeInTheDocument();
     expect(localStorage.getItem('monopolyDeal.multiplayerRecovery.v1')).toContain('ABCDE');
 
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
-    expect(await screen.findByRole('heading', { name: /multiplayer/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
+    // Exit keeps the session, so reopening goes straight back to the live lobby.
+    expect(await screen.findByRole('heading', { name: 'Live room' })).toBeInTheDocument();
     expect(screen.getByText(/room abcde/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /forget room/i }));
-    expect(await screen.findByRole('button', { name: /host multiplayer game/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Play with friends' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^play now/i })).toBeInTheDocument();
     expect(localStorage.getItem('monopolyDeal.multiplayerRecovery.v1')).toBeNull();
 
     fetchSpy.mockRestore();
@@ -2355,9 +2383,9 @@ describe('App', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
-    fireEvent.click(screen.getByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     await screen.findByRole('heading', { name: /room abcde/i });
 
     fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
@@ -2392,7 +2420,7 @@ describe('App', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /host multiplayer game/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^play now/i })).toBeInTheDocument();
     });
     expect(screen.queryByRole('heading', { name: /room abcde/i })).not.toBeInTheDocument();
     expect(localStorage.getItem('monopolyDeal.multiplayerRecovery.v1')).toBeNull();

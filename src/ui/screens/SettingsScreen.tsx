@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { UiPreferencesV1 } from '../../persistence/storage';
 import { Icon } from '../components/icons';
 import { feedbackMailtoUrl } from '../feedbackMail';
+import { polishOptions, setPolishFlag, usePolishFlags } from '../polishFlags';
 import { ReportSettingsSection } from '../report/ReportButton';
 import { cardBackOptions, tableStyleOptions } from '../unlockables';
 
@@ -57,6 +58,7 @@ export function SettingsScreen({
   onClearStatsData,
   onBack,
 }: SettingsScreenProps) {
+  const polish = usePolishFlags();
   const statusMessage = devStatusMessage(devSeedStatus);
   const [experimentalOpen, setExperimentalOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -132,6 +134,15 @@ export function SettingsScreen({
         <div className="settings-grid">
           {renderToggle('Reduce Effects', uiPreferences.reducedEffects, onToggleReducedEffects)}
           {renderToggle('High Contrast Mode', uiPreferences.highContrast, onToggleHighContrast)}
+        </div>
+      </section>
+
+      <section className="settings-section" aria-label="Experience preview settings">
+        <h3>Experience Preview</h3>
+        <div className="settings-grid">
+          {polishOptions.map(([key, label]) => (
+            <div key={key}>{renderToggle(label, polish[key], (enabled) => setPolishFlag(key, enabled))}</div>
+          ))}
         </div>
       </section>
 

@@ -3,6 +3,9 @@ import type { BotChange } from '../../network/roomFeatures';
 import { TurnOrderCard } from './TurnOrderCard';
 import { Icon } from '../components/icons';
 import { loadTurnRooms } from '../../persistence/turnRooms';
+import { isTurnRoomCode } from '../../network/roomRouting';
+import { usePolishFlags } from '../polishFlags';
+import { PlayWithFriendsEntry } from './PlayWithFriendsEntry';
 import { canUseTurnPush, enableTurnPush, type TurnPushResult } from '../../network/turnPush';
 
 const DEFAULT_SPEED_SECONDS = 45;
@@ -321,6 +324,10 @@ export function MultiplayerScreen({
   onClearRecoveryNotice,
   onBack,
 }: MultiplayerScreenProps) {
+  const { friendsHub } = usePolishFlags();
+  const unifiedEntry = friendsHub && !session;
+  const roomIsTurnBased = roomView?.turnBased ?? (session ? isTurnRoomCode(session.roomCode) : false);
+  const screenTitle = unifiedEntry ? 'Play with friends' : friendsHub ? (roomIsTurnBased ? 'Turn-by-turn room' : 'Live room') : 'Online';
   const [now, setNow] = useState(() => Date.now());
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const [inviteResolution, setInviteResolution] = useState<{
@@ -360,7 +367,10 @@ export function MultiplayerScreen({
     return () => window.clearTimeout(timer);
   }, [copyNotice]);
 
-  const [turnRooms] = useState(() => (typeof localStorage === 'undefined' ? [] : loadTurnRooms()));
+  const [legacyTurnRooms] = useState(() => loadTurnRooms());
+  // Resume the most recently stored seats, including ones added since this screen opened.
+  const savedTurnRooms = useMemo(() => session ? [] : loadTurnRooms(), [session]);
+  const turnRooms = unifiedEntry ? savedTurnRooms : legacyTurnRooms;
   const [pushStatus, setPushStatus] = useState<TurnPushResult | null>(null);
   const enableNotifications = async () => {
     if (!session) return;
@@ -609,13 +619,27 @@ export function MultiplayerScreen({
     return `Waiting on ready check for ${names}.`;
   }, [roomView, selectedPreset]);
 
+  const roomStatus = (
+    <>
+      {reconnectUiBannerText ? <p className="setup-subtitle">{reconnectUiBannerText}</p> : null}
+      {runtimeStateBannerText ? <p className="setup-subtitle">{runtimeStateBannerText}</p> : null}
+      {showDevStatusChip ? (
+        <p className="setup-subtitle">
+          Dev status: reconnect policy active | version guard active | disconnect pause policy active | transport {reconnectDiagnostics?.transportMode ?? 'http_fallback'} | live updates {pushState} | room runtime {roomView?.roomRuntimeState ?? 'n/a'}
+        </p>
+      ) : null}
+    </>
+  );
+
   return (
     <section className="panel setup-screen multiplayer-screen card-enter">
       <header className="menu-nav">
         <button type="button" className="icon-button" onClick={onBack} aria-label="Back"><Icon name="back" /></button>
-        <h2 aria-label="Multiplayer Live Room">Online</h2>
+        <h2 aria-label={friendsHub ? undefined : 'Multiplayer Live Room'}>
+          {screenTitle}
+        </h2>
       </header>
-      <div className="multiplayer-screen-head">
+      {!friendsHub ? <div className="multiplayer-screen-head">
         <div className="multiplayer-screen-copy">
           <p className="setup-kicker">Live Online</p>
           <p className="setup-subtitle">
@@ -624,13 +648,7 @@ export function MultiplayerScreen({
               : 'Create or join a private live room with a room code or invite link.'}
           </p>
           <p className="sr-only">Async online rooms and watch seats are planned separately; this screen stays focused on fast private live matches.</p>
-          {reconnectUiBannerText ? <p className="setup-subtitle">{reconnectUiBannerText}</p> : null}
-          {runtimeStateBannerText ? <p className="setup-subtitle">{runtimeStateBannerText}</p> : null}
-          {showDevStatusChip ? (
-            <p className="setup-subtitle">
-              Dev status: reconnect policy active | version guard active | disconnect pause policy active | transport {reconnectDiagnostics?.transportMode ?? 'http_fallback'} | live updates {pushState} | room runtime {roomView?.roomRuntimeState ?? 'n/a'}
-            </p>
-          ) : null}
+          {roomStatus}
         </div>
         <aside className="multiplayer-screen-aside" aria-label="Live room overview">
           <p className="setup-stage-label">Room flow</p>
@@ -643,7 +661,7 @@ export function MultiplayerScreen({
             <span>4 Deal</span>
           </div>
         </aside>
-      </div>
+      </div> : roomStatus}
       {reconnectDebugEnabled && reconnectDiagnostics ? (
         <section className="multiplayer-debug-panel" aria-label="Reconnect diagnostics">
           <h3>Reconnect Debug</h3>
@@ -722,7 +740,21 @@ export function MultiplayerScreen({
             </section>
           ) : null}
 
-          <div className="multiplayer-entry-grid">
+          {unifiedEntry ? (
+            <PlayWithFriendsEntry
+              playerName={playerName}
+              joinCode={joinCode}
+              loading={loading}
+              savedRooms={turnRooms.filter((room) => !(onResumeStoredRoom && canResumeRecovery && room.roomCode === recoveryEntry?.roomCode))}
+              onPlayerNameChange={onPlayerNameChange}
+              onJoinCodeChange={onJoinCodeChange}
+              onJoinRoom={onJoinRoom}
+              onWatchRoom={onWatchRoom}
+              onHostRoom={onHostRoom}
+              onHostTurnRoom={onHostTurnRoom}
+              onOpenTurnRoom={onOpenTurnRoom}
+            />
+          ) : <div className="multiplayer-entry-grid">
             <section className="multiplayer-entry-card" aria-label="Host room">
               <p className="setup-stage-label">Start a room</p>
               <h3>Host Live Room</h3>
@@ -780,7 +812,7 @@ export function MultiplayerScreen({
                 </div>
               </section>
             ) : null}
-          </div>
+          </div>}
         </>
       ) : (
         <div className="multiplayer-room-shell">
@@ -805,7 +837,7 @@ export function MultiplayerScreen({
               <div className="multiplayer-room-summary">
                 <article className="multiplayer-room-summary-item">
                   <p className="multiplayer-room-summary-label">Session</p>
-                  <p className="multiplayer-room-summary-value">Session: Live Online{selectedPreset ? ` · ${selectedPreset.label}` : ''}</p>
+                  <p className="multiplayer-room-summary-value">Session: {friendsHub && roomIsTurnBased ? 'Turn-by-turn' : 'Live Online'}{selectedPreset ? ` · ${selectedPreset.label}` : ''}</p>
                 </article>
                 <article className="multiplayer-room-summary-item">
                   <p className="multiplayer-room-summary-label">Rejoin window</p>

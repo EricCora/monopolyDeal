@@ -183,7 +183,8 @@
   height: 40px;
 }
 
-.table-draw-deck span {
+/* Offset the stack wrappers, not the centering and lettering inside each card. */
+.table-draw-deck > span {
   position: absolute;
   left: calc(var(--i) * 1.2px);
   top: calc(var(--i) * -1.2px);

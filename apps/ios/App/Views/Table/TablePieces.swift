@@ -621,17 +621,25 @@ struct OpponentSummary: View {
     /// In the landscape strip the seats are narrow, so the stars move down a line and
     /// leave the name the whole width.
     var compact = false
+    var scoreboard: TableScoreboard.Score? = nil
+    var rentChoice: TableRentFlow.SeatChoice? = nil
     var onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    PlayerAvatar(name: player.name, isBot: player.controller == .bot || botPlaying)
+                    if scoreboard == nil {
+                        PlayerAvatar(name: player.name, isBot: player.controller == .bot || botPlaying)
+                    }
                     Text(player.name)
                         .font(.footnote.weight(.bold))
                         .foregroundStyle(.white)
-                        .lineLimit(1)
+                        .lineLimit(scoreboard == nil ? 1 : 2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if scoreboard != nil && !botPlaying {
+                        ScoreboardHandCount(count: player.hand.count)
+                    }
                     if botPlaying {
                         Text("Bot playing")
                             .font(.caption2.weight(.heavy))
@@ -645,49 +653,62 @@ struct OpponentSummary: View {
                             .accessibilityLabel("Disconnected")
                     }
                     Spacer(minLength: 0)
-                    if !compact {
+                    if !compact && scoreboard == nil {
                         SetCountBadge(count: Engine.countCompleteSets(player, variant), needed: needed)
                             .accessibilityHidden(true)
                     }
                 }
-                HStack(spacing: compact ? 7 : 10) {
-                    Label("\(player.hand.count)", systemImage: "rectangle.portrait.on.rectangle.portrait.fill")
-                    Label("$\(Engine.totalBankValue(player, variant))", systemImage: "banknote.fill")
+                if rentChoice != nil {
+                    Text("Charge rent")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(Palette.gold)
+                        .lineLimit(1)
+                } else if let scoreboard {
+                    TableScoreboard(score: scoreboard)
+                        .accessibilityHidden(true)
                     if variant == .no_mercy { DebtBadge(player: player) }
-                    Spacer(minLength: 0)
-                    if compact {
-                        let complete: Int = Engine.countCompleteSets(player, variant)
-                        let setsText: String = "\(complete)/\(needed)"
-                        let star: String = complete > 0 ? "star.fill" : "star"
-                        let tint: AnyShapeStyle = complete > 0 ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(SoftWhite(0.8))
-                        Label(setsText, systemImage: star)
-                            .foregroundStyle(tint)
-                            .accessibilityHidden(true)
+                } else {
+                    HStack(spacing: compact ? 7 : 10) {
+                        Label("\(player.hand.count)", systemImage: "rectangle.portrait.on.rectangle.portrait.fill")
+                        Label("$\(Engine.totalBankValue(player, variant))", systemImage: "banknote.fill")
+                        if variant == .no_mercy { DebtBadge(player: player) }
+                        Spacer(minLength: 0)
+                        if compact {
+                            let complete: Int = Engine.countCompleteSets(player, variant)
+                            let setsText: String = "\(complete)/\(needed)"
+                            let star: String = complete > 0 ? "star.fill" : "star"
+                            let tint: AnyShapeStyle = complete > 0 ? AnyShapeStyle(Palette.gold) : AnyShapeStyle(SoftWhite(0.8))
+                            Label(setsText, systemImage: star)
+                                .foregroundStyle(tint)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .labelStyle(TightLabelStyle(compact: compact))
+                    .font(.caption2.weight(.semibold))
+                    // The landscape strip's glass is lighter than the oval's, so its counts go full white.
+                    .foregroundStyle(compact ? AnyShapeStyle(Color.white) : AnyShapeStyle(SoftWhite(0.8)))
+                    if showBoard && hasCardsOnTable {
+                        MiniBoard(player: player, variant: variant)
+                    } else {
+                        SetProgressBar(player: player, variant: variant)
                     }
                 }
-                .labelStyle(TightLabelStyle(compact: compact))
-                .font(.caption2.weight(.semibold))
-                // The landscape strip's glass is lighter than the oval's, so its counts go full white.
-                .foregroundStyle(compact ? AnyShapeStyle(Color.white) : AnyShapeStyle(SoftWhite(0.8)))
-                if showBoard && hasCardsOnTable {
-                    MiniBoard(player: player, variant: variant)
-                } else {
-                    SetProgressBar(player: player, variant: variant)
-                }
             }
-            .padding(9)
+            .padding(scoreboard == nil ? 9 : 6)
+            .frame(minHeight: rentChoice == nil ? nil : 44)
             .dealGlass(
                 tint: isPrompted ? Palette.gold.opacity(0.28) : nil,
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(isCurrent ? Palette.gold.opacity(0.85) : .clear, lineWidth: 1.5)
+                    .strokeBorder(isCurrent || scoreboard?.nearWin == true || rentChoice != nil ? Palette.gold.opacity(0.85) : .clear, lineWidth: rentChoice == nil ? 1.5 : 2)
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(accessibilitySummary)
-        .accessibilityHint("Shows their whole board")
+        .accessibilityLabel(rentChoice?.label ?? accessibilitySummary)
+        .accessibilityHint(rentChoice == nil ? "Shows their whole board" : "Choose this player to pay rent")
+        .modifier(RentChoiceIdentifier(choice: rentChoice))
     }
 }
 
@@ -699,6 +720,9 @@ extension OpponentSummary {
             "\(player.hand.count) cards in hand",
             "Bank \(Engine.totalBankValue(player, variant)) dollars",
         ]
+        if let scoreboard {
+            parts = [player.name, scoreboard.spoken(showLanes: true), "\(player.hand.count) cards in hand"]
+        }
         if variant == .no_mercy, let debts = player.debts?.count, debts > 0 { parts.append("\(debts) debts owed") }
         if let connection, !connection.connected { parts.append("disconnected") }
         return parts.joined(separator: ", ")

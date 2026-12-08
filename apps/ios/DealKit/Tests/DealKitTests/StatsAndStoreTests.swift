@@ -26,6 +26,24 @@ final class StatsAndStoreTests: XCTestCase {
         return state
     }
 
+    func testExperiencePolishPreferencesDefaultIndependentlyAndPersist() throws {
+        let old = try JSONDecoder().decode(Preferences.self, from: Data(#"{"soundEnabled":false}"#.utf8))
+        XCTAssertTrue(old.polishTableScoreboard)
+        XCTAssertTrue(old.polishRentFlow)
+        XCTAssertTrue(old.polishCardFeedback)
+        XCTAssertTrue(old.polishHomeHierarchy)
+        XCTAssertTrue(old.polishFriendsHub)
+        XCTAssertFalse(old.soundEnabled)
+
+        var edited = old
+        edited.polishTableScoreboard = false
+        edited.polishHomeHierarchy = false
+        edited.polishFriendsHub = false
+        store.savePreferences(edited)
+        let reopened = DealStore(directory: directory).preferences()
+        XCTAssertEqual(reopened, edited)
+    }
+
     func testActiveGameSurvivesARestart() {
         let game = Engine.createGame(GameConfig(players: [PlayerConfig(id: "a", name: "Ann"), PlayerConfig(id: "b", name: "Bo")], seed: 3))
         store.saveActiveGame(game, mode: .practice)

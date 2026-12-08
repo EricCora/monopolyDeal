@@ -1,0 +1,34 @@
+.table-scoreboard { display: inline-grid; gap: 2px; max-width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.table-scoreboard-totals, .table-scoreboard-lanes { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; }
+.table-scoreboard-totals { color: #fff; font-size: .7rem; font-weight: 700; line-height: 1.2; }
+.table-scoreboard-totals > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.table-scoreboard-totals svg { width: .75em; height: .75em; }
+.table-scoreboard-sets { color: #ffe0a2; }
+.table-scoreboard-bank b { font-weight: 900; }
+.table-scoreboard-threat { color: #171006; background: #f4ce77; border-radius: 4px; padding: 1px 4px; font-size: .62rem; font-weight: 900; }
+.table-scoreboard-lanes { font-size: .64rem; color: #f1f8f4; line-height: 1.15; font-weight: 750; }
+.table-scoreboard-lanes > span { display: inline-flex; align-items: center; gap: 2px; padding: 1px 3px; border-radius: 3px; background: #101820; border: 1px solid #566871; }
+.table-scoreboard-lanes > span[data-complete] { border-color: #e6ba66; }
+.table-scoreboard-lanes i { flex: 0 0 5px; height: 8px; border-radius: 1px; border: 1px solid #ffffff42; }
+.poker-table .seat-pill.has-table-scoreboard { border-radius: 11px; max-width: min(148px, 43vw); }
+.poker-table .seat-pill.has-table-scoreboard .opponent-open { border-radius: 11px; }
+.poker-table .seat-pill.has-table-scoreboard[data-score-threat] { box-shadow: inset 0 0 0 1.5px #f4ce77, 0 0 13px #f4ce7740; }
+.is-landscape .poker-table .seat-pill.has-table-scoreboard { flex: 1 1 0; min-width: 0; max-width: 230px; padding: 5px 6px; }
+.is-landscape .poker-table .seat-pill.has-table-scoreboard .seat-pill-copy { gap: 3px; }
+@media (max-width: 1000px) {
+  .is-landscape .landscape-strip:has(> :nth-child(3)) .seat-pill.has-table-scoreboard .player-avatar { display: none; }
+}
+@media (max-width: 430px) {
+  .poker-table .seat-pill.has-table-scoreboard { gap: 3px; padding: 4px 6px; }
+}
+
+.table-scoreboard-hand { display: inline-flex; align-items: center; gap: 2px; color: #deebee; font-size: .63rem; font-weight: 700; }
+.table-scoreboard-hand svg { width: .8em; height: .8em; }
+
+/* Absolute pills on the right rail otherwise shrink against the pre-transform edge. */
+.game-table-screen:not(.is-landscape) .poker-table .seat-pill.has-table-scoreboard {
+  box-sizing: border-box;
+  width: min(148px, 40vw);
+}
+.game-table-screen:not(.is-landscape) .poker-table .seat-pill.has-table-scoreboard .seat-pill-copy { flex: 1; }
+.game-table-screen:not(.is-landscape) .poker-table .seat-pill.has-table-scoreboard .player-avatar { flex: 0 0 auto; }

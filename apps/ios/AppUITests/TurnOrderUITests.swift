@@ -15,7 +15,11 @@ final class TurnOrderUITests: XCTestCase {
         }
         app.launch()
 
-        let nearby = app.buttons["home.nearby"]
+        let friends = app.buttons["home.online"]
+        XCTAssertTrue(friends.waitForExistence(timeout: 10))
+        friends.tap()
+        let nearby = app.buttons["friends.nearby"]
+        for _ in 0..<4 where !nearby.isHittable { app.swipeUp() }
         XCTAssertTrue(nearby.waitForExistence(timeout: 10))
         nearby.tap()
         let name = app.textFields["nearby.name"]

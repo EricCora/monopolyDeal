@@ -257,7 +257,8 @@ describe('UI polish items 4, 6, and 7', () => {
 
     render(<GameTableScreen {...base} revealedPlayerId="p1" />);
 
-    expect(screen.getByText('$0')).toBeInTheDocument();
+    const opponent = screen.getByRole('button', { name: /Show Bot's whole board/i });
+    expect(within(opponent.closest('.opponent-summary') as HTMLElement).getByText('$0')).toBeVisible();
     const statusButton = screen.getByRole('button', { name: /Bot is thinking/i });
     expect(within(statusButton).getByText('Bot drew 2 cards.')).toBeInTheDocument();
 
