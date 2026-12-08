@@ -7,6 +7,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 ## Features
 
 - 2 to 5 player local and private-room matches with custom player names
+- Today’s Deal is a seeded solo Classic game against Daily Rival; the web table keeps the turn goal in view
 - Turn flow enforcement (draw, up to 3 plays, discard to 7, pass)
 - Play handling for money, properties, wild cards, and action cards
 - Counter flow with `Just Say No` chains

@@ -2757,6 +2757,7 @@
   display: none;
 }
 
+.is-landscape .table-status-copy small.daily-turn-goal,
 .is-landscape .table-status-copy small.is-against-you {
   display: block;
 }

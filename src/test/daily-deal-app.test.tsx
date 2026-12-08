@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App';
 import { createGame } from '../engine';
-import { loadActiveGame, saveActiveGame } from '../persistence/storage';
+import { loadActiveGame, loadUiPreferences, saveActiveGame, saveUiPreferences } from '../persistence/storage';
 import { defaultDailyChallenge, todayDay } from '../stats';
 import { dailyOpeningHand } from '../stats/homePanel';
 
@@ -27,6 +27,27 @@ describe('Today’s Deal', () => {
     ]);
     expect(loadActiveGame()?.gameState.players[0].hand).toEqual(dailyOpeningHand(challenge.seed));
     expect(loadActiveGame()?.gameState.ruleset?.winCompleteSets).toBe(3);
+  });
+
+  it('ignores the New Game roster and house rules without changing that setup', async () => {
+    const preferences = loadUiPreferences();
+    saveUiPreferences({ ...preferences, experimental: { ...preferences.experimental, customRules: true } });
+    render(<App />);
+    const openSetup = () => fireEvent.click(screen.getByRole('button', { name: /^New Game/i }));
+    openSetup();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Player 2 Name' }), { target: { value: 'Guest' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Win Sets' }), { target: { value: 4 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /Play this hand: Daily Challenge/i }));
+
+    await waitFor(() => expect(loadActiveGame()?.gameState.ruleset?.winCompleteSets).toBe(3));
+    expect(loadActiveGame()?.gameState.players[1].name).toBe('Daily Rival');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Game menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Home', exact: true }));
+    openSetup();
+    expect(screen.getByRole('textbox', { name: 'Player 2 Name' })).toHaveValue('Guest');
+    expect(screen.getByRole('spinbutton', { name: 'Win Sets' })).toHaveValue(4);
   });
 
   it('uses the saved deal’s own turn goal when resuming an older match', () => {

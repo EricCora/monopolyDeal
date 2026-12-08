@@ -91,6 +91,7 @@ interface TableActionHint {
 interface GameTableScreenProps {
   mode?: 'local' | 'multiplayer';
   matchMode?: MatchMode;
+  dailyGoal?: number;
   isRetry?: boolean;
   game: GameState;
   prompt: TurnPrompt;
@@ -457,6 +458,7 @@ function BankFan({ player, variant, startOpen = false }: { player: PlayerState; 
 export function GameTableScreen({
   mode = 'local',
   matchMode = mode === 'multiplayer' ? 'live_online' : 'hot_seat',
+  dailyGoal,
   isRetry = false,
   game,
   prompt,
@@ -754,6 +756,7 @@ export function GameTableScreen({
     }
     return { title: 'Main Step Active', detail: `${activePlayerName} can make ${playsRemaining} more ${playsRemaining === 1 ? 'play' : 'plays'} this turn.`, tone: 'info' };
   }, [disconnectCountdownText, activePlayerName, discardOverLimitCount, game.players, isPaused, mainPhaseExhausted, maxPlaysPerTurn, over.done, pauseReasonText, pendingPayment, playsRemaining, prompt.kind, winnerName]);
+  const dailyGoalText = dailyGoal === undefined ? null : `Daily goal: win by turn ${dailyGoal}`;
   const matchModeLabel = isRetry ? 'Retry Practice' : getMatchModeDefinition(matchMode).tableKicker;
   const leaveLabel = isRetry ? 'Back to Replay' : 'Back to Menu';
   const shieldPlayerName = game.players.find((player) => player.id === prompt.playerId)?.name ?? prompt.playerId;
@@ -1592,7 +1595,7 @@ export function GameTableScreen({
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}
           onClick={() => setLogOpen(true)}
-          aria-label={`${statusText}${rentResult ? ` ${rentResult}` : ''} Open game log`}
+          aria-label={`${statusText}${rentResult ? ` ${rentResult}` : ''}${dailyGoalText ? ` ${dailyGoalText}.` : ''} Open game log`}
         >
           <span className="table-status-icon"><Icon name={statusIcon(prompt.kind, isViewersPrompt)} /></span>
           {landscape ? (
@@ -1607,6 +1610,7 @@ export function GameTableScreen({
             {landscape && turnClock && !over.done ? <TurnClockPill clock={turnClock} now={clockNow} paused={isPaused} /> : null}
             <span className="table-status-copy">
               <strong>{isRetry && landscape ? `Retry Practice · ${statusText}` : statusText}</strong>
+              {dailyGoalText ? <small className="daily-turn-goal">{dailyGoalText}</small> : null}
               {latestEventLine ? <small className={rentResult ? 'rent-result-line' : latestEventLine.againstYou ? 'is-against-you' : ''} aria-live={rentResult ? 'polite' : undefined}>{latestEventLine.text}</small> : null}
             </span>
           </span>
