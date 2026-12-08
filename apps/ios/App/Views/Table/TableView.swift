@@ -58,7 +58,35 @@ struct TableView: View {
         )
     }
 
+    private var feedbackStamp: CardFeedbackCue.Stamp? {
+        session.game.map { CardFeedbackCue.Stamp($0) }
+    }
+
+    private var tableTransition: Animation? {
+        guard cardsAnimate else { return nil }
+        return .snappy(duration: app.preferences.polishCardFeedback && !session.isReplay ? 0.30 : 0.42)
+    }
+
     var body: some View {
+        presentedTable
+            .onChange(of: session.game?.discardPile.last) { old, new in
+                showSpotlightIfNeeded(previousTop: old, newTop: new)
+            }
+            .onChange(of: viewerCompleteSets) { old, new in
+                if !app.preferences.polishCardFeedback { celebrateIfNeeded(old: old, new: new) }
+            }
+            .onChange(of: feedbackStamp, initial: true) { updateCardFeedback() }
+            .onChange(of: app.preferences.polishCardFeedback) { _, enabled in
+                if !enabled { cardFeedback = nil }
+            }
+            .onChange(of: session.isViewersPrompt) { _, yours in
+                if yours { AccessibilityNotification.Announcement("Your move").post() }
+            }
+            .onChange(of: session.game?.currentPlayerIndex) { ui.handOpen = false }
+            .onChange(of: session.prompt) { resetPromptControls() }
+    }
+
+    private var tableSurface: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > 700
             let landscape = isLandscape(geometry.size)
@@ -101,7 +129,11 @@ struct TableView: View {
         .onDisappear { OrientationLock.tableDisappeared() }
         .onChange(of: app.preferences.landscapeTable) { _, landscape in OrientationLock.setLandscapeTable(landscape) }
         // Every state change animates here, so a bot's or another player's move glides too.
-        .animation(cardsAnimate ? .snappy(duration: app.preferences.polishCardFeedback && !session.isReplay ? 0.30 : 0.42) : nil, value: session.game?.updatedAt)
+        .animation(tableTransition, value: session.game?.updatedAt)
+    }
+
+    private var presentedTable: some View {
+        tableSurface
         .sheet(item: Binding(get: { ui.chooser }, set: { ui.chooser = $0 })) { chooser in
             ChooserSheet(content: chooser, variant: session.variant, confirmRisky: app.preferences.confirmRiskyActions) { option in
                 ui.chooser = nil
@@ -168,32 +200,15 @@ struct TableView: View {
         } message: { confirmation in
             Text(confirmation.preview)
         }
-        .onChange(of: session.game?.discardPile.last) { old, new in
-            showSpotlightIfNeeded(previousTop: old, newTop: new)
-        }
-        .onChange(of: viewerCompleteSets) { old, new in
-            if !app.preferences.polishCardFeedback { celebrateIfNeeded(old: old, new: new) }
-        }
-        .onChange(of: session.game.map(CardFeedbackCue.Stamp.init), initial: true) {
-            updateCardFeedback()
-        }
-        .onChange(of: app.preferences.polishCardFeedback) { _, enabled in
-            if !enabled { cardFeedback = nil }
-        }
-        .onChange(of: session.isViewersPrompt) { _, yours in
-            if yours { AccessibilityNotification.Announcement("Your move").post() }
-        }
-        .onChange(of: session.game?.currentPlayerIndex) {
-            ui.handOpen = false
-        }
-        .onChange(of: session.prompt) {
-            ui.notice = nil
-            ui.chooser = nil
-            ui.selectedCardId = nil
-            ui.coach = nil
-            if case .payment = session.game?.pending {} else { ui.paymentCards = [] }
-            if case .forcedDeal = session.game?.pending {} else { ui.forcedDealGive = nil }
-        }
+    }
+
+    private func resetPromptControls() {
+        ui.notice = nil
+        ui.chooser = nil
+        ui.selectedCardId = nil
+        ui.coach = nil
+        if case .payment = session.game?.pending {} else { ui.paymentCards = [] }
+        if case .forcedDeal = session.game?.pending {} else { ui.forcedDealGive = nil }
     }
 
     // MARK: Layouts
