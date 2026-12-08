@@ -1,10 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setPolishFlag } from '../ui/polishFlags';
 import { HomeScreen } from '../ui/screens/HomeScreen';
 import { SetupScreen } from '../ui/screens/SetupScreen';
 
+afterEach(() => {
+  act(() => setPolishFlag('homeHierarchy', true));
+});
+
 describe('Home and setup screens', () => {
-  it('keeps the flagship hero actions and utility tools visible on the home screen', () => {
+  it('restores the original home when Simpler Home is switched off', () => {
+    setPolishFlag('homeHierarchy', false);
     render(
       <HomeScreen
         error={null}
@@ -113,10 +119,19 @@ describe('The home screen', () => {
     const onStartDailyChallenge = vi.fn();
     render(<HomeScreen {...props} onStartDailyChallenge={onStartDailyChallenge} panel={{ kind: 'deal', day: '2026-12-03', hand: ['money_1#5', 'sly_deal#1'], targetTurns: 12 }} />);
 
-    expect(screen.getByRole('region', { name: "Today's deal" })).toHaveTextContent('Thu, Dec 3');
+    const deal = screen.getByRole('region', { name: "Today's deal" });
+    expect(deal).toHaveTextContent('Thu, Dec 3');
     expect(screen.getByRole('img', { name: /sly deal/i })).toBeInTheDocument();
+    const start = screen.getByRole('button', { name: /new game/i });
+    expect(start.compareDocumentPosition(deal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /resume saved game/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /daily challenge/i })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /play this hand/i }));
     expect(onStartDailyChallenge).toHaveBeenCalledTimes(1);
+
+    act(() => setPolishFlag('homeHierarchy', false));
+    expect(deal.compareDocumentPosition(screen.getByRole('button', { name: /new game/i })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: /start daily challenge/i })).toBeInTheDocument();
   });
 
   it('shows the table and makes Resume the main button while a game is in progress', () => {
@@ -135,7 +150,11 @@ describe('The home screen', () => {
 
     expect(screen.getByRole('listitem', { name: 'You: 1 card, $7 bank, properties in Red, 1 of 3 sets' })).toBeInTheDocument();
     const resume = screen.getByRole('button', { name: /resume saved game/i });
+    expect(resume).toHaveTextContent('Continue game');
     expect(resume).toHaveTextContent('Classic · 2 players · Turn 7');
+    const table = screen.getByRole('region', { name: 'Your table' });
+    expect(resume.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: /start daily challenge/i })).toBeInTheDocument();
     fireEvent.click(resume);
     expect(onResumeGame).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: /new game/i })).toBeInTheDocument();

@@ -538,3 +538,20 @@
     max-width: 72px;
   }
 }
+
+/* Keep the primary game action above the fold; the felt is a preview, not the start menu. */
+.home-screen.has-play-hierarchy .home-hero {
+  flex: 0 0 auto;
+  gap: 12px;
+  padding-bottom: 0;
+}
+
+.home-screen.has-play-hierarchy .home-utility {
+  margin-top: auto;
+}
+
+/* Preserve the original card width while tightening the fan on compact phones. */
+.home-screen.has-play-hierarchy .home-dealt > span {
+  --hand-spread: clamp(26px, calc((100vw - 190px) / 4), 50px);
+  transform: translateX(calc(-50% + var(--from) * var(--hand-spread))) translateY(calc(var(--from) * var(--from) * 3px)) rotate(calc(var(--from) * 8deg));
+}

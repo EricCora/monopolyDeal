@@ -187,6 +187,7 @@ Use the `Settings` screen from Home (or the in-game top bar) to control:
 - Text scale (`normal` / `large`)
 - Table density (`cozy` / `compact`)
 - Risky action confirmations on/off
+- Experience Preview: independently turn Table Scoreboard, Rent on the Table, Card Feedback, and Simpler Home on or off. Off restores that feature’s previous presentation without changing your saves or other switches.
 - Rules hint visibility on/off
 - Dev Mode toggle and sample data reseed tools
 - Local data controls (clear match history + lifetime stats + growth telemetry)

@@ -4,6 +4,7 @@ import type { BotDifficulty } from '../../engine/types';
 import type { HomePanelModel } from '../../stats/homePanel';
 import { Icon, type IconName } from '../components/icons';
 import { getMatchModeDefinition, HOME_PRIMARY_MATCH_MODES } from '../experience';
+import { usePolishFlags } from '../polishFlags';
 import { HomePanel } from './HomePanel';
 
 interface HomeScreenProps {
@@ -79,6 +80,7 @@ export function HomeScreen({
   onOpenRules,
 }: HomeScreenProps) {
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const { homeHierarchy } = usePolishFlags();
   const modes = HOME_PRIMARY_MATCH_MODES.filter((mode) => showMultiplayer || mode !== 'live_online').map((mode) => getMatchModeDefinition(mode));
   const dailyDetail = dailyChallenge.completed
     ? `Beaten today in ${dailyChallenge.bestTurnCount ?? 0} turns.`
@@ -88,54 +90,67 @@ export function HomeScreen({
 
   const newGameLabel = 'New Game (Hot Seat): Start Hot Seat';
 
+  const panelView = panel ? (
+    <HomePanel panel={panel} onPlayDaily={onStartDailyChallenge} onOpenStats={onOpenStats} singleDailyEntry={homeHierarchy} />
+  ) : null;
+  const primaryPlay = activeGame ? (
+    <button type="button" className="home-primary is-resume" onClick={onResumeGame} aria-label={homeHierarchy ? 'Continue game: Resume saved game' : 'Resume Saved Game: Continue Game'}>
+      <span className="home-resume-icon" aria-hidden="true"><Icon name="playFill" /></span>
+      <span className="home-copy">
+        <strong>{homeHierarchy ? 'Continue game' : 'Resume game'}</strong>
+        <small>{activeGame.variant === 'no_mercy' ? 'No Mercy' : 'Classic'} · {activeGame.players.length} players · Turn {activeGame.turn}</small>
+      </span>
+      <Icon name="chevron" />
+    </button>
+  ) : (
+    <button type="button" className="home-primary" onClick={onNewGame} aria-label={newGameLabel}>
+      <Icon name="spade" /> New Game
+    </button>
+  );
+
   return (
-    <section className={`home-screen card-enter ${reducedEffects ? 'is-still' : ''}`}>
+    <section className={`home-screen card-enter ${reducedEffects ? 'is-still' : ''} ${homeHierarchy ? 'has-play-hierarchy' : ''}`}>
       <div className="home-hero">
         <div className="home-wordmark" aria-hidden="true">
           <span>MONOPOLY</span>
           <strong>DEAL</strong>
         </div>
         <h1 className="sr-only" aria-label="Monopoly Deal Local">Monopoly Deal</h1>
-        {panel ? <HomePanel panel={panel} onPlayDaily={onStartDailyChallenge} onOpenStats={onOpenStats} /> : null}
+        {homeHierarchy ? primaryPlay : null}
+        {panelView}
       </div>
 
-      <div className="sr-only">
-        <p>Premium Tabletop Match Night</p>
-        <p>Choose your format</p>
-        <div aria-label="Quick match facts">
-          <p>2-5 seats around one device</p>
-          <p>3 card plays each turn</p>
-          <p>Resume: jump back into active tables</p>
-        </div>
-        <ul aria-label="Featured play modes">
-          {modes.map((mode) => <li key={mode.badge}>{mode.badge}: {mode.homeDescription}</li>)}
-        </ul>
-      </div>
-
-      {activeGame ? (
+      {!homeHierarchy ? (
         <>
-          <button type="button" className="home-primary is-resume" onClick={onResumeGame} aria-label="Resume Saved Game: Continue Game">
-            <span className="home-resume-icon" aria-hidden="true"><Icon name="playFill" /></span>
-            <span className="home-copy">
-              <strong>Resume game</strong>
-              <small>{activeGame.variant === 'no_mercy' ? 'No Mercy' : 'Classic'} · {activeGame.players.length} players · Turn {activeGame.turn}</small>
-            </span>
-            <Icon name="chevron" />
-          </button>
-          <button type="button" className="home-secondary" onClick={onNewGame} aria-label={newGameLabel}>
-            <Icon name="cards" /> New Game
-          </button>
+          <div className="sr-only">
+            <p>Premium Tabletop Match Night</p>
+            <p>Choose your format</p>
+            <div aria-label="Quick match facts">
+              <p>2-5 seats around one device</p>
+              <p>3 card plays each turn</p>
+              <p>Resume: jump back into active tables</p>
+            </div>
+            <ul aria-label="Featured play modes">
+              {modes.map((mode) => <li key={mode.badge}>{mode.badge}: {mode.homeDescription}</li>)}
+            </ul>
+          </div>
+          {primaryPlay}
+          {activeGame ? (
+            <button type="button" className="home-secondary" onClick={onNewGame} aria-label={newGameLabel}>
+              <Icon name="cards" /> New Game
+            </button>
+          ) : (
+            <button type="button" className="sr-only" onClick={onResumeGame}>Resume Saved Game</button>
+          )}
         </>
-      ) : (
-        <>
-          <button type="button" className="home-primary" onClick={onNewGame} aria-label={newGameLabel}>
-            <Icon name="spade" /> New Game
-          </button>
-          <button type="button" className="sr-only" onClick={onResumeGame}>Resume Saved Game</button>
-        </>
-      )}
+      ) : null}
 
       <div className="home-list">
+        {homeHierarchy && activeGame ? (
+          <button type="button" className="home-row" onClick={onNewGame} aria-label={newGameLabel}>
+            <ModeRow icon="cards" title="New Game" detail="Pass and play" />
+          </button>
+        ) : null}
         <button type="button" className="home-row" onClick={() => setPracticeOpen(true)} aria-label="Practice vs Bots" aria-haspopup="dialog" aria-expanded={practiceOpen}>
           <ModeRow icon="bot" title="Practice" detail="Play against a bot" />
         </button>
@@ -144,7 +159,7 @@ export function HomeScreen({
             <ModeRow icon="globe" title="Online" detail="Play with friends" />
           </button>
         ) : null}
-        {showDailyChallenge ? (
+        {showDailyChallenge && !(homeHierarchy && panel?.kind === 'deal') ? (
           <div aria-label="Daily challenge summary" role="group">
             <button type="button" className="home-row" onClick={onStartDailyChallenge} aria-label={`Start Daily Challenge. ${dailyDetail}`}>
               <ModeRow

@@ -17,6 +17,10 @@ import { playRestriction } from '../../engine/playRestriction';
 import { getRentAmount } from '../../engine/core';
 import { CENTRE, PILE_GAP, VIEWER_AREA, VIEWER_PILL, pileGrid, tableFrame, tableSeats, type Point } from '../table/seatLayout';
 import { CardFlights } from '../components/CardFlights';
+import { TableScoreboard } from '../table/TableScoreboard';
+import { usePolishFlags } from '../polishFlags';
+import { resolveCardFeedback, type CardFeedback } from '../table/cardFeedback';
+import '../table/cardFeedback.css';
 import { cardSummary } from '../cards';
 import { CardView } from '../components/CardView';
 import { Confetti, GoldBurst } from '../components/Effects';
@@ -37,6 +41,8 @@ import { pickNewReaction } from '../table/newReaction';
 import type { PostGameSummary } from '../../stats';
 import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
+import { isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
+import '../table/rentFlow.css';
 import { bankTotal, boardLanes, type BoardLane } from '../table/boardModel';
 import {
   BankStack,
@@ -547,6 +553,8 @@ export function GameTableScreen({
   onNavigateHome,
 }: GameTableScreenProps) {
   const variant: GameVariant = game.variant ?? 'classic';
+  const showScoreboard = usePolishFlags().tableScoreboard;
+  const cardFeedbackPolished = usePolishFlags().cardFeedback;
   const over = isGameOver(game);
   const isMultiplayer = mode === 'multiplayer';
   const multiplayerUiState = multiplayerConnectionUiState ?? 'connected';
@@ -594,6 +602,8 @@ export function GameTableScreen({
   const [panelChoices, setPanelChoices] = useState<{ cardId: string; title: string; choices: PanelChoice[] } | null>(null);
   const [moveWildCardId, setMoveWildCardId] = useState<string | null>(null);
   const [spotlight, setSpotlight] = useState<{ id: number; cardId: string; playerName: string } | null>(null);
+  const [cardFeedback, setCardFeedback] = useState<CardFeedback | null>(null);
+  const lastFeedbackGame = useRef(game);
   const [setBanner, setSetBanner] = useState<{ token: number; text: string } | null>(null);
   const [noStamp, setNoStamp] = useState<{ id: number; playerName: string } | null>(null);
   const [flyingReactions, setFlyingReactions] = useState<Array<{ id: number; emoji: string; x: number; y: number; dx: number; dy: number }>>([]);
@@ -660,6 +670,28 @@ export function GameTableScreen({
   const seatedOpponents = game.players.map((_, offset) => game.players[(bottomIndex + offset) % game.players.length]).slice(1);
   const revealedPlayerIdMatches = isMultiplayer || revealedPlayerId === prompt.playerId;
   const isViewersPrompt = Boolean(!replayBar && viewer && prompt.playerId === viewer.id && !over.done && revealedPlayerIdMatches);
+  const rentFlow = usePolishFlags().rentFlow && !replayBar;
+  const rentContext = rentFlow ? pendingRentContext(game.pending) : null;
+  const rentResult = rentFlow && !over.done ? rentResultText(game.history) : null;
+  const rentPayers = rentFlow && isViewersPrompt && !inputBlocked && game.pending?.kind === 'rent'
+    ? rentSeatActions(game.pending.payload, legalActions, seatedOpponents.map((player) => player.id))
+    : null;
+  // Shift focus once when the local player's rent card opens a payer choice. A
+  // loaded/reconnected choice or a seat the player already focused is left alone.
+  const rentPickerKey = rentPayers && game.pending?.kind === 'rent'
+    ? `${game.createdAt}:${game.pending.payload.actionCardId}`
+    : null;
+  const previousRentPickerRef = useRef(rentPickerKey);
+  const previousRentPendingRef = useRef(game.pending);
+  useEffect(() => {
+    const previousKey = previousRentPickerRef.current;
+    const previousPending = previousRentPendingRef.current;
+    previousRentPickerRef.current = rentPickerKey;
+    previousRentPendingRef.current = game.pending;
+    if (!rentPickerKey || previousKey || previousPending?.kind === 'rent') return;
+    if (document.activeElement?.closest('.is-rent-payer')) return;
+    screenRef.current?.querySelector<HTMLButtonElement>('.is-rent-payer .opponent-open')?.focus({ preventScroll: true });
+  }, [game.pending, rentPickerKey]);
 
   const selectionTargetCardIds = useMemo(() => {
     const targets = new Set<string>();
@@ -896,11 +928,30 @@ export function GameTableScreen({
   useEffect(() => {
     const previous = previousSetsRef.current;
     previousSetsRef.current = { viewerId, count: viewerCompleteSets };
-    if (previous.viewerId !== viewerId || viewerCompleteSets <= previous.count) return undefined;
+    if (cardFeedbackPolished || previous.viewerId !== viewerId || viewerCompleteSets <= previous.count) return undefined;
     onFeedback?.('win');
     setSetBanner({ token: Date.now(), text: `Set complete! ${viewerCompleteSets} of ${winCompleteSets}` });
     return undefined;
-  }, [onFeedback, viewerCompleteSets, viewerId, winCompleteSets]);
+  }, [cardFeedbackPolished, onFeedback, viewerCompleteSets, viewerId, winCompleteSets]);
+
+  useEffect(() => {
+    const previous = lastFeedbackGame.current;
+    lastFeedbackGame.current = game;
+    if (!cardFeedbackPolished || replayBar || over.done) {
+      setCardFeedback(null);
+      return;
+    }
+    const cue = resolveCardFeedback(previous, game);
+    if (!cue) return;
+    setCardFeedback(cue);
+    onFeedback?.(cue.kind === 'transfer' ? 'steal' : 'set');
+  }, [cardFeedbackPolished, game, onFeedback, over.done, replayBar]);
+
+  useEffect(() => {
+    if (!cardFeedback) return undefined;
+    const timer = window.setTimeout(() => setCardFeedback(null), cardFeedback.kind === 'transfer' ? 1550 : 1250);
+    return () => window.clearTimeout(timer);
+  }, [cardFeedback]);
 
   useEffect(() => {
     if (!setBanner) return undefined;
@@ -989,10 +1040,15 @@ export function GameTableScreen({
 
   const statusText = (() => {
     if (over.done) return winnerName ? `${winnerName} won the match.` : 'Match complete.';
+    if (rentContext) {
+      const label = rentContextLabel(rentContext);
+      if (!isViewersPrompt) return `${label} · Waiting for ${activePlayerName}`;
+      return rentPayers ? `${label} · Choose a player` : label;
+    }
     if (!isViewersPrompt) {
       const thinking = game.players.find((player) => player.id === prompt.playerId && player.controller === 'bot');
       if (thinking) return `${thinking.name} is thinking…`;
-      if (latestEvent && viewer) return readable(latestEvent.message);
+      if (latestEvent && viewer && !rentResult) return readable(latestEvent.message);
       return `Waiting for ${shieldPlayerName}.`;
     }
     if (prompt.kind === 'draw') return 'Draw to start your turn.';
@@ -1013,7 +1069,7 @@ export function GameTableScreen({
   })();
 
   const botThinking = !isViewersPrompt && Boolean(game.players.find((player) => player.id === prompt.playerId && player.controller === 'bot'));
-  const latestEventLine = !over.done && (isViewersPrompt || botThinking) && latestEvent
+  const latestEventLine = rentResult ? { text: rentResult, againstYou: false } : !rentContext && !over.done && (isViewersPrompt || botThinking) && latestEvent
     ? {
         text: readable(latestEvent.message),
         againstYou: latestEvent.details?.kind === 'property_steal' && latestEvent.details.targetPlayerId === viewerId,
@@ -1078,7 +1134,10 @@ export function GameTableScreen({
 
   const laneClassFor = (playerId: string, color: PropertyColor) => {
     const key = `property:${playerId}:${color}`;
-    return transitionTargetKey === key ? `is-transition-target transition-tone-${transitionTargetTone ?? 'property'}` : '';
+    const landing = transitionTargetKey === key ? `is-transition-target transition-tone-${transitionTargetTone ?? 'property'}` : '';
+    if (!cardFeedbackPolished || cardFeedback?.color !== color) return landing;
+    if (cardFeedback.ownerId === playerId) return `${landing} feedback-lane-arrived`;
+    return landing;
   };
 
   const renderLanes = (player: PlayerState, compact: boolean, seatLabel?: (lane: BoardLane) => string) => {
@@ -1093,7 +1152,7 @@ export function GameTableScreen({
           lane={lane}
           variant={variant}
           compact={compact}
-          extraClassName={laneClassFor(player.id, lane.color)}
+          extraClassName={`${laneClassFor(player.id, lane.color)} ${isRentSourceLane(rentContext, player, lane, variant) ? 'is-rent-source' : ''}`}
           laneRef={firstOfColor ? (node) => { propertyLaneByKeyRef.current[`${player.id}:${lane.color}`] = node; } : undefined}
           behavior={propertyBehavior(player)}
           onInspect={setInspectedCardId}
@@ -1173,17 +1232,28 @@ export function GameTableScreen({
     const bank = bankTotal(player, variant);
     const completeSets = getSetCompletionCount(player, variant);
     const nearWin = !over.done && completeSets >= Math.max(winCompleteSets - 1, 1);
+    const payer = rentPayers?.get(player.id);
     return (
         <div
-          className={`player opponent-summary seat-pill ${isPrompted ? 'is-prompted' : ''} ${isCurrent ? 'active' : ''} ${nearWin ? 'is-near-win' : ''} ${stealAlert?.sourcePlayerId === player.id ? 'is-steal-source' : ''} ${stealAlert?.targetPlayerId === player.id ? 'is-steal-target' : ''} ${isMultiplayer && !connected ? 'is-offline-seat' : ''}`}
+          className={`player opponent-summary seat-pill ${isPrompted ? 'is-prompted' : ''} ${isCurrent ? 'active' : ''} ${nearWin ? 'is-near-win' : ''} ${showScoreboard ? 'has-table-scoreboard' : ''} ${payer ? 'is-rent-payer' : ''} ${stealAlert?.sourcePlayerId === player.id ? 'is-steal-source' : ''} ${stealAlert?.targetPlayerId === player.id ? 'is-steal-target' : ''} ${isMultiplayer && !connected ? 'is-offline-seat' : ''}`}
+          data-score-threat={showScoreboard && !over.done && completeSets === winCompleteSets - 1 || undefined}
           data-flip-origin={player.id}
+          data-feedback-source={cardFeedbackPolished && cardFeedback?.fromId === player.id ? true : undefined}
           style={style}
         >
-          <button type="button" className="opponent-open" aria-label={`Show ${player.name}'s whole board`} onClick={() => setInspectedOpponentId(player.id)} />
+          <button
+            type="button"
+            className="opponent-open"
+            aria-label={payer ? `${payer.label} · $${rentContext?.amount}${payer.requiresPropertyTransfer ? ' · May require property' : ''}` : `Show ${player.name}'s whole board`}
+            onClick={() => payer ? onRunAction(payer.action, payer) : setInspectedOpponentId(player.id)}
+          />
           <PlayerAvatar name={player.name} isBot={player.controller === 'bot' || botSeatIds.includes(player.id)} />
           <div className="seat-pill-copy">
             <header className="opponent-head">
               <h3>{player.name}</h3>
+              {showScoreboard && !botSeatIds.includes(player.id) ? (
+                <span className="table-scoreboard-hand" aria-label={`${player.hand.length} cards in hand`} title={`${player.hand.length} cards in hand`}><Icon name="cards" /> {player.hand.length}</span>
+              ) : null}
               {isMultiplayer && !connected && !isTurnBased ? (
                 <span className="opponent-offline" title="Disconnected" role="img" aria-label="Disconnected"><Icon name="wifiOff" /></span>
               ) : null}
@@ -1193,10 +1263,19 @@ export function GameTableScreen({
                 </span>
               ) : null}
             </header>
+            {showScoreboard ? (
+              <>
+                <TableScoreboard player={player} variant={variant} goal={winCompleteSets} finished={over.done} />
+                {payer ? <span className="rent-payer-label">Charge rent</span> : null}
+                {botSeatIds.includes(player.id) ? <span className="opponent-bot-tag">Bot playing</span> : null}
+                {variant === 'no_mercy' ? <DebtBadge player={player} /> : null}
+              </>
+            ) : (
             <p className="opponent-stats">
-              {botSeatIds.includes(player.id)
+              {payer ? <span className="rent-payer-label">Charge rent</span> : null}
+              {!payer && (botSeatIds.includes(player.id)
                 ? <span className="opponent-bot-tag">Bot playing</span>
-                : <span aria-label={`${player.hand.length} cards in hand`}>{player.hand.length} in hand</span>}
+                : <span aria-label={`${player.hand.length} cards in hand`}>{player.hand.length} in hand</span>)}
               {!extra ? (
                 <span className={`opponent-bank-pill ${bank === 0 ? 'is-empty' : ''}`} aria-hidden="true">${bank}</span>
               ) : null}
@@ -1204,9 +1283,10 @@ export function GameTableScreen({
               <SetCountBadge count={completeSets} needed={winCompleteSets} />
               {variant === 'no_mercy' ? <DebtBadge player={player} /> : null}
             </p>
+            )}
             <span className="sr-only">{tags.join(', ')}</span>
           </div>
-          {extra}
+          {!showScoreboard ? extra : null}
         </div>
     );
   };
@@ -1267,7 +1347,9 @@ export function GameTableScreen({
         {renderViewerBoard({ ['--board-card-w' as string]: `${boardCardWidth}px` }, (
           <header className="landscape-board-head">
             <h3>{viewer ? 'Your table' : bottomPlayer.name}</h3>
-            <SetCountBadge count={getSetCompletionCount(bottomPlayer, variant)} needed={winCompleteSets} />
+            {showScoreboard
+              ? <TableScoreboard player={bottomPlayer} variant={variant} goal={winCompleteSets} finished={over.done} showLanes={false} />
+              : <SetCountBadge count={getSetCompletionCount(bottomPlayer, variant)} needed={winCompleteSets} />}
             {variant === 'no_mercy' ? <DebtBadge player={bottomPlayer} /> : null}
           </header>
         ))}
@@ -1314,7 +1396,10 @@ export function GameTableScreen({
             const small = grid.cardWidth < 40 && grid.cardWidth >= 28;
             return (
               <article key={player.id} className="table-seat">
-                {renderSeatPill(player, place(seat.pill))}
+                {renderSeatPill(player, showScoreboard && seat.pill.y < 0
+                  // Anchor the top rail inside the table; a two-line score never grows into the status above it.
+                  ? { ...place(seat.pill), top: 4, transform: 'translateX(-50%)' }
+                  : place(seat.pill))}
                 <div
                   className="seat-piles"
                   style={{
@@ -1354,9 +1439,11 @@ export function GameTableScreen({
           ['--board-card-w' as string]: `${viewerCardWidth}px`,
         })}
 
-        <header className={`player-board-head viewer-pill ${currentPlayer.id === bottomPlayer.id ? 'is-current' : ''}`} style={place(VIEWER_PILL)}>
+        <header className={`player-board-head viewer-pill ${currentPlayer.id === bottomPlayer.id ? 'is-current' : ''}`} style={place(VIEWER_PILL)} data-feedback-source={cardFeedbackPolished && cardFeedback?.fromId === bottomPlayer.id ? true : undefined}>
           <h3>{bottomPlayer.name}</h3>
-          <SetCountBadge count={getSetCompletionCount(bottomPlayer, variant)} needed={winCompleteSets} />
+          {showScoreboard
+            ? <TableScoreboard player={bottomPlayer} variant={variant} goal={winCompleteSets} finished={over.done} showLanes={false} />
+            : <SetCountBadge count={getSetCompletionCount(bottomPlayer, variant)} needed={winCompleteSets} />}
           {variant === 'no_mercy' ? <DebtBadge player={bottomPlayer} /> : null}
         </header>
         </article>
@@ -1393,6 +1480,7 @@ export function GameTableScreen({
   return (
     <section
       ref={screenRef}
+      data-polish-feedback={cardFeedbackPolished || undefined}
       {...tableHold}
       className={`game-table-screen state-${prompt.kind} ${isPaused ? 'is-paused' : ''} ${isMultiplayer ? 'is-live-room' : 'is-local-table'} ${isViewersPrompt ? 'is-your-move' : ''} ${landscape ? 'is-landscape' : ''} ${replayBar ? 'is-replay' : ''}`}
       style={landscape ? { ['--hand-overhang' as string]: `${Math.round(landscapeHandWidth(window.innerHeight) * 1.4 * LANDSCAPE_HAND_OVERHANG)}px` } : undefined}
@@ -1495,12 +1583,12 @@ export function GameTableScreen({
         </section>
       ) : null}
 
-      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled={!reducedMotion}>
+      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled={!reducedMotion} duration={cardFeedbackPolished && !replayBar ? 300 : undefined}>
         <button
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}
           onClick={() => setLogOpen(true)}
-          aria-label={`${statusText} Open game log`}
+          aria-label={`${statusText}${rentResult ? ` ${rentResult}` : ''} Open game log`}
         >
           <span className="table-status-icon"><Icon name={statusIcon(prompt.kind, isViewersPrompt)} /></span>
           {landscape ? (
@@ -1515,7 +1603,7 @@ export function GameTableScreen({
             {landscape && turnClock && !over.done ? <TurnClockPill clock={turnClock} now={clockNow} paused={isPaused} /> : null}
             <span className="table-status-copy">
               <strong>{isRetry && landscape ? `Retry Practice · ${statusText}` : statusText}</strong>
-              {latestEventLine ? <small className={latestEventLine.againstYou ? 'is-against-you' : ''}>{latestEventLine.text}</small> : null}
+              {latestEventLine ? <small className={rentResult ? 'rent-result-line' : latestEventLine.againstYou ? 'is-against-you' : ''} aria-live={rentResult ? 'polite' : undefined}>{latestEventLine.text}</small> : null}
             </span>
           </span>
         </button>
@@ -1603,7 +1691,7 @@ export function GameTableScreen({
         )}
       </CardFlights>
 
-      {viewer && isViewersPrompt && !isPaused && !replayBar ? (
+      {viewer && isViewersPrompt && !isPaused && !replayBar && !rentPayers ? (
         <PromptPanel
           game={game}
           prompt={prompt}
@@ -1654,6 +1742,20 @@ export function GameTableScreen({
           </div>
         ) : null}
       </div>
+
+      {cardFeedbackPolished && cardFeedback && !over.done ? (
+        <div
+          key={cardFeedback.token}
+          className="card-feedback-cue"
+          role="status"
+          data-card-feedback={cardFeedback.kind}
+          data-motion={!reducedMotion}
+        >
+          <Icon name={cardFeedback.kind === 'transfer' ? 'deal_breaker' : 'star'} />
+          <strong>{cardFeedback.title}</strong>
+          <small>{[cardFeedback.route, cardFeedback.amount].filter(Boolean).join(' · ')}</small>
+        </div>
+      ) : null}
 
       {flyingReactions.length > 0 ? (
         <div className="reaction-layer" aria-hidden="true">

@@ -1,0 +1,56 @@
+/* These cues never steal clicks, change table geometry or delay the next input. */
+.card-feedback-cue {
+  position: fixed;
+  z-index: 59;
+  top: 46%;
+  left: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  width: max-content;
+  max-width: min(86vw, 24rem);
+  padding: 8px 14px;
+  border: 1px solid var(--cue-ink);
+  border-radius: 13px;
+  color: var(--cue-ink);
+  background: #171b25;
+  box-shadow: 0 7px 18px #0008, inset 0 1px 0 #ffffff16;
+  --cue-ink: #f8dc93;
+}
+
+.card-feedback-cue[data-card-feedback="transfer"] { --cue-ink: #ffc4a1; }
+.card-feedback-cue > svg { width: 19px; height: 19px; }
+.card-feedback-cue strong { font-size: .90rem; line-height: 1.15; }
+.card-feedback-cue small {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f4f1ec;
+  font-size: .72rem;
+}
+
+.card-feedback-cue[data-motion="true"] { animation: feedback-settle 280ms cubic-bezier(.18,.87,.31,1.08) both; }
+
+@keyframes feedback-settle {
+  from { opacity: 0; transform: translateY(6px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.game-table-screen[data-polish-feedback="true"] .bank-stack.is-transition-target .zone-bank { animation-duration: 240ms; }
+.game-table-screen[data-polish-feedback="true"] .draw-ghost-card.kind-bank { animation-duration: 240ms; opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card-feedback-cue[data-motion="true"] { animation: none; }
+}
+
+.feedback-lane-arrived,
+.game-table-screen [data-feedback-source="true"] {
+  outline: 2px solid #f8dc93;
+  outline-offset: 3px;
+}
+
+.game-table-screen [data-feedback-source="true"] { outline-color: #ffc4a1; }

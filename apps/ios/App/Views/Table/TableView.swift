@@ -13,6 +13,8 @@ struct TableView: View {
     var onLeave: () -> Void
 
     @State private var ui = TableUI()
+    @State private var feedbackPreviousGame: GameState?
+    @State private var cardFeedback: CardFeedbackCue?
     @AppStorage(GodMode.storageKey) private var godMode = false
     @AppStorage(GodMode.ownerKey) private var godModeOwner = ""
     @Namespace private var cardSpace
@@ -25,6 +27,20 @@ struct TableView: View {
     @State private var turnedSideways = false
     @State private var uprightBeforeTurn = false
     #endif
+
+    private var rentContext: TableRentFlow? {
+        guard app.preferences.polishRentFlow, !session.isReplay else { return nil }
+        return TableRentFlow.pending(session.game?.pending)
+    }
+
+    private var rentPayersOnTable: Bool {
+        TableRentFlow.choices(session, enabled: app.preferences.polishRentFlow) != nil
+    }
+
+    private var rentResult: String? {
+        guard app.preferences.polishRentFlow, !session.isReplay, let game = session.game, !Engine.isGameOver(game).done else { return nil }
+        return TableRentFlow.result(game.history)
+    }
 
     private var isRetry: Bool { (session as? LocalMatch)?.isRetry == true }
 
@@ -85,7 +101,7 @@ struct TableView: View {
         .onDisappear { OrientationLock.tableDisappeared() }
         .onChange(of: app.preferences.landscapeTable) { _, landscape in OrientationLock.setLandscapeTable(landscape) }
         // Every state change animates here, so a bot's or another player's move glides too.
-        .animation(cardsAnimate ? .snappy(duration: 0.42) : nil, value: session.game?.updatedAt)
+        .animation(cardsAnimate ? .snappy(duration: app.preferences.polishCardFeedback && !session.isReplay ? 0.30 : 0.42) : nil, value: session.game?.updatedAt)
         .sheet(item: Binding(get: { ui.chooser }, set: { ui.chooser = $0 })) { chooser in
             ChooserSheet(content: chooser, variant: session.variant, confirmRisky: app.preferences.confirmRiskyActions) { option in
                 ui.chooser = nil
@@ -156,7 +172,13 @@ struct TableView: View {
             showSpotlightIfNeeded(previousTop: old, newTop: new)
         }
         .onChange(of: viewerCompleteSets) { old, new in
-            celebrateIfNeeded(old: old, new: new)
+            if !app.preferences.polishCardFeedback { celebrateIfNeeded(old: old, new: new) }
+        }
+        .onChange(of: session.game.map(CardFeedbackCue.Stamp.init), initial: true) {
+            updateCardFeedback()
+        }
+        .onChange(of: app.preferences.polishCardFeedback) { _, enabled in
+            if !enabled { cardFeedback = nil }
         }
         .onChange(of: session.isViewersPrompt) { _, yours in
             if yours { AccessibilityNotification.Announcement("Your move").post() }
@@ -186,7 +208,7 @@ struct TableView: View {
                 .onAppear(perform: noteUprightLayout)
         }
 
-        if !session.isReplay {
+        if !session.isReplay && !rentPayersOnTable {
             PromptPanel(session: session, actions: actions, ui: ui)
         }
 
@@ -321,7 +343,18 @@ struct TableView: View {
     /// What to do next, or what was just done to you.
     @ViewBuilder
     private var landscapeStatusLine: some View {
-        if let latest = latestEventText, latest.againstYou {
+        if let rentResult {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(statusText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                Text(rentResult)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Palette.gold)
+            }
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+        } else if let latest = latestEventText, latest.againstYou {
             Text(latest.text)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Color(hex: 0xFF9A9E))
@@ -523,7 +556,7 @@ struct TableView: View {
                     if let latest = latestEventText {
                         Text(latest.text)
                             .font(.caption.weight(latest.againstYou ? .bold : .regular))
-                            .foregroundStyle(latest.againstYou ? Color(hex: 0xFF9A9E) : .white.opacity(0.62))
+                            .foregroundStyle(rentResult != nil ? Palette.gold : latest.againstYou ? Color(hex: 0xFF9A9E) : .white.opacity(0.62))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -546,7 +579,8 @@ struct TableView: View {
     /// The most recent thing to happen, so you can see what the last player did.
     /// A property taken from you stands out.
     private var latestEventText: (text: String, againstYou: Bool)? {
-        guard (session.isViewersPrompt || session.thinkingPlayerId != nil), let event = session.game?.history.last else { return nil }
+        if let rentResult { return (rentResult, false) }
+        guard rentContext == nil, (session.isViewersPrompt || session.thinkingPlayerId != nil), let event = session.game?.history.last else { return nil }
         let againstYou = event.details?.kind == "property_steal" && event.details?.targetPlayerId == session.viewerId
         return (displayText(event.message), againstYou)
     }
@@ -567,11 +601,15 @@ struct TableView: View {
 
     private var statusText: String {
         guard let game = session.game, let prompt = session.prompt else { return "Waiting for the game to start." }
+        if let rentContext {
+            if !session.isViewersPrompt { return "\(rentContext.label) · Waiting for \(session.playerName(prompt.playerId))" }
+            return rentContext.label + (rentPayersOnTable ? " · Choose a player" : "")
+        }
         if let thinking = session.thinkingPlayerId {
             return "\(session.playerName(thinking)) is thinking…"
         }
         if !session.isViewersPrompt {
-            if let last = game.history.last, session.viewerId != nil { return displayText(last.message) }
+            if rentResult == nil, let last = game.history.last, session.viewerId != nil { return displayText(last.message) }
             return "Waiting for \(session.playerName(prompt.playerId))."
         }
         switch prompt.kind {
@@ -779,6 +817,21 @@ struct TableView: View {
         }
     }
 
+    private func updateCardFeedback() {
+        let previous = feedbackPreviousGame
+        feedbackPreviousGame = session.game
+        guard app.preferences.polishCardFeedback, !session.isReplay,
+              let previous, let game = session.game else { return }
+        if Engine.isGameOver(game).done {
+            cardFeedback = nil
+            return
+        }
+        guard let cue = CardFeedbackCue.resolve(before: previous, after: game) else { return }
+        app.feedback(cue.kind == .transfer ? .steal : .set)
+        AccessibilityNotification.Announcement("\(cue.title). \(cue.detail)").post()
+        withAnimation(cardsAnimate ? .snappy(duration: 0.27) : nil) { cardFeedback = cue }
+    }
+
     @ViewBuilder
     private func tableMoments(wide: Bool, height: CGFloat) -> some View {
         VStack(spacing: 0) {
@@ -791,7 +844,18 @@ struct TableView: View {
                     JustSayNoStampView(stamp: stamp)
                         .transition(reduceMotion ? .opacity : .scale(scale: 2.2).combined(with: .opacity))
                 }
-                if let banner = ui.setBanner {
+                if app.preferences.polishCardFeedback, let cue = cardFeedback {
+                    CardFeedbackBadge(cue: cue)
+                        .id(cue.id)
+                        .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
+                        .task(id: cue.id) {
+                            do { try await Task.sleep(for: .milliseconds(cue.kind == .transfer ? 1550 : 1250)) }
+                            catch { return }
+                            guard cardFeedback?.id == cue.id else { return }
+                            withAnimation(cardsAnimate ? .easeOut(duration: 0.12) : nil) { cardFeedback = nil }
+                        }
+                }
+                if let banner = ui.setBanner, !app.preferences.polishCardFeedback {
                     ZStack {
                         if cardsAnimate {
                             GoldBurst()
