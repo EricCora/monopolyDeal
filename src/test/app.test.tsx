@@ -2021,10 +2021,12 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: /forget room/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^nice$/i })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/guest sent a reaction/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /chat/i }));
-    expect(screen.getByLabelText(/recent room activity/i)).toBeInTheDocument();
-    expect(screen.getByText(/guest: wow/i)).toBeInTheDocument();
-    expect(within(screen.getByLabelText(/recent room activity/i)).getByText(/checkpoint saved/i)).toBeInTheDocument();
+    const chatToggle = screen.getByRole('button', { name: /^chat\b/i, expanded: false });
+    fireEvent.click(chatToggle);
+    const chat = await screen.findByRole('dialog', { name: /room chat/i });
+    const recentActivity = await within(chat).findByLabelText(/recent room activity/i);
+    expect(within(recentActivity).getByText(/guest: wow/i)).toBeInTheDocument();
+    expect(within(recentActivity).getByText(/checkpoint saved/i)).toBeInTheDocument();
     expect(screen.getByText(/chat rail is covering live chatter/i)).toBeInTheDocument();
     expect(within(screen.getByLabelText(/^room watch$/i)).queryByText(/checkpoint saved/i)).not.toBeInTheDocument();
     expect(within(screen.getByLabelText(/^room watch summary$/i)).getByText(/connection/i)).toBeInTheDocument();
