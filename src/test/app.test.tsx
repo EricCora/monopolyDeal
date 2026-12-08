@@ -2310,9 +2310,11 @@ describe('App', () => {
     expect(localStorage.getItem('monopolyDeal.multiplayerRecovery.v1')).toContain('ABCDE');
 
     fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
-    expect(await screen.findByRole('heading', { name: 'Play with friends' })).toBeInTheDocument();
+    // Exit keeps the session, so reopening goes straight back to the live lobby.
+    expect(await screen.findByRole('heading', { name: 'Live room' })).toBeInTheDocument();
     expect(screen.getByText(/room abcde/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /forget room/i }));
+    expect(await screen.findByRole('heading', { name: 'Play with friends' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /^play now/i })).toBeInTheDocument();
     expect(localStorage.getItem('monopolyDeal.multiplayerRecovery.v1')).toBeNull();
 
