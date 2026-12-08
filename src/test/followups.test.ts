@@ -23,6 +23,16 @@ describe('the daily challenge counts only the daily game', () => {
     expect(applyMatchToDailyChallenge(daily, practice)).toEqual(daily);
   });
 
+  it("doesn't credit an older saved Daily to today's challenge", () => {
+    const daily = ensureTodayDailyChallenge(null);
+    const previous = finished('p1');
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    previous.createdAt = yesterday.getTime();
+    const record = buildMatchRecord(previous, { mode: 'daily_challenge', surface: 'local' });
+    expect(applyMatchToDailyChallenge(daily, record)).toEqual(daily);
+  });
+
   it('counts the daily game', () => {
     const daily = ensureTodayDailyChallenge(null);
     const record = buildMatchRecord(finished('p1'), { mode: 'daily_challenge', surface: 'local' });
