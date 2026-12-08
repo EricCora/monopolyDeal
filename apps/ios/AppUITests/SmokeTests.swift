@@ -502,6 +502,7 @@ final class GameplayUITests: XCTestCase {
         for _ in 0..<4 where !host.isHittable { app.swipeUp() }
         host.tap()
         XCTAssertTrue(app.staticTexts["room.code"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["room.ready"].isHittable, "The host can mark ready without scrolling through room settings")
         XCTAssertTrue(app.buttons["room.start"].exists)
         app.buttons["room.forget"].tap()
         app.buttons["Forget Room"].firstMatch.tap()
