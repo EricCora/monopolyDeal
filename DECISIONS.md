@@ -2,6 +2,10 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-08: Keep Daily Deal independent of New Game setup
+
+The daily hand is a reproducible solo challenge against the easy Daily Rival on standard Classic rules, matching the native start flow. Its seed and opening hand must be independent of local match settings. The challenge target is shown on the web table only while it applies to that daily match. The live lobby puts Ready and Start Match before setup options without changing room protocol or readiness rules.
+
 ## 2026-10-31: Deck exhaustion ends the game
 With no cards in the deck, the discard pile or any hand, nobody can act again. The winner is decided by complete sets, then table value, then seat order. The printed rules don't cover this; seat order keeps the result deterministic.
 

@@ -1,5 +1,9 @@
 # Release Notes
 
+## 2026-12-08: Clearer tables, room setup and Daily Deal
+
+Landscape hands keep card faces in view; compact tables preserve the win goal and local player label. The live lobby shows readiness and Start Match before optional settings. On web, Daily Deal opens against Daily Rival rather than reusing the last local setup, and keeps its turn target visible.
+
 ## 2026-12-03: Rename bots in online rooms
 
 In an online room's lobby, the host can tap a bot's name in the Bots list and type a new one, as on New Game. It works before a match and between matches, on iOS and the web. See `DECISIONS.md`.
