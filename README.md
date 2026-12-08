@@ -17,7 +17,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - Match history and lifetime win stats
 - Dedicated Settings screen for display options and dev tooling
 - The same look and feel as the iOS app: a full-screen felt table, vector cards, glass panels and three table styles
-- A hand you can tap to play from, drag up from, or hold and slide along to read each card, with a shake and a reason when a card can't be played
+- A hand you can tap to play from, drag up from, or hold and slide along to read each card, with a shake and a reason when a card can't be played. In landscape the whole fan clears the bottom edge; a narrow portrait table shortens the win condition rather than cutting it off.
 - Cards fly between hand, board and discard for every player's moves, with a spotlight on opponents' action cards and a gold burst for each completed set
 - A floating panel for every interruption, a bottom-sheet chooser, and sheets for an opponent's board, the discard pile, the game log and an inspected card
 - Wide windows get a side column for opponents, and glass gives way to solid panels under Increase Contrast and Reduce Transparency

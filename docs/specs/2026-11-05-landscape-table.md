@@ -9,7 +9,7 @@ In portrait the hand's cards are small and crowded. Eric plays UNO in landscape 
 On iPhone, the game table runs in landscape and matches screens A3 and A5 on the design canvas (artifact `MQJy7KCnT8ezwpv94JTcnU`, page "Round 3"):
 - **Top strip:** the menu button, then one compact seat per opponent (avatar, name, cards in hand, bank, set progress, gold ring on the active player), then a status cell ("Your turn" or whose turn, plays-left dots). Tap a seat to open their board sheet, as now.
 - **Middle row:** draw and discard piles on the left, your Bank and sets in the centre (scrolling sideways if they don't fit), and Draw / End turn as a large button at the right edge, within thumb reach. Undo, Reset and Hint sit beside it as small buttons.
-- **Bottom:** your hand at about 128 pt wide, fanned on an arc, running off the bottom edge. Hold-to-spread, tap and drag-to-play keep working.
+- **Bottom:** your hand is fanned on an arc. Card width adapts to screen height (up to 128 pt); a reserved bottom margin keeps the tilted cards above the safe area so their names and rules text are readable. Hold-to-spread, tap and drag-to-play keep working.
 - Menus, setup and other screens stay portrait. Entering a game turns the screen to landscape; leaving turns it back.
 - A "Landscape table" setting (on by default) brings back the portrait poker table for anyone who prefers it.
 - On the web, a short landscape viewport (height ≤ 500 px, wider than tall: a phone on its side) gets the same layout. Other sizes keep the poker table.

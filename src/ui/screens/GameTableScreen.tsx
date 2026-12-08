@@ -53,7 +53,7 @@ import {
   SetProgressBar,
   type TableCardBehavior,
 } from '../table/tablePieces';
-import { LANDSCAPE_HAND_OVERHANG, landscapeHandWidth, useLandscapePhone } from '../table/useLandscapePhone';
+import { LANDSCAPE_HAND_BOTTOM_CLEARANCE, landscapeHandWidth, useLandscapePhone } from '../table/useLandscapePhone';
 import type { CardInput } from '../tapPolicy';
 import { useTableHold } from '../godMode/godMode';
 import type {
@@ -1039,7 +1039,8 @@ export function GameTableScreen({
   const seriesScore = series
     ? ` · Game ${series.gameNumber} · ${game.players.map((player) => series.wins[player.id] ?? 0).join('–')}`
     : '';
-  const turnSubtitle = `${isRetry ? 'Retry Practice · ' : ''}${variantLabel}${seriesScore || ` · ${winCompleteSets} sets to win`}`;
+  const turnSubtitle = `${isRetry ? 'Retry Practice · ' : ''}${variantLabel}${seriesScore || ` · ${winCompleteSets} ${winCompleteSets === 1 ? 'set' : 'sets'} to win`}`;
+  const compactTurnSubtitle = isRetry ? 'Retry Practice' : series ? `Game ${series.gameNumber}` : `${winCompleteSets} to win`;
 
   const statusText = (() => {
     if (over.done) return winnerName ? `${winnerName} won the match.` : 'Match complete.';
@@ -1328,7 +1329,7 @@ export function GameTableScreen({
     const lanes = boardLanes(bottomPlayer, variant);
     // Cards stay one size until a set grows past two, so the table doesn't jump much.
     const tallest = Math.max(2, ...lanes.map((lane) => lane.entries.length));
-    const middle = height - 84 - handWidth * 1.4 * (1 - LANDSCAPE_HAND_OVERHANG) - 30;
+    const middle = height - 84 - handWidth * 1.4 - LANDSCAPE_HAND_BOTTOM_CLEARANCE - 8 - 30;
     const boardCardWidth = Math.round(Math.min(70, Math.max(36, (middle - 54) / (1.4 + 0.46 * (tallest - 1)))));
     return (
       <>
@@ -1490,7 +1491,6 @@ export function GameTableScreen({
       data-polish-feedback={cardFeedbackPolished || undefined}
       {...tableHold}
       className={`game-table-screen state-${prompt.kind} ${isPaused ? 'is-paused' : ''} ${isMultiplayer ? 'is-live-room' : 'is-local-table'} ${isViewersPrompt ? 'is-your-move' : ''} ${landscape ? 'is-landscape' : ''} ${replayBar ? 'is-replay' : ''}`}
-      style={landscape ? { ['--hand-overhang' as string]: `${Math.round(landscapeHandWidth(window.innerHeight) * 1.4 * LANDSCAPE_HAND_OVERHANG)}px` } : undefined}
     >
       <h2 className="sr-only">{isMultiplayer ? 'Multiplayer Table' : 'Game Table'}</h2>
       <p className="sr-only">{matchModeLabel}</p>
@@ -1557,7 +1557,8 @@ export function GameTableScreen({
 
         <div className="table-title">
           <strong>{turnTitle}</strong>
-          <span>{turnSubtitle}</span>
+          <span className="table-title-rules">{turnSubtitle}</span>
+          <span className="table-title-rules-compact" aria-hidden="true">{compactTurnSubtitle}</span>
         </div>
 
         {turnClock && !over.done ? <TurnClockPill clock={turnClock} now={clockNow} paused={isPaused} /> : null}

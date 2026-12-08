@@ -417,3 +417,7 @@ The web and iOS Settings screens offer four independent switches under Experienc
 
 ### One entry for multiplayer (2026-12-08)
 Play with friends is the common entry for games on separate devices. Resumable rooms go first. A single invite code field routes to the existing live or turn room using the established code format. The host chooses Play now or Take turns later. The native Nearby destination remains the only place that starts discovering local devices; the web does not advertise native Nearby play. Pass & Play stays in New Game. The independent Experience Preview preference can restore the original entry points, with no room protocol or saved-seat changes.
+
+## 2026-12-08: Readable hands and labels on small tables
+- The web and iPhone landscape tables reserve room for the whole fan's lower edges rather than letting the card names and rules text run beneath the screen. The arc and tilt stay bounded as the hand grows; existing tap, hold/inspect and drag behavior is unchanged. Draw and End Turn stay on the right.
+- The narrow portrait header can use a short win condition instead of an ellipsis. The centered web player badge sizes to its contents within the table so “You” doesn't collapse to “Y…”. No game rules or saved formats changed.

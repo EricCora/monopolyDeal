@@ -5,7 +5,7 @@ import UIKit
 
 /// The table on a phone held sideways. Opponents sit in a strip along the top. The middle
 /// row has the piles, your sets and Bank, and the turn button at the right edge, where a
-/// thumb rests. Your hand fans along the bottom edge, large, and runs off it.
+/// thumb rests. Your hand fans above the bottom edge, with its card faces in view.
 /// `TableView` supplies the menu, the status cell, the turn buttons and the hand.
 struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: View>: View {
     @Environment(AppModel.self) private var app
@@ -21,14 +21,16 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
     @ViewBuilder var turnButtons: () -> TurnButtons
     @ViewBuilder var hand: (_ cardWidth: CGFloat) -> Hand
 
-    /// How much of each hand card hangs below the screen: the rules line, not the card's name.
-    static var handOverhang: CGFloat { 0.2 }
+    /// Room for the arc and the rotated outer cards' lower corners above the safe area.
+    private static var handBottomClearance: CGFloat { 18 }
     /// Room for "Your turn", the plays left and the status line.
     private static var statusWidth: CGFloat { 220 }
     private static var turnButtonsWidth: CGFloat { 148 }
 
     /// 128 pt on a Pro Max, a little less on smaller phones.
-    static func handCardWidth(height: CGFloat) -> CGFloat { min(128, (height * 0.29).rounded()) }
+    static func handCardWidth(height: CGFloat) -> CGFloat {
+        max(48, min(128, (height * 0.27).rounded(), ((height - 96) * 0.36).rounded()))
+    }
 
     private var bottomPlayer: PlayerState? { session.viewer ?? session.game?.players.first }
 
@@ -50,8 +52,6 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
     var body: some View {
         GeometryReader { proxy in
             let handWidth = Self.handCardWidth(height: proxy.size.height)
-            // Measured from the screen's edge, so the home indicator's strip counts toward it.
-            let overhang = max(0, (handWidth * CardView.aspect * Self.handOverhang).rounded() - proxy.safeAreaInsets.bottom)
             VStack(spacing: 6) {
                 if let extras { extras }
                 HStack(alignment: .top, spacing: 6) {
@@ -74,8 +74,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                 .frame(maxHeight: .infinity)
 
                 hand(handWidth)
-                    .padding(.bottom, -overhang)
-                    .offset(y: overhang)
+                    .padding(.bottom, Self.handBottomClearance)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
