@@ -52,7 +52,7 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRi
     if (!root) return;
     priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusables = root.querySelectorAll<HTMLButtonElement>('button');
-    focusables[0]?.focus();
+    focusables[0]?.focus({ preventScroll: true });
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -89,12 +89,19 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRi
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      priorFocusRef.current?.focus();
+      priorFocusRef.current?.focus({ preventScroll: true });
     };
   }, []);
 
   return (
-    <div className="sheet-overlay play-chooser-overlay" role="presentation" onClick={onClose}>
+    <div
+      className="sheet-overlay play-chooser-overlay"
+      role="presentation"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
+    >
       <div
         className="sheet play-chooser"
         role="dialog"

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PlayChooser } from '../ui/components/PlayChooser';
 
@@ -21,6 +21,41 @@ describe('PlayChooser', () => {
     expect(screen.getByText('2.')).toBeInTheDocument();
     expect(document.querySelector('.action-color-token.is-any')?.textContent).toMatch(/any/i);
     expect(document.querySelector('.action-color-token.is-light-blue')?.textContent).toMatch(/light blue/i);
+  });
+
+  it('keeps keyboard focus in the chooser and returns it after Escape', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(<div><button type="button">Rent card</button></div>);
+    const opener = screen.getByRole('button', { name: 'Rent card' });
+    opener.focus();
+    rerender(
+      <div>
+        <button type="button">Rent card</button>
+        <PlayChooser
+          cardId="rent_color#1"
+          cardLabel="Rent (Any Color)"
+          options={[
+            { id: 'dark-blue', label: 'Charge Dark Blue rent' },
+            { id: 'green', label: 'Charge Green rent' },
+          ]}
+          onChoose={vi.fn()}
+          onClose={onClose}
+        />
+      </div>,
+    );
+
+    const first = screen.getByRole('button', { name: /Dark Blue/ });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, { key: 'Tab' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+
+    rerender(<div><button type="button">Rent card</button></div>);
+    expect(screen.getByRole('button', { name: 'Rent card' })).toHaveFocus();
   });
 
   it('shows Big play only on options that keep the badge', () => {

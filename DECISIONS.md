@@ -402,3 +402,8 @@ Spec: `docs/specs/2026-12-06-tiered-verify.md`. Measurements: `docs/verification
 - **Code the selector can't trace still runs every UI test on iPhone.** On iPad it runs smoke and the iPad-only tests. Build settings and unknown paths still run everything on both devices.
 - **`testAMatchInTheHistoryOpensItsLogAndReplay` is folded into `testSpeedGameRunsItsClockThenABotMovesAndTheGameCanBeWatchedBack`** (Eric approved deleting the separate test, an exception to the 2026-11-29 rule of no deleted tests). Both played the same seeded bot game to a winner. The speed game now goes on to the history, the match detail, its replay with the second hand, and its log, with every assertion kept. Speed turns are 2 s, where the history test used 1, so the clock test is unchanged. Saves about 1.7 min a device.
 - **`testLocalGameScreens` keeps playing its 70 moves** through the screen (Eric). Seeding a saved game would have stopped testing gameplay through the UI.
+
+## 2026-12-07: Show the deciding local play before results
+- Practice and pass-and-play keep the table visible through a short reveal. The public before/after board identifies the new complete set and the cards that arrived; when no set completed, the reveal names the winner without inventing a decisive set.
+- The reveal lasts 1.4 seconds, can be skipped, and stays still with Reduce Motion. It does not change scoring, saving or the results screen, and does not run when restoring a finished match. Online, Nearby and Retry Practice retain their existing flow.
+- The browser card chooser sits above the selected hand card and scrolls its options in short viewports, without moving the table when focus enters or leaves the chooser.

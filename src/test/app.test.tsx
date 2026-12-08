@@ -2541,7 +2541,7 @@ describe('App', () => {
     expect(screen.getByRole('checkbox', { name: /ai opponents/i })).toBeInTheDocument();
   });
 
-  it('navigates to a dedicated game-over screen and focuses the victory title', async () => {
+  it('reveals the winning play on the table before advancing and focusing results', async () => {
     mockedApplyAction.mockImplementationOnce((state: GameState) => ({
       state: {
         ...state,
@@ -2553,14 +2553,20 @@ describe('App', () => {
       events: [],
     }));
 
-    render(<App />);
+    const { container } = render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /new game/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
 
-    const victoryHeading = await screen.findByRole('heading', { name: /alpha wins!/i });
+    const reveal = screen.getByRole('dialog', { name: /winning play/i });
+    expect(reveal).toHaveTextContent('Alpha wins!');
+    expect(container.querySelector('.game-table-screen')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /alpha wins!/i })).not.toBeInTheDocument();
+
+    const victoryHeading = await screen.findByRole('heading', { name: /alpha wins!/i }, { timeout: 2_500 });
+    expect(reveal).not.toBeInTheDocument();
     expect(victoryHeading).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /game table/i })).not.toBeInTheDocument();
     await waitFor(() => {
@@ -2568,7 +2574,7 @@ describe('App', () => {
     });
   });
 
-  it('starts a rematch with the same players from the post-game screen', async () => {
+  it('starts a rematch with the same players from the post-game screen', () => {
     mockedApplyAction.mockImplementationOnce((state: GameState) => ({
       state: {
         ...state,
@@ -2587,7 +2593,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
 
-    await screen.findByRole('button', { name: /play rematch/i });
+    fireEvent.click(screen.getByRole('button', { name: /show results/i }));
     fireEvent.click(screen.getByRole('button', { name: /play rematch/i }));
 
     expect(mockedCreateGame).toHaveBeenLastCalledWith({
@@ -2600,7 +2606,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /game table/i })).toBeInTheDocument();
   });
 
-  it('routes to stats from the post-game screen', async () => {
+  it('routes to stats from the post-game screen', () => {
     mockedApplyAction.mockImplementationOnce((state: GameState) => ({
       state: {
         ...state,
@@ -2619,13 +2625,13 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
 
-    await screen.findByRole('button', { name: /view stats/i });
+    fireEvent.click(screen.getByRole('button', { name: /show results/i }));
     fireEvent.click(screen.getByRole('button', { name: /view stats/i }));
 
     expect(screen.getByRole('heading', { name: /stats & history/i })).toBeInTheDocument();
   });
 
-  it('disables celebration visuals when reduced motion is preferred', async () => {
+  it('disables celebration visuals when reduced motion is preferred', () => {
     mockMatchMedia(true);
     mockedApplyAction.mockImplementationOnce((state: GameState) => ({
       state: {
@@ -2645,7 +2651,9 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
 
-    await screen.findByRole('heading', { name: /alpha wins!/i });
+    expect(screen.getByRole('dialog', { name: /winning play/i })).toHaveAttribute('data-reduced-motion', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /show results/i }));
+    expect(screen.getByRole('heading', { name: /alpha wins!/i })).toBeInTheDocument();
     expect(container.querySelector('.confetti-dot')).toBeNull();
     expect(screen.getByText(/system reduced-motion preference is enabled/i)).toBeInTheDocument();
   });
@@ -2668,7 +2676,8 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
-    await screen.findByRole('heading', { name: /alpha wins!/i });
+    fireEvent.click(screen.getByRole('button', { name: /show results/i }));
+    expect(screen.getByRole('heading', { name: /alpha wins!/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /share brag image/i }));
 
@@ -2705,7 +2714,8 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
-    await screen.findByRole('heading', { name: /alpha wins!/i });
+    fireEvent.click(screen.getByRole('button', { name: /show results/i }));
+    expect(screen.getByRole('heading', { name: /alpha wins!/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /share brag image/i }));
 

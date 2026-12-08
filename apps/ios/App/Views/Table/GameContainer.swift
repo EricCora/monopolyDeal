@@ -5,6 +5,7 @@ import SwiftUI
 /// Hosts a local game: the table, then the pass-and-play screen and results on top.
 struct LocalGameView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var match: LocalMatch
     @State private var replay: ReplayRequest?
 
@@ -18,11 +19,16 @@ struct LocalGameView: View {
             TableView(session: match, extras: nil) {
                 app.closeLocalMatch()
             }
+            .allowsHitTesting(match.winningPlay == nil)
+            .accessibilityHidden(match.winningPlay != nil)
             if match.shouldShowShield {
                 PassDeviceShield(match: match)
                     .transition(.opacity)
             }
-            if let summary = match.summary, let game = match.game {
+            if let play = match.winningPlay {
+                WinningPlayView(play: play, reducedMotion: reduceMotion || app.preferences.reducedEffects, onFinish: match.showWinResults)
+                    .zIndex(10)
+            } else if let summary = match.summary, let game = match.game {
                 PostGameView(
                     summary: summary,
                     game: game,
@@ -39,7 +45,7 @@ struct LocalGameView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: match.shouldShowShield)
-        .animation(.easeInOut(duration: 0.3), value: match.summary)
+        .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeInOut(duration: 0.2), value: match.winningPlay == nil && match.summary != nil)
         .fullScreenCover(item: $replay) { request in
             ReplayView(log: request.log, isLocal: request.isLocal)
                 .environment(app)

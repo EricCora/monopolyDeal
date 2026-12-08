@@ -98,6 +98,7 @@ final class LocalMatch: TableSession {
     private(set) var turnSnapshots: [GameState] = []
     private(set) var revealedPlayerId: PlayerId?
     private(set) var summary: PostGameSummary?
+    private(set) var winningPlay: WinningPlay?
     private(set) var unlocked: [AchievementId] = []
     private(set) var thinkingPlayerId: PlayerId?
     private(set) var options: MatchOptions
@@ -175,6 +176,7 @@ final class LocalMatch: TableSession {
 
     var viewerId: PlayerId? {
         if let soleHuman { return soleHuman.id }
+        if winningPlay != nil { return nil }
         guard let prompt else { return revealedPlayerId }
         return revealedPlayerId == prompt.playerId ? prompt.playerId : nil
     }
@@ -254,7 +256,7 @@ final class LocalMatch: TableSession {
     }
 
     func perform(_ action: Action) {
-        guard let game, !isPaused else { return }
+        guard let game, !isPaused, !Engine.isGameOver(game).done else { return }
         let takeSnapshot = Engine.reversibleActionTypes.contains(action.type) && prompt?.playerId == action.playerId
         let result = Engine.applyAction(game, action)
         DevLog.add("local \(action.playerId) \(action.type)\(result.error.map { " rejected: \($0.message)" } ?? "")")
@@ -282,7 +284,7 @@ final class LocalMatch: TableSession {
         self.game = result.state
         refreshDerived()
         scheduleSave()
-        finalizeIfGameOver(result.state)
+        finalizeIfGameOver(result.state, previous: game)
         scheduleBotIfNeeded()
         syncClock()
     }
@@ -400,7 +402,9 @@ final class LocalMatch: TableSession {
 
     // MARK: Finish
 
-    private func finalizeIfGameOver(_ state: GameState) {
+    func showWinResults() { winningPlay = nil }
+
+    private func finalizeIfGameOver(_ state: GameState, previous: GameState) {
         guard !finalized, Engine.isGameOver(state).done else { return }
         finalized = true
         if isRetry {
@@ -408,6 +412,7 @@ final class LocalMatch: TableSession {
             onFeedback(.win)
             return
         }
+        winningPlay = WinningPlay(before: previous, after: state)
         let before = store.achievements().counters
         let record = store.record(StatsBuilder.matchRecord(state, mode: mode, surface: .local))
         summary = PostGame.summary(state, lifetime: record.lifetime)

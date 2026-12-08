@@ -92,6 +92,8 @@ import { orderRentChoices } from './ui/table/rentChoices';
 import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameReplayLog } from './persistence/replays';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
 import { HomeScreen } from './ui/screens/HomeScreen';
+import { WinningPlayReveal } from './ui/components/WinningPlayReveal';
+import { winningPlay, type WinningPlay } from './ui/table/winningPlay';
 import { PostGameScreen } from './ui/screens/PostGameScreen';
 import { SavedGamesScreen, type PendingDeletion } from './ui/screens/SavedGamesScreen';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
@@ -322,6 +324,11 @@ function App() {
   const isRetry = retryGame != null;
   const game = retryGame ?? localGame;
   const setGame = isRetry ? setRetryGame : setLocalGame;
+  const [winReveal, setWinReveal] = useState<WinningPlay | null>(null);
+  const showWinResults = useCallback(() => {
+    setWinReveal(null);
+    setScreen('game_over');
+  }, []);
   const [postGameSummary, setPostGameSummary] = useState<PostGameSummary | null>(null);
   const [setup, setSetup] = useState<SetupViewModel>(initialSetup);
   const [localMatchMode, setLocalMatchMode] = useState<MatchMode>('hot_seat');
@@ -702,7 +709,7 @@ function App() {
   }, [game, maxHandAtEndTurn, prompt]);
 
   useEffect(() => {
-    if (screen !== 'game') return;
+    if (screen !== 'game' || winReveal) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
@@ -719,7 +726,7 @@ function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isPaused, prompt, screen, shouldShowShield]);
+  }, [isPaused, prompt, screen, shouldShowShield, winReveal]);
   const turnStatusText = useMemo(() => {
     if (!prompt) return '';
     const localCounterPending = game?.pending?.kind === 'counter' ? game.pending.payload : null;
@@ -1280,6 +1287,7 @@ function App() {
     if (!isFreshGame) setLocalMatch(loadLocalMatch(nextGame.createdAt));
     setLocalGame(nextGame);
     setPostGameSummary(null);
+    setWinReveal(null);
     setRevealedPlayerId(null);
     setScreen('game');
     setError(null);
@@ -1506,7 +1514,7 @@ function App() {
     if (screen !== 'saved_games') setDeletedSave(null);
   }, [screen]);
 
-  const finalizeIfGameOver = useCallback((nextState: GameState) => {
+  const finalizeIfGameOver = useCallback((previousState: GameState, nextState: GameState) => {
     const status = isGameOver(nextState);
     if (!status.done || !status.winnerId) return;
     const matchId = `${nextState.createdAt}-${nextState.updatedAt}`;
@@ -1549,13 +1557,15 @@ function App() {
     setSelectedCardId(null);
     setSelectedPaymentCards([]);
     setTurnSnapshots([]);
-    setScreen('game_over');
+    const reveal = winningPlay(previousState, nextState);
+    if (reveal) setWinReveal(reveal);
+    else setScreen('game_over');
     clearActiveGame();
     recordGrowthMetric('game_completed');
   }, [appendMatchRecord, localMatchMode, recordGrowthMetric]);
 
   const runAction = useCallback((action: Action) => {
-    if (!game || isPaused) return;
+    if (!game || isPaused || isGameOver(game).done) return;
     const shouldSnapshot = isReversibleActionType(action.type) && prompt?.playerId === action.playerId;
     const snapshotBeforeAction = shouldSnapshot ? structuredClone(game) : null;
     const result = applyAction(game, action);
@@ -1600,7 +1610,7 @@ function App() {
       });
     }
     setGame(result.state);
-    if (!isRetry) finalizeIfGameOver(result.state);
+    if (!isRetry) finalizeIfGameOver(game, result.state);
   }, [emitFeedback, finalizeIfGameOver, game, isPaused, isRetry, prompt, setGame]);
 
   const queueRiskyAction = (
@@ -2399,6 +2409,7 @@ function App() {
       {screen === 'game' && game && prompt ? (
         <GameTableScreen
           matchMode={isRetry ? 'practice' : localMatchMode}
+          forceInputBlocked={Boolean(winReveal)}
           isRetry={isRetry}
           game={game}
           prompt={prompt}
@@ -2467,6 +2478,14 @@ function App() {
             setRevealedPlayerId(prompt.playerId);
           }}
           onNavigateHome={isRetry ? closeRetry : () => setScreen('home')}
+        />
+      ) : null}
+
+      {screen === 'game' && winReveal ? (
+        <WinningPlayReveal
+          play={winReveal}
+          reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
+          onFinish={showWinResults}
         />
       ) : null}
 

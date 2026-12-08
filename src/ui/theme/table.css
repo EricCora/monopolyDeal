@@ -2106,7 +2106,13 @@
   left: 0;
 }
 
-/* Chooser */
+/* Chooser: cover the hand even while its focused card uses layer 200. */
+.play-chooser-overlay {
+  z-index: 210;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
 .play-chooser {
   gap: 14px;
   padding-top: 22px;
@@ -2129,10 +2135,43 @@
   color: var(--soft-85);
 }
 
+.play-chooser-head,
+.play-chooser-note,
+.play-cancel {
+  flex: none;
+}
+
 .play-options {
   display: grid;
+  align-content: start;
+  flex: 0 1 auto;
   gap: 8px;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  /* Leave space for an option's focus outline at the scroll edges. */
+  padding: 3px;
+}
+
+@media (max-height: 560px) {
+  .play-chooser {
+    gap: 8px;
+    padding: 10px 12px max(var(--safe-bottom), 8px);
+  }
+
+  .play-chooser-head {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    justify-items: start;
+  }
+
+  .play-chooser-head .card-view {
+    --card-w: 46px !important;
+  }
+
+  .play-chooser-head h3 {
+    text-align: start;
+  }
 }
 
 .play-option {

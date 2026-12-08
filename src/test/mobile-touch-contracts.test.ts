@@ -38,6 +38,16 @@ describe('mobile/touch layout contracts', () => {
     expect(`${tableCss}${cardsCss}`).not.toMatch(/\.hand-fan[^{]*{[^}]*overflow-x:\s*auto/);
   });
 
+  it('places the play chooser above hand cards and makes its choices scrollable', () => {
+    const overlayLayer = tableCss.match(/\.play-chooser-overlay\s*\{[^}]*z-index:\s*(\d+)/)?.[1];
+    const handSource = readFileSync(resolve(process.cwd(), 'src/ui/components/HandFan.tsx'), 'utf8');
+    const handLayers = handSource.match(/zIndex:([^,]*),/)?.[1].match(/\b\d+\b/g) ?? [];
+    expect(overlayLayer).toBeDefined();
+    expect(handLayers.length).toBeGreaterThan(0);
+    expect(Number(overlayLayer)).toBeGreaterThan(Math.max(...handLayers.map(Number)));
+    expect(tableCss).toMatch(/\.play-options\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/);
+  });
+
   it('keeps the hand lane shrinkable so card overflow becomes scrollable instead of clipped', () => {
     expect(layoutCss).toMatch(/\.player-zone\s*{[\s\S]*min-width:\s*0;/);
     expect(cardsCss).toMatch(/\.hand-zone\s*{[\s\S]*min-width:\s*0;/);
