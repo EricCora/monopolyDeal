@@ -5,10 +5,12 @@ import type { GameState, PlayerState, PropertyCardPlacement, PropertyStealEventD
 
 export interface WinningPlay {
   winner: string;
+  previousCompleteSets: number;
   completeSets: number;
   neededSets: number;
   variant: GameVariant;
   set: { color: PropertyColor; entries: PropertyCardPlacement[]; arriving: string[] } | null;
+  winnerSets: { color: PropertyColor; entries: PropertyCardPlacement[]; isDecisive: boolean; label: string }[];
   caption: string;
 }
 
@@ -31,11 +33,12 @@ export function winningPlay(before: GameState, after: GameState): WinningPlay | 
   if (!winner || !priorWinner) return null;
 
   const variant = gameVariant(after);
-  const priorSets = new Set(completeSets(priorWinner, variant).map(setKey));
+  const oldSets = completeSets(priorWinner, variant);
+  const priorCompleteColors = new Set(oldSets.map(({ color }) => color));
   const priorColors = new Map(Object.values(priorWinner.properties).flat()
     .map(({ cardId, assignedColor }) => [cardId, assignedColor]));
   const sets = completeSets(winner, variant);
-  const newSets = sets.filter((set) => !priorSets.has(setKey(set))).map((set) => ({
+  const newSets = sets.filter((set) => !priorCompleteColors.has(set.color)).map((set) => ({
     ...set,
     arriving: set.entries.filter(({ cardId }) => priorColors.get(cardId) !== set.color).map(({ cardId }) => cardId),
   }));
@@ -43,17 +46,35 @@ export function winningPlay(before: GameState, after: GameState): WinningPlay | 
     .map(({ details }) => details)
     .find((event): event is PropertyStealEventDetails => event?.kind === 'property_steal' && event.sourcePlayerId === winner.id);
   // Prefer the set involved in a logged transfer if several sets changed in the same action.
-  const set = newSets.find(({ arriving }) => arriving.some((id) => steal?.cardIds.includes(id)))
-    ?? newSets.find(({ arriving }) => arriving.length > 0) ?? newSets[0] ?? null;
+  const neededSets = ruleset(after).winCompleteSets;
+  const finalCount = countCompleteSets(winner, variant);
+  const set = finalCount >= neededSets
+    ? newSets.find(({ arriving }) => arriving.some((id) => steal?.cardIds.includes(id)))
+      ?? newSets.find(({ arriving }) => arriving.length > 0) ?? newSets[0] ?? null
+    : null;
   const color = set ? formatPropertyColor(set.color) : null;
   const isDealBreaker = steal?.mode === 'deal_breaker' && set?.arriving.some((id) => steal.cardIds.includes(id));
 
+  const colorOccurrences = new Map<PropertyColor, number>();
+  const decisiveKey = set ? setKey(set) : null;
   return {
     winner: winner.name,
-    completeSets: countCompleteSets(winner, variant),
-    neededSets: ruleset(after).winCompleteSets,
+    previousCompleteSets: countCompleteSets(priorWinner, variant),
+    completeSets: finalCount,
+    neededSets,
     variant,
     set,
+    winnerSets: sets.map((completed) => {
+      const color = completed.color;
+      const ordinal = (colorOccurrences.get(color) ?? 0) + 1;
+      colorOccurrences.set(color, ordinal);
+      const label = formatPropertyColor(color);
+      return {
+        ...completed,
+        label: sets.some((other) => other !== completed && other.color === color) ? `${label} ${ordinal}` : label,
+        isDecisive: setKey(completed) === decisiveKey,
+      };
+    }),
     caption: color ? (isDealBreaker ? `Deal Breaker · ${color} set stolen` : `${color} set complete`) : 'Match complete',
   };
 }

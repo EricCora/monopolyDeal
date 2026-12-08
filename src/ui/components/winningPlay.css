@@ -36,3 +36,55 @@
 @media (prefers-reduced-motion: reduce) {
   .winning-play[data-reduced-motion="false"] :is(.winning-play-card[data-arriving], .winning-play-result) { animation: none; }
 }
+
+.winning-play-stacks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 5px;
+  padding: 2px;
+  margin: 0;
+  list-style: none;
+  width: 100%;
+}
+.winning-play-stack {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-width: 58px;
+  max-width: 90px;
+  padding: 5px 6px 3px;
+  color: #fff6df;
+  background: #193226;
+  border: 1px solid #607d6d;
+  border-radius: 9px;
+  font-weight: 800;
+  line-height: 1.13;
+  font-size: .68rem;
+}
+.winning-play-stack[data-decisive] {
+  color: #f4d292;
+  background: #45351a;
+  border-color: #f4d292;
+  box-shadow: 0 0 13px #f4d29258;
+}
+.winning-play-stack-cards { display: flex; justify-content: center; align-items: end; }
+.winning-play-thumbnail { position: relative; border-radius: 3px; box-shadow: 0 0 0 1px #0009; }
+.winning-play-thumbnail + .winning-play-thumbnail { margin-inline-start: -26px; }
+
+.winning-play[data-reduced-motion="false"] .winning-play-stacks { animation: winning-pull-back 280ms ease-out both; }
+.winning-play[data-reduced-motion="false"][data-phase="sets"] .winning-play-count { animation: winning-count-tick 180ms ease-out both; }
+@keyframes winning-pull-back {
+  from { opacity: .25; transform: scale(1.1); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes winning-count-tick {
+  from { opacity: .62; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .winning-play[data-reduced-motion="false"] .winning-play-stacks,
+  .winning-play[data-reduced-motion="false"][data-phase="sets"] .winning-play-count { animation: none; }
+}

@@ -20,7 +20,8 @@ struct LocalGameView: View {
                 app.closeLocalMatch()
             }
             .allowsHitTesting(match.winningPlay == nil)
-            .accessibilityHidden(match.winningPlay != nil)
+            // Do not override SwiftUI's table accessibility tree during ordinary play.
+            .accessibilityHidden(true, isEnabled: match.winningPlay != nil)
             if match.shouldShowShield {
                 PassDeviceShield(match: match)
                     .transition(.opacity)

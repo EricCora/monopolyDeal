@@ -405,5 +405,5 @@ Spec: `docs/specs/2026-12-06-tiered-verify.md`. Measurements: `docs/verification
 
 ## 2026-12-07: Show the deciding local play before results
 - Practice and pass-and-play keep the table visible through a short reveal. The public before/after board identifies the new complete set and the cards that arrived; when no set completed, the reveal names the winner without inventing a decisive set.
-- The reveal lasts 1.4 seconds, can be skipped, and stays still with Reduce Motion. It does not change scoring, saving or the results screen, and does not run when restoring a finished match. Online, Nearby and Retry Practice retain their existing flow.
+- The reveal lasts 1.85 seconds and can be skipped. After the decisive card lands, the full board shows all the winner’s completed physical stacks while the counter follows the rules’ distinct-color count. Reduce Motion shows the static final board immediately. It does not change scoring, saving or the results screen, and does not run when restoring a finished match. Online, Nearby and Retry Practice retain their existing flow.
 - The browser card chooser sits above the selected hand card and scrolls its options in short viewports, without moving the table when focus enters or leaves the chooser.
