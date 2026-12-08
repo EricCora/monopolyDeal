@@ -57,8 +57,11 @@ final class FriendsHubUITests: XCTestCase {
         for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
         XCTAssertTrue(toggle.exists)
         XCTAssertEqual(toggle.value as? String, "1")
-        toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "0")
+        // SwiftUI exposes the whole settings row as the switch. Tapping the row's
+        // center lands on its inert label; the switch control is on the trailing edge.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let off = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [off], timeout: 5), .completed, "The Friends Hub switch must turn off before checking Home")
         app.navigationBars.buttons.firstMatch.tap()
 
         let online = app.buttons["home.online"]
