@@ -242,8 +242,9 @@ describe('renaming a bot in a room lobby', () => {
     const host = (await handleTurnRoomRequest(post('', { playerName: 'Eric' }), store)).json as { roomCode: string; playerId: string; sessionToken: string };
     const seat = { playerId: host.playerId, sessionToken: host.sessionToken };
     const code = host.roomCode;
-    await handleTurnRoomRequest(post(`/${code}/bots`, { ...seat, op: 'add', difficulty: 'easy' }), store);
+    // Reserve Ada for the guest before assigning the bot its random initial name.
     const guest = (await handleTurnRoomRequest(post(`/${code}/join`, { playerName: 'Ada' }), store)).json as { playerId: string; sessionToken: string };
+    expect((await handleTurnRoomRequest(post(`/${code}/bots`, { ...seat, op: 'add', difficulty: 'easy' }), store)).status).toBe(200);
     const players = async () => ((await handleTurnRoomRequest({ method: 'GET', path: `${rooms}/${code}/state`, query: seat, body: {} }, store)).json as {
       players: Array<{ id: string; name: string; isBot?: boolean }>;
     }).players;
