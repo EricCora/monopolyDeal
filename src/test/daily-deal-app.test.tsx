@@ -37,14 +37,14 @@ describe('Today’s Deal', () => {
     openSetup();
     fireEvent.change(screen.getByRole('textbox', { name: 'Player 2 Name' }), { target: { value: 'Guest' } });
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Win Sets' }), { target: { value: 4 } });
-    fireEvent.click(screen.getByRole('button', { name: 'Back', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^Back$/ }));
     fireEvent.click(screen.getByRole('button', { name: /Play this hand: Daily Challenge/i }));
 
     await waitFor(() => expect(loadActiveGame()?.gameState.ruleset?.winCompleteSets).toBe(3));
     expect(loadActiveGame()?.gameState.players[1].name).toBe('Daily Rival');
 
     fireEvent.click(screen.getByRole('button', { name: 'Game menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Home', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^Home$/ }));
     openSetup();
     expect(screen.getByRole('textbox', { name: 'Player 2 Name' })).toHaveValue('Guest');
     expect(screen.getByRole('spinbutton', { name: 'Win Sets' })).toHaveValue(4);
