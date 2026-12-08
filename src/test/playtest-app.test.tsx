@@ -76,13 +76,13 @@ describe('returning to a live room', () => {
   it('opens the multiplayer screen on load', () => {
     saveRecoveryEntry(entry);
     render(<App />);
-    expect(screen.queryByText(/choose your format/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Monopoly Deal Local' })).not.toBeInTheDocument();
   });
 
   it('stays on Home after the player exited that room on purpose', () => {
     saveRecoveryEntry({ ...entry, userExited: true });
     render(<App />);
-    expect(screen.getByText(/choose your format/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Monopoly Deal Local' })).toBeInTheDocument();
   });
 });
 

@@ -1368,7 +1368,11 @@ export function GameTableScreen({
     };
     const rail = 16 * frame.scale;
     const pileWidth = Math.round(54 * frame.scale);
-    const viewerTopLeft = frame.point({ x: VIEWER_AREA.x, y: VIEWER_AREA.y });
+    // A growing bank should not push the second property lane below the visible board.
+    const viewerArea = showScoreboard
+      ? { ...VIEWER_AREA, x: VIEWER_AREA.x - 18, width: VIEWER_AREA.width + 36 }
+      : VIEWER_AREA;
+    const viewerTopLeft = frame.point(viewerArea);
     const viewerCardWidth = Math.round(Math.min(46, 46 * frame.scale * 1.08));
     return (
       <>
@@ -1434,8 +1438,8 @@ export function GameTableScreen({
         {renderViewerBoard({
           left: viewerTopLeft.x,
           top: viewerTopLeft.y,
-          width: VIEWER_AREA.width * frame.sx,
-          height: VIEWER_AREA.height * frame.sy,
+          width: viewerArea.width * frame.sx,
+          height: viewerArea.height * frame.sy,
           ['--board-card-w' as string]: `${viewerCardWidth}px`,
         })}
 
