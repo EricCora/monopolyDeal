@@ -400,6 +400,7 @@ private struct SeatPill: View {
                             .foregroundStyle(Palette.gold)
                     } else if let scoreboard {
                         TableScoreboard(score: scoreboard)
+                            .accessibilityHidden(true)
                         if variant == .no_mercy { DebtBadge(player: player) }
                         if botPlaying {
                             Text("Bot playing").font(.caption2.weight(.heavy)).foregroundStyle(Palette.gold)
@@ -436,14 +437,10 @@ private struct SeatPill: View {
             Text(player.name)
                 .font(.footnote.weight(.heavy))
                 .foregroundStyle(.white)
-                .lineLimit(1)
+                .lineLimit(scoreboard == nil ? 1 : 2)
+                .fixedSize(horizontal: false, vertical: true)
             if scoreboard != nil && !botPlaying {
-                HStack(spacing: 2) {
-                    Image(systemName: "rectangle.portrait.on.rectangle.portrait.fill")
-                    Text("\(player.hand.count)")
-                }
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                ScoreboardHandCount(count: player.hand.count)
             }
             if let connection, !connection.connected, !botPlaying {
                 Image(systemName: "wifi.slash")

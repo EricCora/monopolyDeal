@@ -75,11 +75,14 @@ struct TableScoreboard: View {
         VStack(alignment: .leading, spacing: 3) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 5) {
-                    totals
+                    totals(showBankWord: true)
                     if score.nearWin { threat }
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    totals
+                    ViewThatFits(in: .horizontal) {
+                        totals(showBankWord: true)
+                        totals(showBankWord: false)
+                    }
                     if score.nearWin { threat }
                 }
             }
@@ -94,17 +97,18 @@ struct TableScoreboard: View {
         .foregroundStyle(.white)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(score.spoken(showLanes: showLanes))
+        .accessibilityAddTraits(.isStaticText)
     }
 
-    private var totals: some View {
+    private func totals(showBankWord: Bool) -> some View {
         HStack(spacing: 5) {
             HStack(spacing: 2) {
                 Image(systemName: score.complete > 0 ? "star.fill" : "star")
                 Text("\(score.complete)/\(score.needed)")
             }
             .foregroundStyle(Palette.gold)
-            Text("Bank $\(score.bank)")
-                .lineLimit(1)
+            Text(showBankWord ? "Bank $\(score.bank)" : "$\(score.bank)")
+                .fixedSize()
         }
     }
 
@@ -144,5 +148,23 @@ struct TableScoreboard: View {
                     .fixedSize()
             }
         }
+    }
+}
+
+/// Displayed inside an opponent button whose accessible label already includes this count.
+struct ScoreboardHandCount: View {
+    var count: Int
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "rectangle.portrait.on.rectangle.portrait.fill")
+            Text("\(count)").monospacedDigit()
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.white)
+        .fixedSize()
+        .padding(.horizontal, 3)
+        .background(Palette.navy, in: Capsule())
+        .accessibilityHidden(true)
     }
 }

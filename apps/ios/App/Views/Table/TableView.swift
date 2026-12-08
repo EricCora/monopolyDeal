@@ -1003,16 +1003,16 @@ private struct TurnBadge: View {
                 .frame(minWidth: 26)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.4)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.navy))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.gold, lineWidth: 1.5))
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     label(size: 8)
                     number(size: 13)
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1)
-                .background(Capsule().fill(Color.black.opacity(0.4)))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Palette.navy))
                 .overlay(Capsule().strokeBorder(Palette.gold, lineWidth: 1.5))
             }
         }
