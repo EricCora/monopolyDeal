@@ -434,11 +434,17 @@ private struct SeatPill: View {
 
     private var nameLine: some View {
         HStack(spacing: 4) {
-            Text(player.name)
-                .font(.footnote.weight(.heavy))
-                .foregroundStyle(.white)
-                .lineLimit(scoreboard == nil ? 1 : 2)
-                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                Text(player.name)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(player.name)
+                    .lineLimit(scoreboard == nil ? 1 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.footnote.weight(.heavy))
+            .foregroundStyle(.white)
+            // The enclosing seat button already supplies the full spoken name.
+            .accessibilityHidden(true)
             if scoreboard != nil && !botPlaying {
                 ScoreboardHandCount(count: player.hand.count)
             }

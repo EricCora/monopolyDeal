@@ -105,6 +105,7 @@ struct TableScoreboard: View {
             HStack(spacing: 2) {
                 Image(systemName: score.complete > 0 ? "star.fill" : "star")
                 Text("\(score.complete)/\(score.needed)")
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .foregroundStyle(Palette.gold)
             Text(showBankWord ? "Bank $\(score.bank)" : "$\(score.bank)")
