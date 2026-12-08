@@ -175,8 +175,10 @@ struct HomeView: View {
             practiceRow
             divider
             onlineRow
-            divider
-            nearbyRow
+            if !app.preferences.polishFriendsHub {
+                divider
+                nearbyRow
+            }
             if !polishHome || !featuredDaily {
                 divider
                 dailyRow(app.dailyChallenge)
@@ -212,7 +214,11 @@ struct HomeView: View {
         Button {
             app.path.append(.online)
         } label: {
-            HomeRow(title: "Online", detail: "Play with friends", icon: "globe", accent: style.accent)
+            if app.preferences.polishFriendsHub {
+                HomeRow(title: "Play with friends", detail: "Join, host or find a nearby table", icon: "person.2.fill", accent: style.accent)
+            } else {
+                HomeRow(title: "Online", detail: "Play with friends", icon: "globe", accent: style.accent)
+            }
         }
         .buttonStyle(HomePressStyle())
         .accessibilityIdentifier("home.online")
@@ -762,6 +768,8 @@ struct SettingsView: View {
                 Toggle("Rent on the Table", isOn: $app.preferences.polishRentFlow)
                 Toggle("Card Feedback", isOn: $app.preferences.polishCardFeedback)
                 Toggle("Simpler Home", isOn: $app.preferences.polishHomeHierarchy)
+                Toggle("Play with Friends Hub", isOn: $app.preferences.polishFriendsHub)
+                    .accessibilityIdentifier("settings.friendsHub")
             }
             Section("Feedback") {
                 Toggle("Sound", isOn: $app.preferences.soundEnabled)

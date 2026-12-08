@@ -80,7 +80,7 @@ export function HomeScreen({
   onOpenRules,
 }: HomeScreenProps) {
   const [practiceOpen, setPracticeOpen] = useState(false);
-  const { homeHierarchy } = usePolishFlags();
+  const { homeHierarchy, friendsHub } = usePolishFlags();
   const modes = HOME_PRIMARY_MATCH_MODES.filter((mode) => showMultiplayer || mode !== 'live_online').map((mode) => getMatchModeDefinition(mode));
   const dailyDetail = dailyChallenge.completed
     ? `Beaten today in ${dailyChallenge.bestTurnCount ?? 0} turns.`
@@ -155,8 +155,8 @@ export function HomeScreen({
           <ModeRow icon="bot" title="Practice" detail="Play against a bot" />
         </button>
         {showMultiplayer ? (
-          <button type="button" className="home-row" onClick={onOpenMultiplayer} aria-label="Play Multiplayer: Open Live Room">
-            <ModeRow icon="globe" title="Online" detail="Play with friends" />
+          <button type="button" className="home-row" onClick={onOpenMultiplayer} aria-label={friendsHub ? 'Play with friends' : 'Play Multiplayer: Open Live Room'}>
+            <ModeRow icon="globe" title={friendsHub ? 'Play with friends' : 'Online'} detail={friendsHub ? 'Join or host a game' : 'Play with friends'} />
           </button>
         ) : null}
         {showDailyChallenge && !(homeHierarchy && panel?.kind === 'deal') ? (

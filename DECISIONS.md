@@ -410,3 +410,6 @@ Spec: `docs/specs/2026-12-06-tiered-verify.md`. Measurements: `docs/verification
 
 ## 2026-12-08: Keep the four UX previews independent
 The web and iOS Settings screens offer four independent switches under Experience Preview: Table Scoreboard, Rent on the Table, Card Feedback, and Simpler Home. The switches default on, persist locally, and each restores only its own previous presentation when off. These are UI changes: no game rules, multiplayer protocol, save structure, or replay scoring changes. Reduce Effects and Reduce Motion still apply to motion.
+
+### One entry for multiplayer (2026-12-08)
+Play with friends is the common entry for games on separate devices. Resumable rooms go first. A single invite code field routes to the existing live or turn room using the established code format. The host chooses Play now or Take turns later. The native Nearby destination remains the only place that starts discovering local devices; the web does not advertise native Nearby play. Pass & Play stays in New Game. The independent Experience Preview preference can restore the original entry points, with no room protocol or saved-seat changes.

@@ -1,0 +1,64 @@
+.friends-entry,
+.friends-join,
+.friends-host {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.friends-entry {
+  gap: 14px;
+}
+
+.friends-entry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.friends-entry .friends-name {
+  width: min(100%, 360px);
+}
+
+.friends-entry label {
+  display: grid;
+  gap: 4px;
+}
+
+.friends-host button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: start;
+}
+
+.friends-host button span {
+  display: grid;
+  gap: 3px;
+}
+
+.friends-host button small {
+  color: var(--soft-85);
+  font-weight: 500;
+}
+
+.friends-host svg {
+  flex: none;
+}
+
+.friends-resume button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+@media (max-width: 620px) {
+  .friends-entry-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .friends-entry .friends-name {
+    width: 100%;
+  }
+}

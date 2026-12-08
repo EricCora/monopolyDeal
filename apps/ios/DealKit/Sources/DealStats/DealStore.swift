@@ -66,13 +66,14 @@ public struct Preferences: Codable, Hashable, Sendable {
     public var polishRentFlow = true
     public var polishCardFeedback = true
     public var polishHomeHierarchy = true
+    public var polishFriendsHub = true
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case tableStyle, cardBack, reducedEffects, confirmRiskyActions, soundEnabled, hapticsEnabled, coachEnabled
         case hardCoach, customRulesEnabled, onlineName, gamePaused, pausedGameId, landscapeTable
-        case polishTableScoreboard, polishRentFlow, polishCardFeedback, polishHomeHierarchy
+        case polishTableScoreboard, polishRentFlow, polishCardFeedback, polishHomeHierarchy, polishFriendsHub
     }
 
     /// Every field falls back to its default, so a newer build can add settings freely.
@@ -95,6 +96,7 @@ public struct Preferences: Codable, Hashable, Sendable {
         polishRentFlow = (try? c.decodeIfPresent(Bool.self, forKey: .polishRentFlow)) ?? true
         polishCardFeedback = (try? c.decodeIfPresent(Bool.self, forKey: .polishCardFeedback)) ?? true
         polishHomeHierarchy = (try? c.decodeIfPresent(Bool.self, forKey: .polishHomeHierarchy)) ?? true
+        polishFriendsHub = (try? c.decodeIfPresent(Bool.self, forKey: .polishFriendsHub)) ?? true
     }
 }
 

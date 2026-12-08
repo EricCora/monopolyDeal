@@ -5,13 +5,14 @@ export const polishOptions = [
   ['rentFlow', 'Rent on the Table'],
   ['cardFeedback', 'Card Feedback'],
   ['homeHierarchy', 'Simpler Home'],
+  ['friendsHub', 'Play with Friends'],
 ] as const;
 
 export type PolishFlag = (typeof polishOptions)[number][0];
 type PolishFlags = Readonly<Record<PolishFlag, boolean>>;
 const key = 'monopolyDeal.polishFlags.v1';
 const defaults: PolishFlags = Object.freeze({
-  tableScoreboard: true, rentFlow: true, cardFeedback: true, homeHierarchy: true,
+  tableScoreboard: true, rentFlow: true, cardFeedback: true, homeHierarchy: true, friendsHub: true,
 });
 const listeners = new Set<() => void>();
 let source: string | null | undefined;
@@ -27,6 +28,7 @@ export function parsePolishFlags(raw: string | null): PolishFlags {
       rentFlow: saved?.rentFlow !== false,
       cardFeedback: saved?.cardFeedback !== false,
       homeHierarchy: saved?.homeHierarchy !== false,
+      friendsHub: saved?.friendsHub !== false,
     });
   } catch { return defaults; }
 }

@@ -124,9 +124,9 @@ describe('live table controls', () => {
 
   async function openTable() {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /play multiplayer/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play with friends' }));
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Ann' } });
-    fireEvent.click(await screen.findByRole('button', { name: /host multiplayer game/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^play now/i }));
     await screen.findByRole('button', { name: /forget room/i }, { timeout: 4000 });
   }
 

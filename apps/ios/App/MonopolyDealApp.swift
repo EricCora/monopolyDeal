@@ -36,7 +36,9 @@ struct RootView: View {
                     case .saved: SavedGamesView(duringGame: false)
                     case .stats: StatsView()
                     case .settings: SettingsView()
-                    case .online: OnlineHomeView()
+                    case .online:
+                        if app.preferences.polishFriendsHub { FriendsHomeView() }
+                        else { OnlineHomeView() }
                     case .nearby: NearbyHomeView()
                     }
                 }

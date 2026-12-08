@@ -1,6 +1,8 @@
 import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rememberTurnRoom } from '../persistence/turnRooms';
+import { setPolishFlag } from '../ui/polishFlags';
 import { MultiplayerScreen } from '../ui/screens/MultiplayerScreen';
 
 type MultiplayerScreenProps = ComponentProps<typeof MultiplayerScreen>;
@@ -180,6 +182,45 @@ describe('MultiplayerScreen', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('resumes saved games before a shared join section and separate host choices', () => {
+    const savedRoom = { ...makeSession(), roomCode: 'TURN42' };
+    rememberTurnRoom(savedRoom);
+    const onOpenTurnRoom = vi.fn();
+    const onJoinRoom = vi.fn();
+    const onHostRoom = vi.fn();
+    const onHostTurnRoom = vi.fn();
+    render(<MultiplayerScreen {...makeProps({
+      joinCode: savedRoom.roomCode, onOpenTurnRoom, onJoinRoom, onHostRoom, onHostTurnRoom,
+    })} />);
+
+    expect(screen.getByRole('heading', { name: 'Play with friends' })).toBeInTheDocument();
+    const resume = screen.getByRole('button', { name: 'Room TURN42' });
+    const join = screen.getByRole('button', { name: 'Join game' });
+    expect(resume.compareDocumentPosition(join) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole('textbox', { name: 'Your name' })).toHaveLength(1);
+    fireEvent.click(resume);
+    fireEvent.submit(join.closest('form')!);
+    fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^take turns later/i }));
+    expect(onOpenTurnRoom).toHaveBeenCalledWith(savedRoom);
+    expect(onJoinRoom).toHaveBeenCalledTimes(1);
+    expect(onHostRoom).toHaveBeenCalledTimes(1);
+    expect(onHostTurnRoom).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /nearby/i })).not.toBeInTheDocument();
+  });
+
+  it('still renders the original Online entry when its preview is disabled', () => {
+    setPolishFlag('friendsHub', false);
+    try {
+      render(<MultiplayerScreen {...makeProps()} />);
+      expect(screen.getByRole('heading', { name: 'Multiplayer Live Room' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Host Multiplayer Game (Live Online)' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Play with friends' })).not.toBeInTheDocument();
+    } finally {
+      act(() => setPolishFlag('friendsHub', true));
+    }
   });
 
   it('says a sleeping server can take a while while the first request is out', () => {

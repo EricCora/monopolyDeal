@@ -32,11 +32,13 @@ final class StatsAndStoreTests: XCTestCase {
         XCTAssertTrue(old.polishRentFlow)
         XCTAssertTrue(old.polishCardFeedback)
         XCTAssertTrue(old.polishHomeHierarchy)
+        XCTAssertTrue(old.polishFriendsHub)
         XCTAssertFalse(old.soundEnabled)
 
         var edited = old
         edited.polishTableScoreboard = false
         edited.polishHomeHierarchy = false
+        edited.polishFriendsHub = false
         store.savePreferences(edited)
         let reopened = DealStore(directory: directory).preferences()
         XCTAssertEqual(reopened, edited)

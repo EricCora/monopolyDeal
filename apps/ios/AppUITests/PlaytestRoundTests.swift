@@ -124,7 +124,10 @@ final class PlaytestRoundTests: XCTestCase {
         // The system's first-run keyboard tip can cover the screen.
         let tip = app.buttons["Continue"]
         if tip.waitForExistence(timeout: 1) { tip.tap() }
-        app.buttons["online.host"].tap()
+        if app.keyboards.firstMatch.exists { app.typeText("\n") }
+        let host = app.buttons["online.host"]
+        for _ in 0..<4 where !host.isHittable { app.swipeUp() }
+        host.tap()
         let addBot = app.buttons["room.addBot"]
         for _ in 0..<8 where !addBot.isHittable { app.swipeUp() }
         XCTAssertTrue(addBot.waitForExistence(timeout: 20))
