@@ -7,7 +7,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const developerDir = '/Applications/Xcode.app/Contents/Developer';
-const directSimctl = '/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl';
+// MD_SIMCTL is for tests only (a fake simctl), so they never touch the Mac's real simulators.
+const directSimctl = process.env.MD_SIMCTL ?? '/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl';
 const seconds = (start) => Math.round((Date.now() - start) / 100) / 10;
 
 /** Build output per checkout, outside the repo (it may sync to iCloud). Same key as before, so caches carry over. */
