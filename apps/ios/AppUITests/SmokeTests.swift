@@ -72,17 +72,22 @@ final class GameplayUITests: XCTestCase {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Only the iPhone table turns sideways") }
         launch(seed: 11)
         startPractice("Classic, Easy")
-        // Wait for the opening hand to be dealt; the middle card neither tilts nor drops.
+        // Check the full hand after drawing, including the outer cards that tilt and drop.
         XCTAssertTrue(app.descendants(matching: .any)["hand.4"].waitForExistence(timeout: 10))
+        app.buttons["action.draw"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["hand.6"].waitForExistence(timeout: 5))
         sleep(1)
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = "landscape-hand"
         attachment.lifetime = .keepAlways
         add(attachment)
-        let card = app.descendants(matching: .any)["hand.2"].frame
         let screen = app.windows.firstMatch.frame
-        let hidden = card.maxY - screen.maxY
-        XCTAssertLessThanOrEqual(hidden, card.height * 0.13, "\(Int(hidden)) of the card's \(Int(card.height)) points are below the screen, which hides its name")
+        for index in 0..<7 {
+            let card = app.descendants(matching: .any)["hand.\(index)"]
+            XCTAssertTrue(card.exists)
+            XCTAssertLessThanOrEqual(card.frame.maxY, screen.maxY + 1, "Hand card \(index) extends below the landscape window")
+        }
+        XCTAssertTrue(app.buttons["action.pass"].isHittable)
     }
 
     /// The iPhone table opens upright and then turns sideways. The old upright layout must not
@@ -502,6 +507,7 @@ final class GameplayUITests: XCTestCase {
         for _ in 0..<4 where !host.isHittable { app.swipeUp() }
         host.tap()
         XCTAssertTrue(app.staticTexts["room.code"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["room.ready"].isHittable, "The host can mark ready without scrolling through room settings")
         XCTAssertTrue(app.buttons["room.start"].exists)
         app.buttons["room.forget"].tap()
         app.buttons["Forget Room"].firstMatch.tap()

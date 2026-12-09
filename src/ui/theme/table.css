@@ -1134,7 +1134,7 @@
 .hand-fan-card {
   position: absolute;
   left: 0;
-  bottom: 0;
+  bottom: var(--hand-bottom-clearance, 0px);
   border-radius: calc(var(--hand-card-w) * 0.09);
   transform-origin: 50% 100%;
   transition: transform 280ms var(--snappy), filter 160ms ease;
@@ -2625,11 +2625,11 @@
 
 
 /* A phone on its side: opponents in a strip along the top, then the piles, your table and
-   the turn buttons, with a large hand fanned along the bottom edge and hanging off it.
+   the turn buttons, with a large hand fanned above the bottom edge.
    Mirrors LandscapeTable.swift. The class comes from useLandscapePhone. */
 .game-table-screen.is-landscape {
   gap: 6px;
-  padding: max(var(--safe-top), 6px) max(var(--safe-right), 10px) 0 max(var(--safe-left), 10px);
+  padding: max(var(--safe-top), 6px) max(var(--safe-right), 10px) var(--safe-bottom) max(var(--safe-left), 10px);
 }
 
 /* Only the menu stays in the top bar; the turn and plays move into the status cell. */
@@ -2757,6 +2757,7 @@
   display: none;
 }
 
+.is-landscape .table-status-copy small.daily-turn-goal,
 .is-landscape .table-status-copy small.is-against-you {
   display: block;
 }
@@ -2820,12 +2821,6 @@
 .is-landscape .coach-bubble {
   left: auto;
   width: 300px;
-}
-
-.is-landscape .hand-zone {
-  grid-area: hand;
-  /* The cards hang off the bottom edge. */
-  margin-bottom: calc(var(--hand-overhang, 16px) * -1);
 }
 
 .landscape-board-head {
@@ -3288,4 +3283,37 @@
   align-items: center;
   gap: 6px;
   flex: none;
+}
+
+
+/* Absolute positioning leaves only half the table for the default shrink-to-fit width.
+   Give the centered badge its actual content width while keeping long names on-screen. */
+.poker-table .viewer-pill {
+  width: max-content;
+  max-width: calc(100% - 16px);
+}
+
+.table-title .table-title-rules-compact {
+  display: none;
+}
+
+@media (max-width: 350px) {
+  .table-topbar { gap: 6px; }
+
+  /* Keep the full rules text available to accessibility tools. */
+  .table-title-rules {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .table-title .table-title-rules-compact { display: block; }
+}
+
+@media (max-height: 350px) {
+  .is-landscape .action-bar .primary-button,
+  .is-landscape .action-bar .action-bar-spacer {
+    min-height: 44px;
+  }
 }

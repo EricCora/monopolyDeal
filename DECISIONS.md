@@ -2,6 +2,10 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-08: Keep Daily Deal independent of New Game setup
+
+The daily hand is a reproducible solo challenge against the easy Daily Rival on standard Classic rules, matching the native start flow. Its seed and opening hand must be independent of local match settings. The challenge target is shown on the web table only while it applies to that daily match. The live lobby puts Ready and Start Match before setup options without changing room protocol or readiness rules.
+
 ## 2026-10-31: Deck exhaustion ends the game
 With no cards in the deck, the discard pile or any hand, nobody can act again. The winner is decided by complete sets, then table value, then seat order. The printed rules don't cover this; seat order keeps the result deterministic.
 
@@ -413,3 +417,7 @@ The web and iOS Settings screens offer four independent switches under Experienc
 
 ### One entry for multiplayer (2026-12-08)
 Play with friends is the common entry for games on separate devices. Resumable rooms go first. A single invite code field routes to the existing live or turn room using the established code format. The host chooses Play now or Take turns later. The native Nearby destination remains the only place that starts discovering local devices; the web does not advertise native Nearby play. Pass & Play stays in New Game. The independent Experience Preview preference can restore the original entry points, with no room protocol or saved-seat changes.
+
+## 2026-12-08: Readable hands and labels on small tables
+- The web and iPhone landscape tables reserve room for the whole fan's lower edges rather than letting the card names and rules text run beneath the screen. The arc and tilt stay bounded as the hand grows; existing tap, hold/inspect and drag behavior is unchanged. Draw and End Turn stay on the right.
+- The narrow portrait header can use a short win condition instead of an ellipsis. The centered web player badge sizes to its contents within the table so “You” doesn't collapse to “Y…”. No game rules or saved formats changed.

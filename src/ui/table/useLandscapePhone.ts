@@ -19,14 +19,11 @@ export function useLandscapePhone(): boolean {
   return matches;
 }
 
-/**
- * How much of each hand card hangs below the screen in landscape: the rules line, not the
- * card's name. iOS sets 0.2 but counts the home indicator's strip toward it, so about the
- * same part of the card is hidden there.
- */
-export const LANDSCAPE_HAND_OVERHANG = 0.09;
+// Lower corners of a tilted card extend below its baseline; leave room for the arc
+// and rotation rather than putting any card copy below the viewport.
+export const LANDSCAPE_HAND_BOTTOM_CLEARANCE = 18;
 
-/** The hand's card width in landscape: 128 px on a large phone, less on a smaller one. */
+/** Keep enough height for the hand and the turn controls on a short screen. */
 export function landscapeHandWidth(height: number): number {
-  return Math.min(128, Math.round(height * 0.29));
+  return Math.max(48, Math.min(128, Math.round(height * 0.27), Math.round((height - 96) * 0.36)));
 }

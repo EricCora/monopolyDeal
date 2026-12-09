@@ -609,15 +609,18 @@ export function MultiplayerScreen({
   );
   const readyBlockingText = useMemo(() => {
     if (!roomView || roomView.started) return null;
-    const connectedUnready = roomView.players.filter((player) => player.connected && !player.ready);
+    const connectedPlayers = roomView.players.filter((player) => player.connected);
+    const connectedUnready = connectedPlayers.filter((player) => !player.ready);
     if (connectedUnready.length === 0) {
+      if (connectedPlayers.length < 2) return 'Need at least two connected players to start.';
+      if (!isHost) return 'Everyone here is ready. The host starts the match.';
       return roomView.canStart
         ? `Everyone is ready for ${selectedPreset?.label ?? 'the selected preset'}.`
-        : 'Need at least two connected players to start.';
+        : 'Waiting for a player to reconnect before starting.';
     }
     const names = connectedUnready.map((player) => player.name).join(', ');
     return `Waiting on ready check for ${names}.`;
-  }, [roomView, selectedPreset]);
+  }, [isHost, roomView, selectedPreset]);
 
   const roomStatus = (
     <>
@@ -834,6 +837,24 @@ export function MultiplayerScreen({
                   </span>
                 </div>
               </div>
+              {roomView && !roomView.started && (you || isHost) ? (
+                <section className="multiplayer-lobby-ready" aria-label="Ready to play">
+                  <h4>Ready to play</h4>
+                  {readyBlockingText ? <p className="multiplayer-lobby-waiting" role="status">{readyBlockingText}</p> : null}
+                  <div className="actions multiplayer-ready-actions">
+                    {you ? (
+                      <button type="button" className={you.ready ? undefined : 'cta-primary'} onClick={() => onSetReady(!you.ready)} disabled={loading || actionBlocked} aria-label={you.ready ? 'Mark Not Ready' : 'Mark Ready'}>
+                        {you.ready ? 'Not Ready' : "I'm Ready"}
+                      </button>
+                    ) : null}
+                    {isHost ? (
+                      <button type="button" className={roomView.canStart ? 'cta-primary' : undefined} onClick={() => onStartMatch()} disabled={loading || actionBlocked || !roomView.canStart}>
+                        Start Match
+                      </button>
+                    ) : null}
+                  </div>
+                </section>
+              ) : null}
               <div className="multiplayer-room-summary">
                 <article className="multiplayer-room-summary-item">
                   <p className="multiplayer-room-summary-label">Session</p>
@@ -873,18 +894,13 @@ export function MultiplayerScreen({
                   </button>
                 </div>
               </div>
-              {roomView && !roomView.started && isHost ? (
+              {roomView && !roomView.started && isHost && roomView.checkpointSlots.length > 0 ? (
                 <div className="multiplayer-room-action-group">
                   <p className="multiplayer-room-action-label">Host Match</p>
                   <div className="actions multiplayer-room-actions">
-                    <button type="button" onClick={() => onStartMatch()} disabled={loading || actionBlocked || !roomView.canStart}>
-                      Start Match
+                    <button type="button" onClick={startFromCheckpoint} disabled={loading || actionBlocked || !roomView.canStart}>
+                      Start From Checkpoint
                     </button>
-                    {roomView.checkpointSlots.length > 0 ? (
-                      <button type="button" onClick={startFromCheckpoint} disabled={loading || actionBlocked || !roomView.canStart}>
-                        Start From Checkpoint
-                      </button>
-                    ) : null}
                   </div>
                 </div>
               ) : null}
@@ -1034,42 +1050,30 @@ export function MultiplayerScreen({
                     {pushStatus === 'unavailable' ? <p className="menu-note">Notifications aren&apos;t set up on this server yet.</p> : null}
                   </section>
                 ) : null}
-                <div className="multiplayer-lobby-side">
-                  {!roomView.started && you ? (
-                    <div className="actions multiplayer-ready-actions">
-                      <button type="button" className="cta-primary" onClick={() => onSetReady(!you.ready)} disabled={loading || actionBlocked} aria-label={you.ready ? 'Mark Not Ready' : 'Mark Ready'}>
-                        {you.ready ? 'Not Ready' : "I'm Ready"}
-                      </button>
-                    </div>
-                  ) : null}
-                  {!roomView.started && readyBlockingText ? (
-                    <p className="multiplayer-lobby-waiting">{readyBlockingText}</p>
-                  ) : null}
-                  {lobbySnapshot ? (
-                    <section className="multiplayer-lobby-snapshot" aria-label="Lobby snapshot">
-                      <article className="multiplayer-lobby-snapshot-item">
-                        <p className="multiplayer-lobby-snapshot-label">Players</p>
-                        <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.totalPlayers}</p>
-                      </article>
-                      <article className="multiplayer-lobby-snapshot-item">
-                        <p className="multiplayer-lobby-snapshot-label">Ready</p>
-                        <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.readyPlayers}/{lobbySnapshot.totalPlayers}</p>
-                      </article>
-                      <article className="multiplayer-lobby-snapshot-item">
-                        <p className="multiplayer-lobby-snapshot-label">Connected</p>
-                        <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.connectedPlayers}/{lobbySnapshot.totalPlayers}</p>
-                      </article>
-                      <article className="multiplayer-lobby-snapshot-item">
-                        <p className="multiplayer-lobby-snapshot-label">Checkpoints</p>
-                        <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.checkpointCount}</p>
-                      </article>
-                      <article className="multiplayer-lobby-snapshot-item">
-                        <p className="multiplayer-lobby-snapshot-label">Your Actions</p>
-                        <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.legalActionCount}</p>
-                      </article>
-                    </section>
-                  ) : null}
-                </div>
+                {lobbySnapshot ? (
+                  <section className="multiplayer-lobby-snapshot" aria-label="Lobby snapshot">
+                    <article className="multiplayer-lobby-snapshot-item">
+                      <p className="multiplayer-lobby-snapshot-label">Players</p>
+                      <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.totalPlayers}</p>
+                    </article>
+                    <article className="multiplayer-lobby-snapshot-item">
+                      <p className="multiplayer-lobby-snapshot-label">Ready</p>
+                      <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.readyPlayers}/{lobbySnapshot.totalPlayers}</p>
+                    </article>
+                    <article className="multiplayer-lobby-snapshot-item">
+                      <p className="multiplayer-lobby-snapshot-label">Connected</p>
+                      <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.connectedPlayers}/{lobbySnapshot.totalPlayers}</p>
+                    </article>
+                    <article className="multiplayer-lobby-snapshot-item">
+                      <p className="multiplayer-lobby-snapshot-label">Checkpoints</p>
+                      <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.checkpointCount}</p>
+                    </article>
+                    <article className="multiplayer-lobby-snapshot-item">
+                      <p className="multiplayer-lobby-snapshot-label">Your Actions</p>
+                      <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.legalActionCount}</p>
+                    </article>
+                  </section>
+                ) : null}
               </div>
 
               <div className="multiplayer-roster-wrap">

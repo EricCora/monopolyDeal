@@ -114,7 +114,7 @@ struct TableView: View {
                         .padding(.trailing, 12)
                 }
             }
-            // Cards hang off the bottom edge, so a drag there plays a card, not a swipe home.
+            // Give a swipe starting near the landscape hand to the game first.
             .defersSystemGestures(on: landscape ? .bottom : [])
         }
         .overlay { pauseOverlay }
@@ -293,7 +293,7 @@ struct TableView: View {
         } turnButtons: {
             landscapeTurnButtons
         } hand: { cardWidth in
-            hand(cardWidth: cardWidth, arc: 1.6)
+            hand(cardWidth: cardWidth, landscape: true)
         }
         .padding(.horizontal, 4)
         .padding(.top, 6)
@@ -303,7 +303,7 @@ struct TableView: View {
         (session.isViewersPrompt || session.viewerId != nil) && !session.isReplay
     }
 
-    private func hand(cardWidth: CGFloat, arc: CGFloat = 0.7) -> some View {
+    private func hand(cardWidth: CGFloat, landscape: Bool = false) -> some View {
         HandFan(
             session: session,
             actions: actions,
@@ -311,7 +311,7 @@ struct TableView: View {
             cardWidth: cardWidth,
             space: cardSpace,
             animatesDeal: cardsAnimate,
-            arc: arc
+            landscape: landscape
         )
         .allowsHitTesting(!session.isReplay)
     }
@@ -533,7 +533,8 @@ struct TableView: View {
     private var shortSubtitle: String {
         if isRetry { return session.title }
         guard let game = session.game else { return session.title }
-        return game.resolvedVariant.label
+        if let series = session.series, series.bestOf > 1 { return "Game \(series.gameNumber)" }
+        return "\(Engine.ruleset(game).winCompleteSets) to win"
     }
 
     private var subtitle: String {

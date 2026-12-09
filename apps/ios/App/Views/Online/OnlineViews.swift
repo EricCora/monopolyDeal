@@ -510,9 +510,13 @@ struct RoomLobbyView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         header(view)
+                        actions(view)
                         roster(view)
                         if view.isHost { hostControls(view) } else { guestSummary(view) }
-                        actions(view)
+                        Button("Forget Room", role: .destructive, action: onForget)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Palette.danger)
+                            .accessibilityIdentifier("room.forget")
                         if !view.activityFeed.isEmpty { activity(view) }
                         if let error = match.errorMessage {
                             Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -834,6 +838,11 @@ struct RoomLobbyView: View {
 
     private func actions(_ view: RoomView) -> some View {
         VStack(spacing: 8) {
+            Text(readinessMessage(view))
+                .font(.caption)
+                .foregroundStyle(SoftWhite(0.75))
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("room.readyStatus")
             Button(you?.ready == true ? "Not Ready" : "I'm Ready") {
                 let ready = !(you?.ready ?? false)
                 Task { await match.connection.run { client, session, revision in try await client.setReady(session, ready: ready, expectedRevision: revision) } }
@@ -859,17 +868,18 @@ struct RoomLobbyView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!(view.canStart || view.canRematch))
                 .accessibilityIdentifier("room.start")
-                if !(view.canStart || view.canRematch) {
-                    Text("Everyone needs to be here and ready, with at least 2 players.")
-                        .font(.caption)
-                        .foregroundStyle(SoftWhite(0.65))
-                }
             }
-            Button("Forget Room", role: .destructive, action: onForget)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.danger)
-                .accessibilityIdentifier("room.forget")
         }
+    }
+
+    private func readinessMessage(_ view: RoomView) -> String {
+        if view.canStart || view.canRematch { return "Everyone is ready. Start when you're set." }
+        if view.isFinished { return "Mark ready for the next game. The host starts when the table is ready." }
+        let connected = view.players.filter(\.connected)
+        if connected.count < 2 { return "At least two players are needed to start." }
+        let unready = connected.filter { !$0.ready }.map(\.name)
+        if !unready.isEmpty { return "Waiting for \(unready.joined(separator: ", ")) to get ready." }
+        return view.isHost ? "Waiting for a player to reconnect." : "Everyone here is ready. The host starts the match."
     }
 
     private func activity(_ view: RoomView) -> some View {

@@ -538,6 +538,49 @@ describe('MultiplayerScreen', () => {
     expect(screen.getByRole('button', { name: /start match/i })).toBeDisabled();
   });
 
+  it('puts readiness and match start together before invite and game settings', () => {
+    const lobby = makeLobbyView();
+    const onSetReady = vi.fn();
+    const onStartMatch = vi.fn();
+    const props = makeProps({ session: makeSession(), roomView: lobby, isHost: true, onSetReady, onStartMatch });
+    const { rerender } = render(<MultiplayerScreen {...props} />);
+
+    const readyPanel = screen.getByRole('region', { name: 'Ready to play' });
+    const ready = within(readyPanel).getByRole('button', { name: 'Mark Ready' });
+    const start = within(readyPanel).getByRole('button', { name: 'Start Match' });
+    expect(within(readyPanel).getByText(/waiting on ready check for host/i)).toBeInTheDocument();
+    expect(readyPanel.compareDocumentPosition(screen.getByRole('button', { name: 'Copy Invite Link' }))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(readyPanel.compareDocumentPosition(screen.getByRole('region', { name: 'Room preset' }))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(start).toBeDisabled();
+    fireEvent.click(ready);
+    expect(onSetReady).toHaveBeenCalledWith(true);
+
+    rerender(<MultiplayerScreen {...props} roomView={{ ...lobby, canStart: true, players: [
+      { ...lobby.players[0], ready: true },
+      { ...lobby.players[0], id: 'p2', name: 'Guest', isHost: false, ready: true },
+    ] }} />);
+    expect(within(readyPanel).getByText(/everyone is ready/i)).toBeInTheDocument();
+    expect(within(readyPanel).getByRole('button', { name: 'Mark Not Ready' })).toBeInTheDocument();
+    fireEvent.click(start);
+    expect(onStartMatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a ready guest that the host starts the match', () => {
+    const lobby = makeLobbyView();
+    render(<MultiplayerScreen {...makeProps({
+      session: { ...makeSession(), playerId: 'p2', playerName: 'Guest' },
+      roomView: { ...lobby, yourPlayerId: 'p2', players: [
+        { ...lobby.players[0], ready: true },
+        { ...lobby.players[0], id: 'p2', name: 'Guest', isHost: false, ready: true },
+      ] },
+    })} />);
+    const readyPanel = screen.getByRole('region', { name: 'Ready to play' });
+    expect(within(readyPanel).getByRole('status')).toHaveTextContent('Everyone here is ready. The host starts the match.');
+    expect(within(readyPanel).queryByRole('button', { name: 'Start Match' })).not.toBeInTheDocument();
+  });
+
   it('lets the host rename a bot, sending the name once when it is done', () => {
     const now = Date.now();
     const onManageBots = vi.fn();

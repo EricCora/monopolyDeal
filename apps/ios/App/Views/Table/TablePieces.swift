@@ -70,8 +70,8 @@ struct HandFan: View {
     var space: Namespace.ID
 
     var animatesDeal = true
-    /// How far the outer cards drop, for the arc.
-    var arc: CGFloat = 0.7
+    /// Keep the arc bounded in the shorter landscape layout.
+    var landscape = false
 
     @State private var dragging: String?
     @State private var dragOffset: CGSize = .zero
@@ -252,6 +252,9 @@ struct HandFan: View {
         let middle = CGFloat(count - 1) / 2
         let offsetFromMiddle = CGFloat(index) - middle
         let maxTilt: CGFloat = isFanned ? 1.2 : (count > 7 ? 2.2 : 3.2)
+        let fanPosition = offsetFromMiddle / max(3, middle)
+        let restingTilt = landscape ? fanPosition * min(8, maxTilt * 3) : offsetFromMiddle * maxTilt
+        let restingDrop = landscape ? 7 * fanPosition * fanPosition : offsetFromMiddle * offsetFromMiddle * 0.7
         let selected = ui.selectedCardId == cardId
         let isDragging = dragging == cardId
         let isFocused = focusedCard == cardId
@@ -266,12 +269,12 @@ struct HandFan: View {
             }
             .saturation(session.isViewersPrompt && !playable && !isFocused ? 0.75 : 1)
             .scaleEffect(isFocused ? Self.focusScale : 1, anchor: .bottom)
-            .rotationEffect(.degrees(isDragging || isFocused ? 0 : offsetFromMiddle * maxTilt), anchor: .bottom)
+            .rotationEffect(.degrees(isDragging || isFocused ? 0 : restingTilt), anchor: .bottom)
             .offset(
                 x: isDragging ? dragOffset.width : 0,
                 y: (isDragging ? dragOffset.height : 0)
                     + (selected && !isFanned ? -24 : 0)
-                    + (isFocused ? -18 : (isFanned ? -6 : abs(offsetFromMiddle) * abs(offsetFromMiddle) * arc))
+                    + (isFocused ? -18 : (isFanned ? -6 : restingDrop))
             )
             .modifier(ShakeEffect(animatableData: ui.shakeCardId == cardId ? ui.shakeToken : 0))
             .zIndex(isFocused ? 200 : (isDragging || selected ? 100 : Double(index)))

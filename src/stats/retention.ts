@@ -101,7 +101,7 @@ export function applyMatchToAchievementState(current: AchievementStateV1, match:
 
 export function applyMatchToDailyChallenge(current: DailyChallengeV1, match: MatchRecordV1): DailyChallengeV1 {
   // Only the game started as today's daily counts toward it, as on iOS.
-  if (match.mode !== 'daily_challenge') return current;
+  if (match.mode !== 'daily_challenge' || todayDay(match.startedAt) !== current.day) return current;
   const next = structuredClone(current);
   next.attempts += 1;
   if (next.bestTurnCount == null || match.turnCount < next.bestTurnCount) {

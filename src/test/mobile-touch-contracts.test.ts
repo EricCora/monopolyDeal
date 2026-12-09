@@ -16,10 +16,11 @@ describe('mobile/touch layout contracts', () => {
     expect(baseCss).toMatch(/button\s*{[\s\S]*min-height:\s*44px;/);
   });
 
-  it('keeps multiplayer action controls full-width on narrow screens', () => {
+  it('keeps room and legal actions full-width, with compact wrapping for Ready and Start', () => {
     expect(setupCss).toMatch(
-      /@media\s*\(max-width:\s*620px\)\s*{[\s\S]*\.multiplayer-room-actions button,\s*[\s\S]*\.multiplayer-lobby-legal-actions button,\s*[\s\S]*\.multiplayer-ready-actions button\s*{[\s\S]*flex:\s*1 1 100%;/,
+      /@media\s*\(max-width:\s*620px\)\s*{[\s\S]*\.multiplayer-room-actions button,\s*[\s\S]*\.multiplayer-lobby-legal-actions button\s*{[^}]*flex:\s*1 1 100%;/,
     );
+    expect(setupCss).toMatch(/\.multiplayer-lobby-ready \.multiplayer-ready-actions button\s*{[^}]*flex:\s*1 1 7rem;/);
   });
 
   it('keeps chat dock within viewport on phone breakpoints', () => {

@@ -53,7 +53,7 @@ import {
   SetProgressBar,
   type TableCardBehavior,
 } from '../table/tablePieces';
-import { LANDSCAPE_HAND_OVERHANG, landscapeHandWidth, useLandscapePhone } from '../table/useLandscapePhone';
+import { LANDSCAPE_HAND_BOTTOM_CLEARANCE, landscapeHandWidth, useLandscapePhone } from '../table/useLandscapePhone';
 import type { CardInput } from '../tapPolicy';
 import { useTableHold } from '../godMode/godMode';
 import type {
@@ -91,6 +91,7 @@ interface TableActionHint {
 interface GameTableScreenProps {
   mode?: 'local' | 'multiplayer';
   matchMode?: MatchMode;
+  dailyGoal?: number;
   isRetry?: boolean;
   game: GameState;
   prompt: TurnPrompt;
@@ -457,6 +458,7 @@ function BankFan({ player, variant, startOpen = false }: { player: PlayerState; 
 export function GameTableScreen({
   mode = 'local',
   matchMode = mode === 'multiplayer' ? 'live_online' : 'hot_seat',
+  dailyGoal,
   isRetry = false,
   game,
   prompt,
@@ -754,6 +756,7 @@ export function GameTableScreen({
     }
     return { title: 'Main Step Active', detail: `${activePlayerName} can make ${playsRemaining} more ${playsRemaining === 1 ? 'play' : 'plays'} this turn.`, tone: 'info' };
   }, [disconnectCountdownText, activePlayerName, discardOverLimitCount, game.players, isPaused, mainPhaseExhausted, maxPlaysPerTurn, over.done, pauseReasonText, pendingPayment, playsRemaining, prompt.kind, winnerName]);
+  const dailyGoalText = dailyGoal === undefined ? null : `Daily goal: win by turn ${dailyGoal}`;
   const matchModeLabel = isRetry ? 'Retry Practice' : getMatchModeDefinition(matchMode).tableKicker;
   const leaveLabel = isRetry ? 'Back to Replay' : 'Back to Menu';
   const shieldPlayerName = game.players.find((player) => player.id === prompt.playerId)?.name ?? prompt.playerId;
@@ -1036,7 +1039,8 @@ export function GameTableScreen({
   const seriesScore = series
     ? ` · Game ${series.gameNumber} · ${game.players.map((player) => series.wins[player.id] ?? 0).join('–')}`
     : '';
-  const turnSubtitle = `${isRetry ? 'Retry Practice · ' : ''}${variantLabel}${seriesScore || ` · ${winCompleteSets} sets to win`}`;
+  const turnSubtitle = `${isRetry ? 'Retry Practice · ' : ''}${variantLabel}${seriesScore || ` · ${winCompleteSets} ${winCompleteSets === 1 ? 'set' : 'sets'} to win`}`;
+  const compactTurnSubtitle = isRetry ? 'Retry Practice' : series ? `Game ${series.gameNumber}` : `${winCompleteSets} to win`;
 
   const statusText = (() => {
     if (over.done) return winnerName ? `${winnerName} won the match.` : 'Match complete.';
@@ -1325,7 +1329,7 @@ export function GameTableScreen({
     const lanes = boardLanes(bottomPlayer, variant);
     // Cards stay one size until a set grows past two, so the table doesn't jump much.
     const tallest = Math.max(2, ...lanes.map((lane) => lane.entries.length));
-    const middle = height - 84 - handWidth * 1.4 * (1 - LANDSCAPE_HAND_OVERHANG) - 30;
+    const middle = height - 84 - handWidth * 1.4 - LANDSCAPE_HAND_BOTTOM_CLEARANCE - 8 - 30;
     const boardCardWidth = Math.round(Math.min(70, Math.max(36, (middle - 54) / (1.4 + 0.46 * (tallest - 1)))));
     return (
       <>
@@ -1487,7 +1491,6 @@ export function GameTableScreen({
       data-polish-feedback={cardFeedbackPolished || undefined}
       {...tableHold}
       className={`game-table-screen state-${prompt.kind} ${isPaused ? 'is-paused' : ''} ${isMultiplayer ? 'is-live-room' : 'is-local-table'} ${isViewersPrompt ? 'is-your-move' : ''} ${landscape ? 'is-landscape' : ''} ${replayBar ? 'is-replay' : ''}`}
-      style={landscape ? { ['--hand-overhang' as string]: `${Math.round(landscapeHandWidth(window.innerHeight) * 1.4 * LANDSCAPE_HAND_OVERHANG)}px` } : undefined}
     >
       <h2 className="sr-only">{isMultiplayer ? 'Multiplayer Table' : 'Game Table'}</h2>
       <p className="sr-only">{matchModeLabel}</p>
@@ -1554,7 +1557,8 @@ export function GameTableScreen({
 
         <div className="table-title">
           <strong>{turnTitle}</strong>
-          <span>{turnSubtitle}</span>
+          <span className="table-title-rules">{turnSubtitle}</span>
+          <span className="table-title-rules-compact" aria-hidden="true">{compactTurnSubtitle}</span>
         </div>
 
         {turnClock && !over.done ? <TurnClockPill clock={turnClock} now={clockNow} paused={isPaused} /> : null}
@@ -1592,7 +1596,7 @@ export function GameTableScreen({
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}
           onClick={() => setLogOpen(true)}
-          aria-label={`${statusText}${rentResult ? ` ${rentResult}` : ''} Open game log`}
+          aria-label={`${statusText}${rentResult ? ` ${rentResult}` : ''}${dailyGoalText ? ` ${dailyGoalText}.` : ''} Open game log`}
         >
           <span className="table-status-icon"><Icon name={statusIcon(prompt.kind, isViewersPrompt)} /></span>
           {landscape ? (
@@ -1607,6 +1611,7 @@ export function GameTableScreen({
             {landscape && turnClock && !over.done ? <TurnClockPill clock={turnClock} now={clockNow} paused={isPaused} /> : null}
             <span className="table-status-copy">
               <strong>{isRetry && landscape ? `Retry Practice · ${statusText}` : statusText}</strong>
+              {dailyGoalText ? <small className="daily-turn-goal">{dailyGoalText}</small> : null}
               {latestEventLine ? <small className={rentResult ? 'rent-result-line' : latestEventLine.againstYou ? 'is-against-you' : ''} aria-live={rentResult ? 'polite' : undefined}>{latestEventLine.text}</small> : null}
             </span>
           </span>

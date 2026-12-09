@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { CardView } from './CardView';
 import type { GameVariant } from '../../cards/catalog';
 import type { CardInput } from '../tapPolicy';
-import { landscapeHandWidth } from '../table/useLandscapePhone';
+import { LANDSCAPE_HAND_BOTTOM_CLEARANCE, landscapeHandWidth } from '../table/useLandscapePhone';
 
 interface HandFanProps {
   cards: string[];
@@ -18,7 +18,7 @@ interface HandFanProps {
   /** Deals the first cards one at a time, for a brand new game. */
   dealOpening?: boolean;
   reducedMotion?: boolean;
-  /** A phone on its side: bigger cards on a deeper arc, hanging off the bottom edge. */
+  /** A phone on its side: a wide arc with room below every card. */
   landscape?: boolean;
 }
 
@@ -239,9 +239,11 @@ export function HandFan({
   const midpoint = (cards.length - 1) / 2;
   const firstNewIndex = cards.findIndex((cardId) => !initialCards.has(cardId));
   const maxTilt = isFanned ? 1.2 : (cards.length > 7 || layout.tight ? 2.2 : 3.2);
+  const bottomClearance = landscape ? LANDSCAPE_HAND_BOTTOM_CLEARANCE : 0;
   const style: CSSProperties = {
     ['--hand-card-w' as string]: `${cardWidth}px`,
-    height: Math.round(cardWidth * CARD_ASPECT_RATIO) + 8,
+    ['--hand-bottom-clearance' as string]: `${bottomClearance}px`,
+    height: Math.round(cardWidth * CARD_ASPECT_RATIO) + 8 + bottomClearance,
   };
 
   return (
@@ -264,10 +266,11 @@ export function HandFan({
         const isHovered = hoveredCard === cardId && !isFanned && !drag;
         const isDragging = drag?.card === cardId;
         const playable = playableCardIds.has(cardId);
+        const scale = isFocused ? FOCUS_SCALE : isHovered ? HOVER_SCALE : 1;
         let x = centers[index] ?? 0;
-        if (isFocused) {
+        if (isFocused || (landscape && isHovered)) {
           // Keeps the enlarged card on screen at either end of the hand.
-          const half = (cardWidth * FOCUS_SCALE) / 2 + 6;
+          const half = (cardWidth * scale) / 2 + 6;
           x = Math.min(Math.max(x, half), Math.max(half, width - half));
         }
         const lift = isFocused
@@ -276,10 +279,12 @@ export function HandFan({
             ? -14
             : isFanned
               ? -6
-              : offset * offset * (landscape ? 1.6 : 0.7);
+              : landscape
+                ? 7 * (offset / Math.max(3, midpoint)) ** 2
+                : offset * offset * 0.7;
         const y = lift + (selected && !isFanned ? -24 : 0) + (isDragging ? drag.y : 0);
-        const tilt = isDragging || isFocused || isHovered ? 0 : offset * maxTilt;
-        const scale = isFocused ? FOCUS_SCALE : isHovered ? HOVER_SCALE : 1;
+        const restingTilt = landscape ? offset / Math.max(3, midpoint) * Math.min(8, maxTilt * 3) : offset * maxTilt;
+        const tilt = isDragging || isFocused || isHovered ? 0 : restingTilt;
         const isInitial = initialCards.has(cardId);
         const arrives = opening || !isInitial;
         // The opening hand comes one card at a time. Later draws come together, slightly apart.

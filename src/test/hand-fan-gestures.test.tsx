@@ -38,6 +38,20 @@ describe('HandFan gestures', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps a large landscape hand inside its bottom clearance', () => {
+    const cards = Array.from({ length: 11 }, (_, i) => `money_1#${i}`);
+    const { hand } = renderHand({ landscape: true, cards, playableCardIds: new Set(cards) });
+    const clearance = parseFloat(hand.style.getPropertyValue('--hand-bottom-clearance'));
+    const width = parseFloat(hand.style.getPropertyValue('--hand-card-w'));
+    expect(clearance).toBeGreaterThan(0);
+    for (const card of hand.querySelectorAll<HTMLElement>('.hand-fan-card')) {
+      const [, drop, tilt] = card.style.transform.match(/translateY\(([-.\d]+)px\) rotate\(([-.\d]+)deg\)/) ?? [];
+      // A tilted card rotates about the middle of its bottom edge.
+      const bottom = Number(drop) + width / 2 * Math.abs(Math.sin(Number(tilt) * Math.PI / 180));
+      expect(bottom).toBeLessThan(clearance);
+    }
+  });
+
   it('plays a card on a quick tap, and tells the handler it was a touch', () => {
     const { hand, onCardClick } = renderHand();
     fireEvent.pointerDown(hand, touchAt(330));

@@ -1357,34 +1357,21 @@ function App() {
   }, [startGameWithPlayers]);
 
   const startDailyChallengeMatch = useCallback(() => {
-    const players: PlayerConfig[] = [
-      {
-        id: 'p1',
-        name: setup.playerNames[0]?.trim() || 'Player 1',
-        controller: setup.playerControllers[0] ?? 'human',
-        botDifficulty: setup.botDifficulties[0] ?? 'easy',
-      },
-      {
-        id: 'p2',
-        name: setup.playerNames[1]?.trim() || 'Player 2',
-        controller: setup.playerControllers[1] ?? 'human',
-        botDifficulty: setup.botDifficulties[1] ?? 'easy',
-      },
-    ];
-    startGameWithPlayers(players, {
-      seed: dailyChallenge.seed,
-      mode: 'daily_challenge',
-      ruleset: uiPreferences.experimental.customRules ? sanitizeRuleset(setup.customRules) : undefined,
-    });
-  }, [
-    dailyChallenge.seed,
-    setup.botDifficulties,
-    setup.customRules,
-    setup.playerControllers,
-    setup.playerNames,
-    startGameWithPlayers,
-    uiPreferences.experimental.customRules,
-  ]);
+    const challenge = ensureTodayDailyChallenge(dailyChallenge);
+    if (challenge !== dailyChallenge) {
+      setDailyChallenge(challenge);
+      saveDailyChallenge(challenge);
+    }
+    startGameWithPlayers([
+      { id: 'p1', name: 'You', controller: 'human', botDifficulty: 'easy' },
+      { id: 'p2', name: 'Daily Rival', controller: 'bot', botDifficulty: 'easy' },
+    ], { seed: challenge.seed, mode: 'daily_challenge' });
+  }, [dailyChallenge, startGameWithPlayers]);
+
+  // An older autosave or manual slot keeps the goal for the day it was dealt.
+  const localDailyGoal = game && !isRetry && localMatchMode === 'daily_challenge'
+    ? ensureTodayDailyChallenge(dailyChallenge, game.createdAt).targetTurns
+    : undefined;
 
   const resumeGame = () => {
     const saved = loadActiveGame();
@@ -2411,6 +2398,7 @@ function App() {
       {screen === 'game' && game && prompt ? (
         <GameTableScreen
           matchMode={isRetry ? 'practice' : localMatchMode}
+          dailyGoal={localDailyGoal}
           forceInputBlocked={Boolean(winReveal)}
           isRetry={isRetry}
           game={game}
