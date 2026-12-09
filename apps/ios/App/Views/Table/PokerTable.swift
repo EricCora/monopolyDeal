@@ -422,7 +422,6 @@ private struct SeatPill: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(maxWidth: scoreboard == nil ? nil : 152)
             .fixedSize()
 
         }
@@ -434,17 +433,15 @@ private struct SeatPill: View {
 
     private var nameLine: some View {
         HStack(spacing: 4) {
-            ViewThatFits(in: .horizontal) {
-                Text(player.name)
-                    .fixedSize(horizontal: true, vertical: false)
-                Text(player.name)
-                    .lineLimit(scoreboard == nil ? 1 : 2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .font(.footnote.weight(.heavy))
-            .foregroundStyle(.white)
-            // The enclosing seat button already supplies the full spoken name.
-            .accessibilityHidden(true)
+            // One line at its natural width: a name squeezed into a capped pill gets clipped
+            // at larger text sizes, and the accessibility audit fails it.
+            Text(player.name)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .font(.footnote.weight(.heavy))
+                .foregroundStyle(.white)
+                // The enclosing seat button already supplies the full spoken name.
+                .accessibilityHidden(true)
             if scoreboard != nil && !botPlaying {
                 ScoreboardHandCount(count: player.hand.count)
             }
