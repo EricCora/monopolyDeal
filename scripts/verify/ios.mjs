@@ -177,27 +177,72 @@ export function simulatorId(deviceName) {
   throw new Error(`No iOS 27 simulator named ${deviceName}.`);
 }
 
-/** Boots a simulator and waits until it's ready. */
+/**
+ * Which simulators verification may shut down. Several sessions share this Mac's simulators (other agents,
+ * Claude's simulator panel, Xcode), so verify only ever shuts down a device it booted itself: in this process,
+ * or in an earlier run that kept it (simulators-owned.json, until the keep ends). Anything else stays as it was.
+ * A device another session holds an AgentRunner keep lease on is never shut down. Once a keep ends, AgentRunner's
+ * simulator reaper shuts the idle device down, after checking that no session is using it (2026-12-08).
+ */
+const OWNER = 'monopolydeal-verify';
+const bootedHere = new Set();
+const ownedFile = () => join(process.env.MD_VERIFY_STATE ?? join(homedir(), 'Library/Application Support/MonopolyDealVerify'), 'simulators-owned.json');
+const readOwned = () => { try { return JSON.parse(readFileSync(ownedFile(), 'utf8')); } catch { return {}; } };
+const writeOwned = (owned) => { try { mkdirSync(join(ownedFile(), '..'), { recursive: true }); writeFileSync(ownedFile(), JSON.stringify(owned)); } catch { /* fine: then nothing counts as kept */ } };
+const leaseDir = () => process.env.AR_SIM_LEASE_DIR ?? join(homedir(), 'Library/Application Support/AgentRunner/sim-leases');
+const arCli = () => process.env.MD_AR_CLI ?? join(homedir(), '.claude/skills/agentrunner/ar.mjs');
+const ar = (...args) => spawnSync(process.execPath, [arCli(), ...args], { encoding: 'utf8', timeout: 150_000 });
+
+/** Another session's live keep lease on this device (or on every device). */
+function leasedByOthers(udid, now = Date.now()) {
+  try {
+    for (const f of readdirSync(leaseDir())) {
+      if (!f.endsWith('.json')) continue;
+      let lease; try { lease = JSON.parse(readFileSync(join(leaseDir(), f), 'utf8')); } catch { return true; } // unreadable: assume it's someone's
+      if (lease.owner !== OWNER && (lease.udid === '*' || String(lease.udid).toUpperCase() === udid.toUpperCase()) && Date.parse(lease.until) > now) return true;
+    }
+  } catch { /* no lease folder: no leases */ }
+  return false;
+}
+
+/** Whether verify booted this device (now or in a kept earlier run) and nobody else holds it. */
+export function ownsSimulator(udid) {
+  const until = Date.parse(readOwned()[udid] ?? '');
+  return (bootedHere.has(udid) || until > Date.now()) && !leasedByOthers(udid);
+}
+
+/** Boots a simulator and waits until it's ready. A device that wasn't booted yet is verify's own from then on. */
 export function bootSimulator(udid) {
   const start = Date.now();
+  const before = Object.values(JSON.parse(simctl('list', 'devices', 'booted', '-j').stdout || '{"devices":{}}').devices ?? {}).flat();
+  if (!before.some((d) => d.udid === udid)) bootedHere.add(udid);
   simctl('bootstatus', udid, '-b');
   return seconds(start);
 }
 
+/** Shuts a simulator down only if it's verify's own (see ownsSimulator); returns whether it did. */
+export function shutdownSimulator(udid) {
+  if (!ownsSimulator(udid)) return false;
+  simctl('shutdown', udid);
+  bootedHere.delete(udid);
+  const owned = readOwned();
+  if (owned[udid]) { delete owned[udid]; writeOwned(owned); ar('sims', 'release', udid, OWNER); }
+  return true;
+}
+
 /**
- * Shuts down booted simulators other than `keep`. On 8 GB, a second booted simulator is about a gigabyte
+ * Shuts down verify's own booted simulators other than `keep`. On 8 GB, a second booted simulator is about a gigabyte
  * the one under test doesn't get (the old runner left the iPhone booted through the whole iPad run).
+ * Simulators other sessions booted are left alone.
  */
 export function shutdownOtherSimulators(keep) {
   const devices = JSON.parse(simctl('list', 'devices', 'booted', '-j').stdout).devices;
   const stopped = [];
   for (const list of Object.values(devices)) {
-    for (const d of list) if (d.udid !== keep && d.state === 'Booted') { simctl('shutdown', d.udid); stopped.push(d.name); }
+    for (const d of list) if (d.udid !== keep && d.state === 'Booted' && shutdownSimulator(d.udid)) stopped.push(d.name);
   }
   return stopped;
 }
-
-export const shutdownSimulator = (udid) => simctl('shutdown', udid);
 
 /** Which of these device names is booted now, if any. */
 export function bootedDevice(names) {
@@ -208,26 +253,30 @@ export function bootedDevice(names) {
 }
 
 /**
- * Leaves the last simulator booted for a few minutes, then shuts it down unless a later run used it.
+ * Leaves the last simulator booted for a few minutes, so a following run reuses it.
  * Measured 2026-11-29 (iPhone, one short test): about 130 to 200 s from a shut-down simulator, 54 s
  * from a booted one. But an idle booted simulator holds about 3.4 GB of the 8 GB, so it isn't kept long:
  * long enough for a session's verify to be followed by the watcher's gate, or one background chunk by the next.
- * `MD_SIM_KEEP_MINUTES` (default 10; 0 shuts it down at once).
+ * `MD_SIM_KEEP_MINUTES` (default 10; 0 shuts it down at once). The keep is an AgentRunner keep lease
+ * (`ar sims keep`); when it ends, AgentRunner's simulator reaper shuts the device down once it has stayed idle
+ * (about 10 more minutes) and no session is using it. Without AgentRunner there is no reaper, so it shuts down at once.
+ * `stateDir` is unused (kept for callers).
  */
 export function keepSimulatorBriefly(udid, stateDir) {
   const minutes = Number(process.env.MD_SIM_KEEP_MINUTES ?? 10);
-  if (!minutes) { shutdownSimulator(udid); return; }
-  const mark = join(stateDir, 'simulator-keep.json');
-  const token = `${process.pid}-${Date.now()}`;
-  writeFileSync(mark, JSON.stringify({ udid, token, until: new Date(Date.now() + minutes * 60_000).toISOString() }));
-  const reaper = `setTimeout(() => { const fs = require('fs'); let m = {}; try { m = JSON.parse(fs.readFileSync(${JSON.stringify(mark)}, 'utf8')); } catch {}
-    if (m.token === ${JSON.stringify(token)}) require('child_process').spawnSync(${JSON.stringify(directSimctl)}, ['shutdown', ${JSON.stringify(udid)}], { env: { ...process.env, DEVELOPER_DIR: ${JSON.stringify(developerDir)} } }); }, ${minutes * 60_000});`;
-  spawn(process.execPath, ['-e', reaper], { detached: true, stdio: 'ignore' }).unref();
+  if (!ownsSimulator(udid)) return; // another session's device: it stays as it was
+  if (!minutes || !existsSync(arCli())) { shutdownSimulator(udid); return; }
+  const lease = ar('sims', 'keep', udid, String(minutes), OWNER);
+  if (lease.status !== 0) console.log(`(simulator keep lease not taken: ${(lease.stderr || lease.stdout || '').trim().split('\n').at(-1)}; AgentRunner's reaper will shut it down when idle)`);
+  writeOwned({ ...readOwned(), [udid]: new Date(Date.now() + minutes * 60_000).toISOString() });
 }
 
-/** A run that starts a simulator takes over the keep mark, so an older reaper leaves it alone. */
+/**
+ * A run that starts simulators removes the keep file older versions wrote, so a detached timer they left
+ * (before 2026-12-08) finds no matching token and leaves the devices alone.
+ */
 export function claimSimulators(stateDir) {
-  try { writeFileSync(join(stateDir, 'simulator-keep.json'), JSON.stringify({ token: `claimed-${process.pid}` })); } catch { /* fine */ }
+  rmSync(join(stateDir, 'simulator-keep.json'), { force: true });
 }
 
 /**

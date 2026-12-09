@@ -2,6 +2,9 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-08: Verify shuts down only its own simulators, and keeps one with an AgentRunner lease
+Other sessions share this Mac's simulators (other agents, Claude's simulator panel, Xcode). Before this, `shutdownOtherSimulators` stopped every booted simulator on the Mac, and `keepSimulatorBriefly` left a detached timer that shut the kept device down 10 minutes later even if another session had started using it. Now verify shuts a device down only if it booted it (in this run, or in an earlier run whose keep hasn't ended, recorded in `simulators-owned.json`) and no other session holds a keep lease on it. The keep is an `ar sims keep` lease. When the lease ends, AgentRunner's simulator reaper shuts the idle device down after about 10 more minutes, once nothing is using it. That is slower than the old timer, but the reaper can tell when another session is using the device. `MD_SIM_KEEP_MINUTES=0` still shuts verify's own device down at once. Without AgentRunner there is no reaper, so verify shuts it down at once. Tests: `src/test/verify-sim-ownership.test.ts`.
+
 ## 2026-12-08: Keep Daily Deal independent of New Game setup
 
 The daily hand is a reproducible solo challenge against the easy Daily Rival on standard Classic rules, matching the native start flow. Its seed and opening hand must be independent of local match settings. The challenge target is shown on the web table only while it applies to that daily match. The live lobby puts Ready and Start Match before setup options without changing room protocol or readiness rules.
