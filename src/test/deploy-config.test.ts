@@ -12,6 +12,11 @@ describe('Vercel deployment config', () => {
     expect(config.buildCommand).toContain(`VITE_MULTIPLAYER_API_URL=${backend}`);
   });
 
+  it('serves replay links with their own share metadata', () => {
+    expect(config.rewrites).toContainEqual({ source: '/final-play', destination: '/final-play.html' });
+    expect(readFileSync('final-play.html', 'utf8')).toContain('content="Watch the final play"');
+  });
+
   it('serves the app for invite links, which only the client knows how to route', () => {
     expect(config.rewrites).toContainEqual({ source: '/join/:roomCode', destination: '/index.html' });
   });

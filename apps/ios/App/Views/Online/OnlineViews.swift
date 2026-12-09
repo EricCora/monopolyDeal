@@ -198,7 +198,7 @@ struct OnlineGameView: View {
                 .accessibilityIdentifier("room.forgetConfirm")
             Button("Cancel", role: .cancel) {}
         }
-        .onChange(of: match.view) {
+        .onChange(of: match.view, initial: true) {
             match.observeChange()
             if match.connection.endedReason != nil { app.handleSeatLost() }
         }
@@ -236,7 +236,7 @@ struct OnlineGameView: View {
             RoomEndedView(message: view.endedMessage) {
                 Task { await app.forgetRoom() }
             }
-        } else if view.isFinished, !view.isSpectator, lobbyAfterGame == match.game?.createdAt {
+        } else if view.isFinished, !view.isSpectator, (lobbyAfterGame == match.game?.createdAt || app.replayRematchMatch == match.game?.createdAt) {
             RoomLobbyView(match: match, onChat: { showChat = true }, onForget: { confirmForget = true })
         } else if let summary = match.summary, let game = match.game, view.isFinished {
             PostGameView(
@@ -247,6 +247,9 @@ struct OnlineGameView: View {
                 newUnlocks: match.newUnlocks,
                 series: match.series,
                 onWatchReplay: view.replayAvailable == true ? { watchReplay() } : nil,
+                onlineFinalPlay: true,
+                showFinalPlay: !view.isSpectator,
+                onFinalPlayRematch: { lobbyAfterGame = game.createdAt },
                 closeTitle: "Back to Lobby",
                 onPrimary: { rematchTapped(view) },
                 onClose: { lobbyAfterGame = game.createdAt }

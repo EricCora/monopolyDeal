@@ -169,6 +169,7 @@ interface GameTableScreenProps {
   isSpectator?: boolean;
   isTurnBased?: boolean;
   spectatorCount?: number;
+  finalPlayActions?: import('react').ReactNode;
   onWatchReplay?: () => void;
   /** Replays step the card flights by move, since their timestamps aren't meaningful. */
   flightKey?: number;
@@ -521,6 +522,7 @@ export function GameTableScreen({
   isSpectator = false,
   isTurnBased = false,
   spectatorCount = 0,
+  finalPlayActions,
   onWatchReplay,
   flightKey,
   replayBar,
@@ -2264,6 +2266,7 @@ export function GameTableScreen({
                 </section>
               </>
             ) : null}
+            {finalPlayActions}
             {rematchStatusText ? <p>{rematchStatusText}</p> : null}
             {onBackToLobby ? (
               <button type="button" className="glass-button" onClick={onBackToLobby}>Back to Lobby</button>

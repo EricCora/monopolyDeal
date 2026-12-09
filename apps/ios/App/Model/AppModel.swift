@@ -111,6 +111,7 @@ final class AppModel {
     var achievements = AchievementState()
     var dailyChallenge: DailyChallenge
     var pendingJoinCode: String?
+    var replayRematchMatch: Double?
     var storedRoom: RoomSession?
     var onlineError: String?
     var onlineBusy = false
@@ -652,8 +653,26 @@ final class AppModel {
 
     // MARK: Links
 
-    /// Accepts `monopolydeal://join/CODE` and web-style `.../join/CODE` links.
+    /// Accepts room invites and rematch links for the saved seat.
     func open(url: URL) {
+        if url.scheme == "monopolydeal", url.host() == "rematch" {
+            let rawTimestamp = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "match" })?.value
+            let timestamp = rawTimestamp.flatMap { Double($0) }
+            if path.last != .online { path.append(.online) }
+            guard let timestamp, timestamp.isFinite, timestamp > 0, let code = storedRoom?.roomCode,
+                  SessionVault.matchesReplay(timestamp, in: code) else {
+                onlineError = "Return to the table from a device with your original seat."
+                return
+            }
+            guard onlineMatch == nil || onlineMatch?.connection.session.roomCode == code else {
+                onlineError = "Exit your current room before returning to this table."
+                return
+            }
+            replayRematchMatch = timestamp
+            if onlineMatch == nil, !onlineBusy { Task { await resumeStoredRoom() } }
+            return
+        }
         guard let code = RoomInvite.roomCode(from: url) else { return }
         pendingJoinCode = code
         if path.last != .online { path.append(.online) }

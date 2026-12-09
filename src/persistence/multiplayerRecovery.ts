@@ -25,6 +25,7 @@ export interface MultiplayerRecoveryEntry {
   sessionToken?: string;
   reconnectDeadlineMs?: number;
   lastKnownStatus?: MultiplayerRoomStatus;
+  lastKnownMatch?: number;
   lastKnownRuntimeState?: MultiplayerRoomRuntimeState | null;
   recoveryState: MultiplayerRecoveryState;
   lastSeenAt: number;
@@ -97,6 +98,8 @@ function normalizeRecoveryEntry(raw: unknown): MultiplayerRecoveryEntry | null {
     playerId: normalizeCredential(candidate.playerId),
     sessionToken: normalizeCredential(candidate.sessionToken),
     reconnectDeadlineMs: normalizeOptionalTimestamp(candidate.reconnectDeadlineMs),
+    lastKnownMatch: typeof candidate.lastKnownMatch === 'number' && Number.isSafeInteger(candidate.lastKnownMatch)
+      && candidate.lastKnownMatch > 0 ? candidate.lastKnownMatch : undefined,
     lastKnownStatus:
       candidate.lastKnownStatus === 'lobby' || candidate.lastKnownStatus === 'active' || candidate.lastKnownStatus === 'finished'
         ? candidate.lastKnownStatus
@@ -206,8 +209,9 @@ export function saveRecoveryEntry(entry: MultiplayerRecoveryEntry): MultiplayerR
   if (!normalized) return loadRecoveryEntries();
   const current = loadRecoveryEntries();
   const nextKey = recoveryEntryKey(normalized);
+  const previous = current.find((existing) => recoveryEntryKey(existing) === nextKey);
   const merged = [
-    normalized,
+    { ...normalized, lastKnownMatch: normalized.lastKnownMatch ?? previous?.lastKnownMatch },
     ...current.filter((existing) => recoveryEntryKey(existing) !== nextKey),
   ];
   return writeCollection(merged);
@@ -241,6 +245,7 @@ export function createRecoveryEntryFromSession(
     sessionToken: overrides.sessionToken ?? session.sessionToken ?? session.resumeToken,
     reconnectDeadlineMs: overrides.reconnectDeadlineMs ?? session.reconnectDeadlineMs,
     lastKnownStatus: overrides.lastKnownStatus,
+    lastKnownMatch: overrides.lastKnownMatch,
     lastKnownRuntimeState: overrides.lastKnownRuntimeState ?? null,
     recoveryState: overrides.recoveryState ?? 'resumable',
     lastSeenAt: overrides.lastSeenAt ?? Date.now(),

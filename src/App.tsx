@@ -93,6 +93,8 @@ import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameR
 import { fetchMultiplayerReplay } from './network/roomFeatures';
 import { HomeScreen } from './ui/screens/HomeScreen';
 import { WinningPlayReveal } from './ui/components/WinningPlayReveal';
+import { FinalPlayActions, FinalPlayView } from './features/finalPlay/FinalPlayView';
+import { FINAL_PLAY_PATH, getFinalPlay, parseFinalPlay, type FinalPlay } from './features/finalPlay/replay';
 import { winningPlay, type WinningPlay } from './ui/table/winningPlay';
 import { PostGameScreen } from './ui/screens/PostGameScreen';
 import { SavedGamesScreen, type PendingDeletion } from './ui/screens/SavedGamesScreen';
@@ -316,6 +318,12 @@ function sanitizeRuleset(input: SetupViewModel['customRules']): SetupViewModel['
 }
 
 function App() {
+  const [sharedFinalPlay, setSharedFinalPlay] = useState(() => window.location.pathname === FINAL_PLAY_PATH);
+  const [finalPlay, setFinalPlay] = useState<FinalPlay | null>(() => (
+    window.location.pathname === FINAL_PLAY_PATH ? parseFinalPlay(window.location.hash) : null
+  ));
+  const [finalPlayRematchStatus, setFinalPlayRematchStatus] = useState<string>();
+  const [finalPlayRematchPending, setFinalPlayRematchPending] = useState(false);
   const [screen, setScreen] = useState<Screen>(() => (findAutoResumeEntry(loadRecoveryEntries()) ? 'multiplayer' : 'home'));
   const [settingsBackScreen, setSettingsBackScreen] = useState<SettingsBackScreen>('home');
   const [savedGamesBackScreen, setSavedGamesBackScreen] = useState<SavedGamesBackScreen>('home');
@@ -757,6 +765,10 @@ function App() {
   // A finished room works like a lobby, for whoever has left the results behind.
   // Tied to the game they left, so the next game's results show up by themselves.
   const [lobbyAfterGame, setLobbyAfterGame] = useState<number | null>(null);
+  const localFinalPlay = useMemo(() => game ? getFinalPlay(game) : null, [game]);
+  const onlineFinalPlay = useMemo(() => multiplayerGame && multiplayerRoomView?.role !== 'spectator'
+    ? getFinalPlay(multiplayerGame, true)
+    : null, [multiplayerGame, multiplayerRoomView?.role]);
   const backInLobby = multiplayerRoomView?.status === 'finished' && multiplayerGame?.createdAt === lobbyAfterGame;
   const multiplayerPrompt = useMemo(
     () => (multiplayerGame ? getNextPrompt(multiplayerGame) : null),
@@ -2302,6 +2314,56 @@ function App() {
     setScreen('replay');
   };
 
+  const closeFinalPlay = () => {
+    if (sharedFinalPlay) window.history.replaceState(null, '', '/');
+    setSharedFinalPlay(false);
+    setFinalPlay(null);
+    setFinalPlayRematchStatus(undefined);
+  };
+
+  const openFinalPlayRematch = async () => {
+    const match = finalPlay?.match;
+    if (!match || finalPlayRematchPending) return;
+    const currentMatch = multiplayerRoomView?.gameState?.createdAt === match && multiplayerRoomView?.role !== 'spectator';
+    if (multiplayerSession && !currentMatch && multiplayerRoomView) {
+      setFinalPlayRematchStatus('Exit your current room before returning to this table.');
+      return;
+    }
+    setFinalPlayRematchPending(true);
+    setFinalPlayRematchStatus(undefined);
+    try {
+      const connected = currentMatch || await resumeStoredMultiplayerRoom(match);
+      if (!connected) {
+        setFinalPlayRematchStatus('Return to the table from a device with your original seat.');
+        return;
+      }
+      setLobbyAfterGame(match);
+      closeFinalPlay();
+      setScreen('multiplayer');
+    } finally {
+      setFinalPlayRematchPending(false);
+    }
+  };
+
+  if (sharedFinalPlay) {
+    return finalPlay ? (
+      <FinalPlayView replay={finalPlay} shared reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
+        onClose={closeFinalPlay}
+        onRematch={finalPlay.match ? () => void openFinalPlayRematch() : undefined}
+        rematchStatus={finalPlayRematchStatus}
+        rematchPending={finalPlayRematchPending}
+      />
+    ) : (
+      <main className="final-play-page">
+        <div className="final-play-panel">
+          <h1>Replay unavailable</h1>
+          <p>This replay link is missing or invalid.</p>
+          <button type="button" className="secondary-button" onClick={closeFinalPlay}>Back to game</button>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <GameShell
       screenClassName={`screen-${screen}`}
@@ -2310,6 +2372,19 @@ function App() {
       tableStyle={uiPreferences.tableStyle}
       cardBack={uiPreferences.cardBack}
     >
+      {finalPlay ? (
+        <FinalPlayView
+          replay={finalPlay}
+          reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
+          onClose={closeFinalPlay}
+          onRematch={finalPlay.match ? () => void openFinalPlayRematch() : () => {
+            closeFinalPlay();
+            startRematch();
+          }}
+          rematchStatus={finalPlayRematchStatus}
+          rematchPending={finalPlayRematchPending}
+        />
+      ) : null}
       {screen === 'game' && prompt ? (
         <p className="sr-only" aria-live="polite" aria-atomic="true">
           Turn update. Active player {prompt.playerId}. Prompt type {prompt.kind}.
@@ -2592,6 +2667,9 @@ function App() {
           onSetMultiplayerPreset={multiplayerIsHost ? (presetId) => {
             void setMultiplayerRoomPreset(presetId);
           } : undefined}
+          finalPlayActions={onlineFinalPlay ? (
+            <FinalPlayActions replay={onlineFinalPlay} onWatch={() => setFinalPlay(onlineFinalPlay)} />
+          ) : undefined}
           onRematchMultiplayer={multiplayerIsHost ? () => {
             void rematchMultiplayerMatch();
           } : undefined}
@@ -2816,6 +2894,9 @@ function App() {
           formatDuration={formatDuration}
           onToggleReduceEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
           onStartRematch={startRematch}
+          finalPlayActions={localFinalPlay ? (
+            <FinalPlayActions replay={localFinalPlay} onWatch={() => setFinalPlay(localFinalPlay)} />
+          ) : undefined}
           series={localMatch.series}
           newUnlocks={newUnlocks}
           onWatchReplay={replayLogRef.current ? () => {
