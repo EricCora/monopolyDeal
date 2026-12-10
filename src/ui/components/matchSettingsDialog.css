@@ -46,3 +46,19 @@
 .is-replay .replay-buttons {
   flex-wrap: wrap;
 }
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .match-settings-dialog .settings-select-grid .settings-field select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .match-settings-dialog .settings-select-grid .settings-field:nth-child(2) {
+    border-top: 0;
+  }
+
+  .match-settings-dialog .settings-select-grid .settings-field:nth-child(even) {
+    border-inline-start: 1px solid var(--hairline);
+  }
+}
