@@ -56,10 +56,13 @@ final class BotChoicesTests: XCTestCase {
         XCTAssertEqual(Set(Engine.suggestPayment(player, 1, .classic)), Set(["wild_all#1", "wild_all#2"]))
         XCTAssertTrue(Engine.suggestPayment(player, 1, .no_mercy).isEmpty)
         state.pending = .payment(PaymentRequest(sourcePlayerId: "p1", targetPlayerId: "p2", amount: 1, reason: "Rent", actionCardId: "rent_railroad_utility#1"))
-        let empty = Action(.pay_request, playerId: "p2").setting(cards: [])
+        var empty = Action(.pay_request, playerId: "p2")
+        empty.cards = []
         XCTAssertNotNil(Engine.applyLiveAction(state, empty).error)
         XCTAssertNil(Engine.applyAction(state, empty).error, "old replays may omit zero-value assets")
-        let both = Engine.applyLiveAction(state, empty.setting(cards: ["wild_all#1", "wild_all#2"]))
+        var submitted = empty
+        submitted.cards = ["wild_all#1", "wild_all#2"]
+        let both = Engine.applyLiveAction(state, submitted)
         XCTAssertNil(both.error)
         XCTAssertTrue(both.state.players[1].properties[.railroad].isEmpty)
         XCTAssertEqual(both.state.players[0].properties[.railroad].count, 2)

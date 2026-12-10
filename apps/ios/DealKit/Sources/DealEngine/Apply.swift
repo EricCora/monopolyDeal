@@ -72,7 +72,7 @@ extension Engine {
     public static func suggestedPaymentCards(_ state: GameState, playerId: PlayerId, amount: Int) -> [String] {
         guard let player = player(state, playerId) else { return [] }
         let variant = gameVariant(state)
-        return suggestPayment(player, amount, gameVariant(state))
+        return suggestPayment(player, amount, variant)
     }
 
     // MARK: Debt
