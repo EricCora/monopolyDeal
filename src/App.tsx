@@ -89,6 +89,7 @@ import { shouldAskFirst, type CardInput } from './ui/tapPolicy';
 import { ReplayScreen } from './ui/screens/ReplayScreen';
 import { newlyUnlocked } from './ui/unlockables';
 import { orderRentChoices } from './ui/table/rentChoices';
+import { paymentCardValue, paymentSelection } from './ui/paymentSelection';
 import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameReplayLog } from './persistence/replays';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
 import { HomeScreen } from './ui/screens/HomeScreen';
@@ -221,14 +222,9 @@ function actionCardName(action: Action, variant: GameVariant = 'classic'): strin
   return getCardDefinition(action.cardId, variant).name;
 }
 
-function cardMoneyValue(cardId: string, variant: GameVariant = 'classic'): number {
-  const def = getCardDefinition(cardId, variant);
-  return def.moneyValue ?? def.value;
-}
-
 function canonicalizePaymentCards(cardIds: string[], variant: GameVariant = 'classic'): string[] {
   return [...cardIds].sort((left, right) => {
-    const valueDelta = cardMoneyValue(left, variant) - cardMoneyValue(right, variant);
+    const valueDelta = paymentCardValue(left, variant) - paymentCardValue(right, variant);
     if (valueDelta !== 0) return valueDelta;
     return left.localeCompare(right);
   });
@@ -978,23 +974,13 @@ function App() {
     return [...multiplayerPendingPaymentPlayer.bank, ...propertyCards]
       .filter((cardId) => !(variant === 'no_mercy' && isEveryColorWild(cardId, variant)));
   }, [multiplayerGame?.variant, multiplayerPendingPaymentPlayer, multiplayerRoomView?.variant]);
-  const multiplayerSelectedPaymentCards = useMemo(
-    () => selectedPaymentCards.filter((cardId) => multiplayerPendingPaymentCardIds.includes(cardId)),
-    [multiplayerPendingPaymentCardIds, selectedPaymentCards],
-  );
-  const multiplayerSelectedPaymentTotal = useMemo(
-    () => multiplayerSelectedPaymentCards.reduce((sum, cardId) => sum + cardMoneyValue(cardId, multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic'), 0),
-    [multiplayerGame?.variant, multiplayerRoomView?.variant, multiplayerSelectedPaymentCards],
-  );
-  const multiplayerTotalPayableValue = useMemo(
-    () => multiplayerPendingPaymentCardIds.reduce((sum, cardId) => sum + cardMoneyValue(cardId, multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic'), 0),
-    [multiplayerGame?.variant, multiplayerRoomView?.variant, multiplayerPendingPaymentCardIds],
-  );
-  const multiplayerPaymentCanSubmit = multiplayerPendingPayment
-    ? multiplayerTotalPayableValue < multiplayerPendingPayment.amount
-      ? multiplayerSelectedPaymentTotal >= multiplayerTotalPayableValue
-      : multiplayerSelectedPaymentCards.length > 0 && multiplayerSelectedPaymentTotal >= multiplayerPendingPayment.amount
-    : false;
+  const multiplayerPaymentVariant = multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic';
+  const {
+    cards: multiplayerSelectedPaymentCards,
+    selectedTotal: multiplayerSelectedPaymentTotal,
+    totalPayableValue: multiplayerTotalPayableValue,
+    canSubmit: multiplayerPaymentCanSubmit,
+  } = paymentSelection(multiplayerPendingPaymentCardIds, selectedPaymentCards, multiplayerPendingPayment?.amount ?? null, multiplayerPaymentVariant);
   const multiplayerCoachHint = useMemo(() => {
     if (!multiplayerGame || !multiplayerPrompt || !multiplayerRoomView) return null;
     if (!uiPreferences.experimental.aiCoach) return null;
@@ -1196,24 +1182,12 @@ function App() {
     return [...pendingPaymentPlayer.bank, ...propertyCards]
       .filter((cardId) => !(variant === 'no_mercy' && isEveryColorWild(cardId, variant)));
   }, [game?.variant, pendingPaymentPlayer]);
-  const selectedLocalPaymentCards = useMemo(
-    () => selectedPaymentCards.filter((cardId) => pendingPaymentCardIds.includes(cardId)),
-    [pendingPaymentCardIds, selectedPaymentCards],
-  );
-
-  const selectedPaymentTotal = useMemo(
-    () => selectedLocalPaymentCards.reduce((sum, cardId) => sum + cardMoneyValue(cardId, game?.variant ?? 'classic'), 0),
-    [game?.variant, selectedLocalPaymentCards],
-  );
-  const totalPayableValue = useMemo(
-    () => pendingPaymentCardIds.reduce((sum, cardId) => sum + cardMoneyValue(cardId, game?.variant ?? 'classic'), 0),
-    [game?.variant, pendingPaymentCardIds],
-  );
-  const paymentCanSubmit = pendingPayment
-    ? totalPayableValue < pendingPayment.amount
-      ? selectedPaymentTotal >= totalPayableValue
-      : selectedLocalPaymentCards.length > 0 && selectedPaymentTotal >= pendingPayment.amount
-    : false;
+  const {
+    cards: selectedLocalPaymentCards,
+    selectedTotal: selectedPaymentTotal,
+    totalPayableValue,
+    canSubmit: paymentCanSubmit,
+  } = paymentSelection(pendingPaymentCardIds, selectedPaymentCards, pendingPayment?.amount ?? null, game?.variant ?? 'classic');
 
   const openSettings = useCallback((backScreen: SettingsBackScreen) => {
     setSettingsBackScreen(backScreen);
@@ -1677,12 +1651,14 @@ function App() {
 
   const runMultiplayerActionByPayload = useCallback(async (action: Action) => {
     if (!multiplayerRoomView) return;
-    const index = multiplayerRoomView.legalActions.findIndex(
-      (item) => actionsEqualForLegality(item.action, action),
-    );
+    // The room advertises a capped set of examples. The authoritative engine validates a
+    // custom payment, so a legal user-picked combination need not be one of those examples.
+    const index = multiplayerRoomView.legalActions.findIndex((item) => action.type === 'pay_request'
+      ? item.action.type === 'pay_request' && item.action.playerId === action.playerId
+      : actionsEqualForLegality(item.action, action));
     if (index < 0) {
-      setMultiplayerError('That action is no longer legal. Refreshing room state.');
       await refreshMultiplayerRoom();
+      setMultiplayerError('That action is no longer available. Check the updated table and try again.');
       return;
     }
     if (
@@ -1697,7 +1673,7 @@ function App() {
         source: 'multiplayer',
       });
     }
-    await runMultiplayerAction(index, 'pick' in action && action.pick !== undefined ? action : undefined);
+    await runMultiplayerAction(index, action.type === 'pay_request' || ('pick' in action && action.pick !== undefined) ? action : undefined);
   }, [multiplayerRoomView, refreshMultiplayerRoom, runMultiplayerAction, setMultiplayerError]);
 
   /** The seat that holds the table owns god mode, so on a shared device nobody else sees the picker. */
@@ -1892,7 +1868,7 @@ function App() {
 
   const handlePaymentCardToggle = (cardId: string) => {
     if (isPaused) return;
-    if (!pendingPayment || !pendingPaymentCardIds.includes(cardId)) return;
+    if (!pendingPayment || totalPayableValue < pendingPayment.amount || !pendingPaymentCardIds.includes(cardId)) return;
     setSelectedPaymentCards((prev) => (prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId]));
   };
 
@@ -1926,7 +1902,7 @@ function App() {
   };
 
   const handleMultiplayerPaymentCardToggle = (cardId: string) => {
-    if (!multiplayerPendingPayment || !multiplayerPendingPaymentCardIds.includes(cardId)) return;
+    if (!multiplayerPendingPayment || multiplayerTotalPayableValue < multiplayerPendingPayment.amount || !multiplayerPendingPaymentCardIds.includes(cardId)) return;
     setSelectedPaymentCards((prev) => (prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId]));
   };
 
@@ -2026,7 +2002,7 @@ function App() {
   };
 
   const submitMultiplayerSelectedPayment = () => {
-    if (!multiplayerPendingPayment || !multiplayerPaymentCanSubmit) return;
+    if (!multiplayerPendingPayment || multiplayerLoading || !multiplayerPaymentCanSubmit) return;
     runMultiplayerActionWithConfirmation({
       type: 'pay_request',
       playerId: multiplayerPendingPayment.targetPlayerId,
@@ -2495,6 +2471,7 @@ function App() {
           selectedPaymentTotal={selectedPaymentTotal}
           totalPayableValue={totalPayableValue}
           paymentCanSubmit={paymentCanSubmit}
+          paymentError={pendingPayment ? error : null}
           pendingPayment={pendingPayment}
           chooser={chooser}
           shouldShowShield={shouldShowShield}
@@ -2615,7 +2592,8 @@ function App() {
           selectedPaymentCards={multiplayerSelectedPaymentCards}
           selectedPaymentTotal={multiplayerSelectedPaymentTotal}
           totalPayableValue={multiplayerTotalPayableValue}
-          paymentCanSubmit={multiplayerPaymentCanSubmit}
+          paymentCanSubmit={multiplayerPaymentCanSubmit && !multiplayerLoading}
+          paymentError={multiplayerPendingPayment ? multiplayerError : null}
           pendingPayment={multiplayerPendingPayment}
           chooser={
             multiplayerPrompt.playerId === multiplayerRoomView.yourPlayerId
