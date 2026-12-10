@@ -1,0 +1,132 @@
+/* The asset list, not the amount and commit button, absorbs a short viewport. */
+.game-table-screen .prompt-panel.is-payment {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: min(72dvh, calc(100dvh - max(var(--safe-top), 6px) - max(var(--safe-bottom), 6px)));
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.payment-asset-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.payment-footer {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.payment-error {
+  color: #ffb4b8;
+  font-size: 0.80rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.is-payment .panel-card-button[aria-pressed="true"]:disabled {
+  opacity: 1;
+}
+
+.game-table-screen .prompt-panel.is-card-up {
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.is-card-up .counter-card .card-view {
+  --card-w: clamp(45px, min(62vw, calc((100dvh - 232px) / 1.4)), 240px) !important;
+}
+
+.is-card-up .counter-sheet {
+  box-sizing: border-box;
+  gap: 8px;
+}
+
+.is-card-up .counter-summary h4 {
+  font-size: clamp(1.05rem, 3vw, 1.35rem);
+}
+
+.game-table-screen .private-handoff {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+}
+
+.private-handoff:not([open]) {
+  display: none;
+}
+
+.private-handoff::backdrop {
+  background: var(--navy);
+}
+
+.table-status-copy small.armed-rent-badge {
+  display: block;
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.is-landscape .table-status-line .table-status-copy small.armed-rent-badge {
+  display: block;
+  white-space: nowrap;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .game-table-screen .prompt-panel.is-card-up {
+    grid-template-columns: minmax(60px, 0.65fr) minmax(0, 1.35fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .is-card-up .counter-card .card-view {
+    --card-w: clamp(45px, min(29vw, calc((100dvh - 28px) / 1.4)), 220px) !important;
+  }
+
+  .is-card-up .counter-sheet .panel-button-row {
+    width: 100%;
+    flex-flow: row wrap;
+  }
+
+  .is-card-up .counter-sheet .panel-button-row > button {
+    flex: 1 1 112px;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .game-table-screen .prompt-panel.is-payment {
+    max-height: calc(100dvh - max(var(--safe-top), 6px) - max(var(--safe-bottom), 6px));
+    gap: 6px;
+    padding: 9px 12px;
+  }
+
+  .is-landscape .viewer-board .player-board-scroll {
+    overflow-y: auto;
+  }
+
+  .game-table-screen.is-landscape.is-live-room .room-bar {
+    min-height: 36px;
+  }
+
+  /* The right corner of the room row is reserved for Chat. The turn cue is on the next row. */
+  .game-shell-inner:has(.game-table-screen.is-landscape.is-live-room) .multiplayer-chat-dock.shell-table-live {
+    top: max(var(--safe-top), 6px);
+    right: max(var(--safe-right), 10px);
+  }
+
+  .game-shell-inner:has(.game-table-screen.is-landscape.is-live-room) .shell-table-live .chat-pill {
+    min-height: 36px;
+  }
+
+  .game-shell-inner:has(.game-table-screen.is-landscape.is-live-room) .shell-table-live .chat-pill-unread {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    font-size: 0;
+  }
+}

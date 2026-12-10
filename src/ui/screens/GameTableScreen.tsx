@@ -43,6 +43,8 @@ import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
 import { isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
 import '../table/rentFlow.css';
+import { PrivateHandoff } from '../table/PrivateHandoff';
+import '../table/tableDecisions.css';
 import { bankTotal, boardLanes, type BoardLane } from '../table/boardModel';
 import {
   BankStack,
@@ -138,6 +140,7 @@ interface GameTableScreenProps {
   totalPayableValue: number;
   paymentCanSubmit: boolean;
   pendingPayment: PaymentRequest | null;
+  paymentError?: string | null;
   chooser: PlayChooserState | null;
   shouldShowShield: boolean;
   turnStatusText: string;
@@ -500,6 +503,7 @@ export function GameTableScreen({
   totalPayableValue,
   paymentCanSubmit,
   pendingPayment,
+  paymentError,
   chooser,
   shouldShowShield,
   turnStatusText,
@@ -576,6 +580,19 @@ export function GameTableScreen({
   const pokerTableRef = useRef<HTMLDivElement | null>(null);
   const landscape = useLandscapePhone();
   const [pokerTableSize, setPokerTableSize] = useState({ width: 0, height: 0 });
+  const viewerBoardScrollRef = useRef<HTMLDivElement>(null);
+  const [boardAvailableHeight, setBoardAvailableHeight] = useState(0);
+  useEffect(() => {
+    if (!landscape) return;
+    const board = viewerBoardScrollRef.current;
+    if (!board) return;
+    const sync = () => setBoardAvailableHeight(board.clientHeight);
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(board);
+    return () => observer.disconnect();
+  }, [landscape]);
   // The hand, opened by hand on another player's turn.
   const [handOpen, setHandOpen] = useState(false);
   const visibleHandZoneByPlayerIdRef = useRef<Record<string, HTMLDivElement | null>>({});
@@ -1061,8 +1078,9 @@ export function GameTableScreen({
       if (latestEvent && viewer && !rentResult) return readable(latestEvent.message);
       return `Waiting for ${shieldPlayerName}.`;
     }
-    if (prompt.kind === 'draw') return 'Draw to start your turn.';
+    if (prompt.kind === 'draw') return landscape ? 'Draw to start' : 'Draw to start your turn.';
     if (prompt.kind === 'main') {
+      if (landscape) return playsRemaining > 0 ? `${playsRemaining} play${playsRemaining === 1 ? '' : 's'} left` : 'End your turn';
       return playsRemaining > 0
         ? `Play up to ${playsRemaining} more card${playsRemaining === 1 ? '' : 's'}, or end your turn.`
         : 'No plays left. End your turn.';
@@ -1071,7 +1089,9 @@ export function GameTableScreen({
       const count = Math.max((viewer?.hand.length ?? 0) - maxHandAtEndTurn, 0);
       return `Discard ${count} card${count === 1 ? '' : 's'} before you can finish.`;
     }
-    if (prompt.kind === 'debt') return 'Repay your debt: tap a card from your hand.';
+    if (prompt.kind === 'debt') return landscape ? 'Repay your debt' : 'Repay your debt: tap a card from your hand.';
+    if (landscape && prompt.kind === 'payment') return 'Choose payment';
+    if (landscape && prompt.kind === 'response') return 'Respond to the attack';
     // Engine prompts start with the player's name, which reads oddly on your own screen.
     const prefix = `${shieldPlayerName}: `;
     const text = prompt.text.startsWith(prefix) ? prompt.text.slice(prefix.length) : prompt.text;
@@ -1079,6 +1099,8 @@ export function GameTableScreen({
   })();
 
   const botThinking = !isViewersPrompt && Boolean(game.players.find((player) => player.id === prompt.playerId && player.controller === 'bot'));
+  const ownsDecision = isViewersPrompt && (prompt.kind === 'response' || prompt.kind === 'payment');
+  const armedRentMultiplier = isViewersPrompt && prompt.kind === 'main' && game.turn.doubleRentMultiplier > 1 ? game.turn.doubleRentMultiplier : null;
   const latestEventLine = rentResult ? { text: rentResult, againstYou: false } : !rentContext && !over.done && (isViewersPrompt || botThinking) && latestEvent
     ? {
         text: readable(latestEvent.message),
@@ -1309,7 +1331,7 @@ export function GameTableScreen({
       {isMultiplayer && viewer ? <span className="sr-only">Your Seat</span> : null}
       <span className="sr-only">{seatStatus(bottomPlayer).join(', ')}</span>
       {head}
-      <div className="player-board-scroll">
+      <div className="player-board-scroll" ref={viewerBoardScrollRef}>
         <div className="player-board-lanes">
           <BankStack
             player={bottomPlayer}
@@ -1333,10 +1355,11 @@ export function GameTableScreen({
     const height = typeof window === 'undefined' ? 430 : window.innerHeight;
     const handWidth = landscapeHandWidth(height);
     const lanes = boardLanes(bottomPlayer, variant);
-    // Cards stay one size until a set grows past two, so the table doesn't jump much.
-    const tallest = Math.max(2, ...lanes.map((lane) => lane.entries.length));
-    const middle = height - 84 - handWidth * 1.4 - LANDSCAPE_HAND_BOTTOM_CLEARANCE - 8 - 30;
-    const boardCardWidth = Math.round(Math.min(70, Math.max(36, (middle - 54) / (1.4 + 0.46 * (tallest - 1)))));
+    // Use the playable board's measured space, not the whole phone minus guessed chrome.
+    // On very short screens keep 44 px cards readable and allow scrolling rather than shrinking further.
+    const tallest = Math.max(1, ...lanes.map((lane) => lane.entries.length));
+    const usable = boardAvailableHeight || Math.max(88, height - handWidth * 1.4 - LANDSCAPE_HAND_BOTTOM_CLEARANCE - 124);
+    const boardCardWidth = Math.round(Math.min(82, Math.max(44, (usable - 28) / (1.4 + 0.46 * (tallest - 1)))));
     return (
       <>
         <div className="landscape-strip" aria-label="Opponents">
@@ -1383,7 +1406,7 @@ export function GameTableScreen({
       ? { ...VIEWER_AREA, x: VIEWER_AREA.x - 18, width: VIEWER_AREA.width + 36 }
       : VIEWER_AREA;
     const viewerTopLeft = frame.point(viewerArea);
-    const viewerCardWidth = Math.round(Math.min(46, 46 * frame.scale * 1.08));
+    const viewerCardWidth = Math.round(Math.min(72, Math.max(36, 50 * frame.scale)));
     return (
       <>
         <div
@@ -1602,7 +1625,7 @@ export function GameTableScreen({
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}
           onClick={() => setLogOpen(true)}
-          aria-label={`${statusText}${rentResult ? ` ${rentResult}` : ''}${dailyGoalText ? ` ${dailyGoalText}.` : ''} Open game log`}
+          aria-label={`${statusText}${armedRentMultiplier ? ` Next rent ×${armedRentMultiplier}.` : ''}${rentResult ? ` ${rentResult}` : ''}${dailyGoalText ? ` ${dailyGoalText}.` : ''} Open game log`}
         >
           <span className="table-status-icon"><Icon name={statusIcon(prompt.kind, Boolean(replayBar) || isViewersPrompt)} /></span>
           {landscape ? (
@@ -1617,6 +1640,7 @@ export function GameTableScreen({
             {landscape && turnClock && !over.done ? <TurnClockPill clock={turnClock} now={clockNow} paused={isPaused} /> : null}
             <span className="table-status-copy">
               <strong>{isRetry && landscape ? `Retry Practice · ${statusText}` : statusText}</strong>
+              {armedRentMultiplier ? <small className="armed-rent-badge">Next rent ×{armedRentMultiplier}</small> : null}
               {dailyGoalText ? <small className="daily-turn-goal">{dailyGoalText}</small> : null}
               {latestEventLine ? <small className={rentResult ? 'rent-result-line' : latestEventLine.againstYou ? 'is-against-you' : ''} aria-live={rentResult ? 'polite' : undefined}>{latestEventLine.text}</small> : null}
             </span>
@@ -1715,6 +1739,7 @@ export function GameTableScreen({
           contextualActions={contextualActions}
           disabled={inputBlocked}
           pendingPayment={pendingPayment}
+          paymentError={paymentError}
           selectedPaymentCards={selectedPaymentCards}
           selectedPaymentTotal={selectedPaymentTotal}
           totalPayableValue={totalPayableValue}
@@ -1738,19 +1763,19 @@ export function GameTableScreen({
       ) : null}
 
       <div className="table-moments" aria-live="polite">
-        {noStamp ? (
+        {noStamp && !ownsDecision ? (
           <div key={noStamp.id} className="jsn-stamp" role="status">
             <span className="jsn-stamp-mark"><Icon name="just_say_no" /> Just Say No!</span>
             <span className="jsn-stamp-name">{noStamp.playerName}</span>
           </div>
         ) : null}
-        {spotlight ? (
+        {spotlight && !ownsDecision ? (
           <div key={spotlight.id} className="play-spotlight">
             <span className="play-spotlight-label glass-panel">{spotlight.playerName} played<span className="sr-only"> {getCardDisplayName(spotlight.cardId, variant)}</span></span>
             <CardView cardId={spotlight.cardId} width={210} gameVariant={variant} decorative />
           </div>
         ) : null}
-        {setBanner ? (
+        {setBanner && !ownsDecision ? (
           <div key={setBanner.token} className="set-banner-wrap">
             {!reducedMotion ? <GoldBurst /> : null}
             <span className="set-banner"><Icon name="star" /> {setBanner.text}</span>
@@ -1758,7 +1783,7 @@ export function GameTableScreen({
         ) : null}
       </div>
 
-      {cardFeedbackPolished && cardFeedback && !over.done ? (
+      {cardFeedbackPolished && cardFeedback && !over.done && !ownsDecision ? (
         <div
           key={cardFeedback.token}
           className="card-feedback-cue"
@@ -2169,7 +2194,7 @@ export function GameTableScreen({
       ) : null}
 
       {shouldShowShield && !over.done && !inputBlocked ? (
-        <div className="shield" role="dialog" aria-modal="true" aria-label="Pass the device">
+        <PrivateHandoff>
           <div className="shield-card card-enter">
             <div className="shield-cards" aria-hidden="true">
               <CardView cardId="money_1#0" faceUp={false} width={92} decorative />
@@ -2188,7 +2213,7 @@ export function GameTableScreen({
               <Icon name="eye" /> Show My Hand
             </button>
           </div>
-        </div>
+        </PrivateHandoff>
       ) : null}
 
       {showReconnectOverlay ? (

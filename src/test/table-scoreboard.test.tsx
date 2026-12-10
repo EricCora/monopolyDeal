@@ -23,16 +23,17 @@ function publicBoard() {
 }
 
 describe('public table scoreboards', () => {
-  it('counts distinct finished colors, puts new-color progress first, and renders only public information', () => {
+  it('counts distinct finished colors, keeps distinct completed colors visible before any duplicate or unfinished set, and renders only public information', () => {
     const player = publicBoard();
     const score = tableScoreboard(player, 'classic', 3, false);
     expect(score).toMatchObject({ complete: 2, bank: 6, nearWin: true });
-    expect(score.lanes.map((lane) => lane.color)).toEqual(['green', 'brown', 'brown', 'dark_blue']);
+    expect(score.lanes.map((lane) => lane.color)).toEqual(['brown', 'dark_blue', 'brown', 'green']);
     expect(JSON.stringify(score)).not.toContain('private');
     const { container } = render(<TableScoreboard player={player} variant="classic" goal={3} finished={false} />);
     expect(container.querySelector('[data-near-win="true"]')).toBeTruthy();
     expect(screen.getByText('1 away')).toBeInTheDocument();
-    expect(screen.getByText('Gr 1/3')).toBeInTheDocument();
+    expect(screen.getByText('DB 2/2 ✓')).toBeInTheDocument();
+    expect(screen.queryByText('Gr 1/3')).not.toBeInTheDocument();
     expect(screen.getByText('Br 2/2 ✓')).toBeInTheDocument();
     expect(screen.getByText('+2')).toBeInTheDocument();
     expect(screen.getByText(/2 of 3 sets complete. Bank 6 dollars/)).toBeInTheDocument();
