@@ -20,13 +20,13 @@ export function pendingRentContext(pending: PendingInteraction | null): RentCont
     ...(payment.rentMultiplier ? { rentMultiplier: payment.rentMultiplier } : {}) } : null;
 }
 
-function doubleRentBreakdown(amount: number, multiplier?: number): string | null {
+export function doubleRentBreakdown(amount: number, multiplier?: number): string | null {
   return multiplier && Number.isSafeInteger(multiplier) && multiplier > 1 && amount % multiplier === 0
-    ? `$${amount / multiplier} ×${multiplier} = $${amount} (Double Rent)` : null;
+    ? `Double Rent: $${amount / multiplier} ×${multiplier} = $${amount}` : null;
 }
 
-export function rentContextLabel(rent: RentContext): string {
-  return `${formatPropertyColor(rent.color)} rent · ${doubleRentBreakdown(rent.amount, rent.rentMultiplier) ?? `$${rent.amount}`}`;
+export function rentContextLabel(rent: RentContext, includeModifier = true): string {
+  return `${formatPropertyColor(rent.color)} rent · ${(includeModifier ? doubleRentBreakdown(rent.amount, rent.rentMultiplier) : null) ?? `$${rent.amount}`}`;
 }
 
 /** Only replace the existing panel if every legal option has one reachable seat. */
@@ -51,7 +51,7 @@ export function isRentSourceLane(rent: RentContext | null, player: PlayerState, 
 }
 
 /** Render only events the engine logged, never the entire requested amount as collected. */
-export function rentResultText(history: GameEvent[]): string | null {
+export function rentResultText(history: GameEvent[], includeModifier = true): string | null {
   const event = history[history.length - 1];
   if (!event) return null;
   if (event.type === 'pay') {
@@ -62,8 +62,8 @@ export function rentResultText(history: GameEvent[]): string | null {
     const paid = event.message.slice(0, suffix.index);
     const result = paid.endsWith(' $0') ? `No value was collected for ${formatPropertyColor(color)} rent.`
       : `${paid} in ${formatPropertyColor(color)} rent.`;
-    const charge = event.rentCharge && doubleRentBreakdown(event.rentCharge.amount, event.rentCharge.multiplier);
-    return charge ? `${result} Charge: ${charge}.` : result;
+    const charge = includeModifier && event.rentCharge && doubleRentBreakdown(event.rentCharge.amount, event.rentCharge.multiplier);
+    return charge ? `${result} ${charge}.` : result;
   }
   if (event.type !== 'counter' || event.message !== 'Action canceled by Just Say No chain.') return null;
   // Walk back through the current counter/payment sequence, never across a new move.

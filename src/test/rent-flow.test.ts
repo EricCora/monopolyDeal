@@ -47,14 +47,14 @@ describe('rent presentation', () => {
     const rent = { type: 'play_action' as const, playerId: 'p1', cardId: 'rent_color#a', color: 'railroad' as const };
     act(rent);
     expect(game.turn.doubleRentMultiplier).toBe(1);
-    const expected = count ? `$1 ×${2 ** count} = $${2 ** count} (Double Rent)` : '$1';
+    const expected = count ? `Double Rent: $1 ×${2 ** count} = $${2 ** count}` : '$1';
     expect(rentContextLabel(pendingRentContext(game.pending)!)).toBe(`Railroad rent · ${expected}`);
     act({ ...rent, targetPlayerId: 'p2' });
     expect(rentContextLabel(pendingRentContext(game.pending)!)).toBe(`Railroad rent · ${expected}`);
     act({ type: 'counter_response', playerId: 'p2', useJustSayNo: false });
     expect(rentContextLabel(pendingRentContext(game.pending)!)).toBe(`Railroad rent · ${expected}`);
     act({ type: 'pay_request', playerId: 'p2', cards: ['money_1#a'] });
-    expect(rentResultText(game.history)).toBe(`Bo paid Ann $1 in Railroad rent.${count ? ` Charge: ${expected}.` : ''}`);
+    expect(rentResultText(game.history)).toBe(`Bo paid Ann $1 in Railroad rent.${count ? ` ${expected}.` : ''}`);
   });
 
   it('reports the authoritative paid value, including zero, never the request', () => {

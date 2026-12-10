@@ -41,7 +41,7 @@ import { pickNewReaction } from '../table/newReaction';
 import type { PostGameSummary } from '../../stats';
 import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
-import { isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
+import { doubleRentBreakdown, isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
 import '../table/rentFlow.css';
 import { PrivateHandoff } from '../table/PrivateHandoff';
 import '../table/tableDecisions.css';
@@ -695,7 +695,11 @@ export function GameTableScreen({
   const isViewersPrompt = Boolean(!replayBar && viewer && prompt.playerId === viewer.id && !over.done && revealedPlayerIdMatches);
   const rentFlow = releaseExperience.rentFlow && !replayBar;
   const rentContext = rentFlow ? pendingRentContext(game.pending) : null;
-  const rentResult = rentFlow && !over.done ? rentResultText(game.history) : null;
+  const rentResult = rentFlow && !over.done ? rentResultText(game.history, false) : null;
+  const paidRentCharge = rentResult ? game.history.at(-1)?.rentCharge : null;
+  const rentModifierText = rentContext
+    ? doubleRentBreakdown(rentContext.amount, rentContext.rentMultiplier)
+    : paidRentCharge ? doubleRentBreakdown(paidRentCharge.amount, paidRentCharge.multiplier) : null;
   const rentPayers = rentFlow && isViewersPrompt && !inputBlocked && game.pending?.kind === 'rent'
     ? rentSeatActions(game.pending.payload, legalActions, seatedOpponents.map((player) => player.id))
     : null;
@@ -1068,7 +1072,7 @@ export function GameTableScreen({
     if (over.done) return winnerName ? (winnerName === 'You' ? 'You won the match.' : `${winnerName} won the match.`) : 'Match complete.';
     if (replayBar) return promptKindLabel(prompt.kind);
     if (rentContext) {
-      const label = rentContextLabel(rentContext);
+      const label = rentContextLabel(rentContext, false);
       if (!isViewersPrompt) return `${label} · Waiting for ${activePlayerName}`;
       return rentPayers ? `${label} · Choose a player` : label;
     }
@@ -1625,7 +1629,7 @@ export function GameTableScreen({
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}
           onClick={() => setLogOpen(true)}
-          aria-label={`${statusText}${armedRentMultiplier ? ` Next rent ×${armedRentMultiplier}.` : ''}${rentResult ? ` ${rentResult}` : ''}${dailyGoalText ? ` ${dailyGoalText}.` : ''} Open game log`}
+          aria-label={`${statusText}${armedRentMultiplier ? ` Next rent ×${armedRentMultiplier}.` : ''}${rentModifierText ? ` ${rentModifierText}.` : ''}${rentResult ? ` ${rentResult}` : ''}${dailyGoalText ? ` ${dailyGoalText}.` : ''} Open game log`}
         >
           <span className="table-status-icon"><Icon name={statusIcon(prompt.kind, Boolean(replayBar) || isViewersPrompt)} /></span>
           {landscape ? (
@@ -1641,6 +1645,7 @@ export function GameTableScreen({
             <span className="table-status-copy">
               <strong>{isRetry && landscape ? `Retry Practice · ${statusText}` : statusText}</strong>
               {armedRentMultiplier ? <small className="armed-rent-badge">Next rent ×{armedRentMultiplier}</small> : null}
+              {rentModifierText ? <small className="rent-modifier-badge" aria-live="polite">{rentModifierText}</small> : null}
               {dailyGoalText ? <small className="daily-turn-goal">{dailyGoalText}</small> : null}
               {latestEventLine ? <small className={rentResult ? 'rent-result-line' : latestEventLine.againstYou ? 'is-against-you' : ''} aria-live={rentResult ? 'polite' : undefined}>{latestEventLine.text}</small> : null}
             </span>
