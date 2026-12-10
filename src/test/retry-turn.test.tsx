@@ -70,6 +70,13 @@ describe('retry a replayed turn', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next move' }));
     expect(screen.getByText('Move 1 of 3')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry This Turn' })).toBeNull();
+
+    const settings = screen.getByRole('button', { name: 'Settings' });
+    fireEvent.click(settings);
+    const dialog = screen.getByRole('dialog', { name: 'Match Settings' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close settings' }));
+    expect(settings).toHaveFocus();
+    expect(screen.getByText('Move 1 of 3')).toBeInTheDocument();
   });
 
   it('plays a different move, finishes without recording, and returns to the original replay', async () => {
@@ -94,6 +101,11 @@ describe('retry a replayed turn', () => {
     expect(screen.getByText('Move 1 of 3')).toBeInTheDocument();
     const beforeRetry = { ...localStorage };
     fireEvent.click(screen.getByRole('button', { name: 'Retry This Turn' }));
+    const menu = screen.getByRole('button', { name: 'Game menu' });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Match Settings' })).getByRole('button', { name: 'Close settings' }));
+    expect(menu).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Draw cards' }));
 
     const card = (id: string) => {

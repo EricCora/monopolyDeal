@@ -104,6 +104,7 @@ import { winningPlay, type WinningPlay } from './ui/table/winningPlay';
 import { PostGameScreen } from './ui/screens/PostGameScreen';
 import { SavedGamesScreen, type PendingDeletion } from './ui/screens/SavedGamesScreen';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
+import { MatchSettingsDialog } from './ui/components/MatchSettingsDialog';
 import { SetupScreen } from './ui/screens/SetupScreen';
 import { reorderSetupSeats } from './ui/screens/setupSeats';
 import { StatsScreen } from './ui/screens/StatsScreen';
@@ -143,7 +144,6 @@ function loadLocalMatch(gameCreatedAt: number): LocalMatchOptions {
     return NO_MATCH_OPTIONS;
   }
 }
-type SettingsBackScreen = 'home' | 'game' | 'multiplayer';
 type SavedGamesBackScreen = 'home' | 'game';
 type DevSeedStatus = 'seeded' | 'already-populated' | 'reseeded' | null;
 const DEFAULT_SETUP_RULES = {
@@ -325,7 +325,8 @@ function App() {
   const [finalPlayRematchStatus, setFinalPlayRematchStatus] = useState<string>();
   const [finalPlayRematchPending, setFinalPlayRematchPending] = useState(false);
   const [screen, setScreen] = useState<Screen>(() => (findAutoResumeEntry(loadRecoveryEntries()) ? 'multiplayer' : 'home'));
-  const [settingsBackScreen, setSettingsBackScreen] = useState<SettingsBackScreen>('home');
+  const [matchSettingsAnchor, setMatchSettingsAnchor] = useState<HTMLButtonElement | null>(null);
+  const settingsOpen = matchSettingsAnchor !== null;
   const [savedGamesBackScreen, setSavedGamesBackScreen] = useState<SavedGamesBackScreen>('home');
   const [localGame, setLocalGame] = useState<GameState | null>(null);
   const [retryGame, setRetryGame] = useState<GameState | null>(null);
@@ -721,7 +722,7 @@ function App() {
   }, [game, maxHandAtEndTurn, prompt]);
 
   useEffect(() => {
-    if (screen !== 'game' || winReveal) return;
+    if (screen !== 'game' || winReveal || settingsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
@@ -738,7 +739,7 @@ function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isPaused, prompt, screen, shouldShowShield, winReveal]);
+  }, [isPaused, prompt, screen, settingsOpen, shouldShowShield, winReveal]);
   const turnStatusText = useMemo(() => {
     if (!prompt) return '';
     const localCounterPending = game?.pending?.kind === 'counter' ? game.pending.payload : null;
@@ -1197,11 +1198,13 @@ function App() {
     canSubmit: paymentCanSubmit,
   } = paymentSelection(pendingPaymentCardIds, selectedPaymentCards, pendingPayment?.amount ?? null, game?.variant ?? 'classic');
 
-  const openSettings = useCallback((backScreen: SettingsBackScreen) => {
-    setSettingsBackScreen(backScreen);
+  const openSettings = useCallback(() => {
     setScreen('settings');
     setError(null);
   }, []);
+
+  const openMatchSettings = useCallback((button: HTMLButtonElement) => setMatchSettingsAnchor(button), []);
+  const closeMatchSettings = useCallback(() => setMatchSettingsAnchor(null), []);
 
   const openSavedGames = useCallback((backScreen: SavedGamesBackScreen) => {
     setSavedGamesBackScreen(backScreen);
@@ -1209,18 +1212,6 @@ function App() {
     setScreen('saved_games');
     setError(null);
   }, []);
-
-  const closeSettings = useCallback(() => {
-    if (settingsBackScreen === 'multiplayer') {
-      setScreen('multiplayer');
-      return;
-    }
-    if (settingsBackScreen === 'game' && game) {
-      setScreen('game');
-      return;
-    }
-    setScreen('home');
-  }, [game, settingsBackScreen]);
 
   const closeSavedGames = useCallback(() => {
     if (savedGamesBackScreen === 'game' && game) {
@@ -2048,7 +2039,7 @@ function App() {
   useEffect(() => {
     const isLocalTable = screen === 'game' && game && prompt;
     const isMultiplayerTable = screen === 'multiplayer' && multiplayerRoomView?.started && multiplayerGame && multiplayerPrompt && !backInLobby;
-    if (!isLocalTable && !isMultiplayerTable) return undefined;
+    if (settingsOpen || (!isLocalTable && !isMultiplayerTable)) return undefined;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -2360,6 +2351,39 @@ function App() {
     );
   }
 
+  const settings = screen === 'settings' || settingsOpen ? (
+    <SettingsScreen
+      uiPreferences={uiPreferences}
+      devSeedStatus={devSeedStatus}
+      onToggleReducedEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
+      onToggleHighContrast={(enabled) => setUiPreferences((prev) => ({ ...prev, highContrast: enabled }))}
+      onToggleHardCoach={(enabled) => setUiPreferences((prev) => ({ ...prev, hardCoach: enabled }))}
+      onToggleSound={(enabled) => setUiPreferences((prev) => ({ ...prev, soundEnabled: enabled }))}
+      onToggleHaptics={(enabled) => setUiPreferences((prev) => ({ ...prev, hapticsEnabled: enabled }))}
+      onChangeTextScale={(value) => setUiPreferences((prev) => ({ ...prev, textScale: value }))}
+      onChangeTableDensity={(value) => setUiPreferences((prev) => ({ ...prev, tableDensity: value }))}
+      onChangeTableStyle={(value) => setUiPreferences((prev) => ({ ...prev, tableStyle: value }))}
+      onChangeCardBack={(value) => setUiPreferences((prev) => ({ ...prev, cardBack: value }))}
+      unlockProgress={achievementState.counters}
+      onToggleConfirmRiskyActions={(enabled) => setUiPreferences((prev) => ({ ...prev, confirmRiskyActions: enabled }))}
+      onToggleRulesDrawerHints={(enabled) => setUiPreferences((prev) => ({ ...prev, showRulesDrawerHints: enabled }))}
+      onToggleExperimentalFlag={(flag, enabled) => {
+        setUiPreferences((prev) => ({
+          ...prev,
+          experimental: {
+            ...prev.experimental,
+            [flag]: enabled,
+          },
+        }));
+      }}
+      onToggleDevMode={onToggleDevMode}
+      onReseedDevData={onReseedDevData}
+      onClearStatsData={clearStatsData}
+      inMatch={settingsOpen}
+      onBack={settingsOpen ? closeMatchSettings : () => setScreen('home')}
+    />
+  ) : null;
+
   return (
     <GameShell
       screenClassName={`screen-${screen}`}
@@ -2415,7 +2439,7 @@ function App() {
           onResumeGame={resumeGame}
           onOpenSavedGames={() => openSavedGames('home')}
           onOpenStats={() => setScreen('stats')}
-          onOpenSettings={() => openSettings('home')}
+          onOpenSettings={openSettings}
           onOpenMultiplayer={() => {
             setMultiplayerError(null);
             setScreen('multiplayer');
@@ -2521,7 +2545,7 @@ function App() {
             if (!isRetry) recordGrowthMetric('rules_drawer_opened');
           }}
           onOpenSavedGames={isRetry ? undefined : () => openSavedGames('game')}
-          onOpenSettings={isRetry ? undefined : () => openSettings('game')}
+          onOpenSettings={openMatchSettings}
           onToggleDebugActions={() => {
             if (isPaused) return;
             setShowDebugActions((prev) => !prev);
@@ -2706,7 +2730,7 @@ function App() {
             recordGrowthMetric('rules_drawer_opened');
           }}
           onOpenSavedGames={() => {}}
-          onOpenSettings={() => openSettings('multiplayer')}
+          onOpenSettings={openMatchSettings}
           onToggleDebugActions={() => {
             setShowMultiplayerDebugActions((prev) => !prev);
           }}
@@ -2810,6 +2834,8 @@ function App() {
           matchMode={replayView.mode}
           turnBased={replayView.turnBased}
           onRetry={replayView.local ? startRetry : undefined}
+          onOpenSettings={openMatchSettings}
+          settingsOpen={settingsOpen}
           reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
           onClose={() => {
             setScreen(replayView.returnTo);
@@ -2861,36 +2887,11 @@ function App() {
         />
       ) : null}
 
-      {screen === 'settings' ? (
-        <SettingsScreen
-          uiPreferences={uiPreferences}
-          devSeedStatus={devSeedStatus}
-          onToggleReducedEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
-          onToggleHighContrast={(enabled) => setUiPreferences((prev) => ({ ...prev, highContrast: enabled }))}
-          onToggleHardCoach={(enabled) => setUiPreferences((prev) => ({ ...prev, hardCoach: enabled }))}
-          onToggleSound={(enabled) => setUiPreferences((prev) => ({ ...prev, soundEnabled: enabled }))}
-          onToggleHaptics={(enabled) => setUiPreferences((prev) => ({ ...prev, hapticsEnabled: enabled }))}
-          onChangeTextScale={(value) => setUiPreferences((prev) => ({ ...prev, textScale: value }))}
-          onChangeTableDensity={(value) => setUiPreferences((prev) => ({ ...prev, tableDensity: value }))}
-          onChangeTableStyle={(value) => setUiPreferences((prev) => ({ ...prev, tableStyle: value }))}
-          onChangeCardBack={(value) => setUiPreferences((prev) => ({ ...prev, cardBack: value }))}
-          unlockProgress={achievementState.counters}
-          onToggleConfirmRiskyActions={(enabled) => setUiPreferences((prev) => ({ ...prev, confirmRiskyActions: enabled }))}
-          onToggleRulesDrawerHints={(enabled) => setUiPreferences((prev) => ({ ...prev, showRulesDrawerHints: enabled }))}
-          onToggleExperimentalFlag={(flag, enabled) => {
-            setUiPreferences((prev) => ({
-              ...prev,
-              experimental: {
-                ...prev.experimental,
-                [flag]: enabled,
-              },
-            }));
-          }}
-          onToggleDevMode={onToggleDevMode}
-          onReseedDevData={onReseedDevData}
-          onClearStatsData={clearStatsData}
-          onBack={closeSettings}
-        />
+      {screen === 'settings' ? settings : null}
+      {settingsOpen ? (
+        <MatchSettingsDialog returnFocus={matchSettingsAnchor} onClose={closeMatchSettings}>
+          {settings}
+        </MatchSettingsDialog>
       ) : null}
 
       {screen === 'game_over' && postGameSummary ? (

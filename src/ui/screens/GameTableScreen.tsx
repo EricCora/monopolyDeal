@@ -194,7 +194,7 @@ interface GameTableScreenProps {
   onDeleteCheckpoint?: (checkpointId: string) => void;
   onOpenRules: () => void;
   onOpenSavedGames?: () => void;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (returnFocus: HTMLButtonElement) => void;
   onToggleDebugActions: () => void;
   confirmRiskyActions?: boolean;
   onRunAction: (action: Action, source?: LegalAction, options?: { skipConfirmation?: boolean }) => void;
@@ -612,6 +612,7 @@ export function GameTableScreen({
   const [transitionTargetKey, setTransitionTargetKey] = useState<string | null>(null);
   const [transitionTargetTone, setTransitionTargetTone] = useState<'bank' | 'property' | 'discard' | 'wild' | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const gameMenuButton = useRef<HTMLButtonElement>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [discardsOpen, setDiscardsOpen] = useState(false);
   const [checkpointsOpen, setCheckpointsOpen] = useState(false);
@@ -1533,6 +1534,7 @@ export function GameTableScreen({
           <button
             type="button"
             className="icon-button"
+            ref={gameMenuButton}
             aria-label="Game menu"
             aria-haspopup="true"
             aria-expanded={menuOpen}
@@ -1547,7 +1549,9 @@ export function GameTableScreen({
             <button type="button" onClick={onOpenRules}><Icon name="book" />Rules Reference</button>
             <button type="button" onClick={() => setLogOpen(true)}><Icon name="list" />Game Log</button>
             {!isMultiplayer && onOpenSavedGames ? <button type="button" onClick={onOpenSavedGames}><Icon name="save" />Save Game</button> : null}
-            {onOpenSettings ? <button type="button" onClick={onOpenSettings}><Icon name="gear" />Settings</button> : null}
+            {onOpenSettings ? <button type="button" onClick={() => {
+              if (gameMenuButton.current) onOpenSettings(gameMenuButton.current);
+            }}><Icon name="gear" />Settings</button> : null}
             {isMultiplayer ? (
               <>
                 <hr />

@@ -1,0 +1,48 @@
+.match-settings-dialog {
+  box-sizing: border-box;
+  width: min(620px, calc(100vw - max(24px, var(--safe-left)) - max(24px, var(--safe-right))));
+  max-width: none;
+  max-height: calc(100dvh - max(12px, var(--safe-top)) - max(12px, var(--safe-bottom)));
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 20px;
+  background: #152622;
+  color: inherit;
+  color-scheme: dark;
+  overscroll-behavior: contain;
+  box-shadow: 0 20px 64px rgb(0 0 0 / 50%);
+}
+
+.match-settings-dialog::backdrop {
+  background: rgb(2 12 12 / 68%);
+}
+
+.match-settings-dialog .settings-screen {
+  width: 100%;
+  padding: 0 16px 16px;
+  box-sizing: border-box;
+}
+
+.match-settings-dialog .menu-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #152622;
+  min-height: 58px;
+}
+
+.match-settings-note {
+  margin: 0;
+  color: var(--soft-65);
+  font-size: 0.85rem;
+}
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .match-settings-dialog .settings-select-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.is-replay .replay-buttons {
+  flex-wrap: wrap;
+}
