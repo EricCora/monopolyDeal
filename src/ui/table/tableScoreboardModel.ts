@@ -27,11 +27,16 @@ export function tableScoreboard(player: PlayerState, variant: GameVariant, goal:
       needsMatch: !lane.isComplete && count >= getSetSize(lane.color),
     };
   });
-  const established = new Set(lanes.filter((lane) => lane.complete).map((lane) => lane.color));
-  // A nearly finished *new color* is more significant than a second pile of a color already counted.
-  lanes.sort((a, b) =>
-    Number(established.has(a.color)) - Number(established.has(b.color))
-    || (a.complete ? 0 : Math.max(1, a.required - a.count)) - (b.complete ? 0 : Math.max(1, b.required - b.count)),
-  );
+  // Use one visible chip per completed color before showing duplicates or progress.
+  const completed = new Set<PropertyColor>();
+  const firstFinished = new Set<string>();
+  for (const lane of lanes) {
+    if (lane.complete && !completed.has(lane.color)) {
+      completed.add(lane.color);
+      firstFinished.add(lane.id);
+    }
+  }
+  const priority = (lane: typeof lanes[number]) => firstFinished.has(lane.id) ? 0 : lane.complete ? 1 : completed.has(lane.color) ? 3 : 2;
+  lanes.sort((a, b) => priority(a) - priority(b) || (a.required - a.count) - (b.required - b.count));
   return { complete, goal, bank: bankTotal(player, variant), lanes, nearWin: !finished && complete === goal - 1 };
 }

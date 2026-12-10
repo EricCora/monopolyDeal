@@ -15,6 +15,10 @@ export interface MatchRecordV1 {
   turnCount: number;
   durationSec: number;
   actionsByType: Record<string, number>;
+  /** Accepted manual moves credited to the person or people at this device. */
+  viewerActionCount?: number;
+  /** Per-seat counts; old aggregate-only records cannot supply these. */
+  playerActions?: { id: string; name: string; actionsByType: Record<string, number> }[];
   mode: MatchMode;
   surface: MatchSurface;
   presetId?: MultiplayerSessionPresetId;
@@ -60,6 +64,8 @@ export interface DailyChallengeV1 {
   completed: boolean;
   attempts: number;
   bestTurnCount: number | null;
+  /** Unlike the legacy bestTurnCount, this only records confirmed wins. */
+  bestWinTurnCount?: number;
 }
 
 export type GrowthMetricEvent =

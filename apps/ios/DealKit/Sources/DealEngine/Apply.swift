@@ -53,10 +53,87 @@ extension Engine {
 
     // MARK: Payment suggestions
 
+    private static func shortfallAssets(_ state: GameState, for action: Action) -> [String]? {
+        guard action.type == .pay_request, case .payment(let request)? = state.pending,
+              request.targetPlayerId == action.playerId, let payer = player(state, action.playerId) else { return nil }
+        let variant = gameVariant(state)
+        let assets = payableAssetIDs(payer, variant)
+        return assets.reduce(0, { $0 + cardMoneyValue($1, variant) }) < request.amount ? assets : nil
+    }
+
+    /// Upgrade an automated live payment to the exact required assets. Do not change the
+    /// historic ordering/scoring of actions in the deterministic engine or replay trace.
+    public static func liveAutomationAction(_ state: GameState, _ proposed: Action) -> Action {
+        guard let assets = shortfallAssets(state, for: proposed) else { return proposed }
+        var action = proposed
+        action.cards = assets.sorted(by: cardIdPrecedes)
+        return action
+    }
+
+    /// Validate current play without retroactively rejecting legacy replay payments.
+    public static func applyLiveAction(_ state: GameState, _ action: Action) -> ApplyResult {
+        if let assets = shortfallAssets(state, for: action), Set(action.cards ?? []) != Set(assets) {
+            return ApplyResult(state: state, events: [], error: RuleError(
+                .invalid_action, "Pay with every available asset when you can't cover the full amount."
+            ))
+        }
+        return applyPresentedAction(state, action)
+    }
+
+    /// Run the historic rule reducer, then retain only the public charge information the
+    /// presentation needs. Old replays follow their original rules without requiring a
+    /// new field in their recorded moves.
+    public static func applyPresentedAction(_ state: GameState, _ action: Action) -> ApplyResult {
+        var result = applyAction(state, action)
+        guard result.error == nil else { return result }
+
+        if action.type == .pay_request, case .payment(let request)? = state.pending, let charge = request.rentCharge {
+            for index in result.events.indices where result.events[index].type == "pay" {
+                result.events[index].rentCharge = charge
+                let historyIndex = result.state.history.count - result.events.count + index
+                if result.state.history.indices.contains(historyIndex) {
+                    result.state.history[historyIndex].rentCharge = charge
+                }
+            }
+        }
+
+        let multiplier: Int
+        if let charge = state.pending?.rentCharge {
+            multiplier = charge.multiplier
+        } else if state.pending == nil, action.type == .play_action,
+                  let cardId = action.cardId, let kind = Catalog.lookup(cardId, state.resolvedVariant)?.actionKind {
+            switch kind {
+            case .rent, .rent_wild: multiplier = state.turn.doubleRentMultiplier
+            case .double_rent where state.resolvedVariant == .no_mercy: multiplier = 2
+            default: return result
+            }
+        } else { return result }
+        guard multiplier > 1 else { return result }
+
+        // Counter/target/next-payer transitions rebuild requests from the same already
+        // charged amount; copy the presentation multiplier rather than re-pricing rent.
+        switch result.state.pending {
+        case .rent(var rent):
+            rent.rentMultiplier = multiplier
+            result.state.pending = .rent(rent)
+        case .payment(var payment):
+            payment.rentMultiplier = multiplier
+            result.state.pending = .payment(payment)
+        case .counter(var counter):
+            if case .payment(var payment) = counter.effect {
+                payment.rentMultiplier = multiplier
+                counter.effect = .payment(payment)
+                result.state.pending = .counter(counter)
+            }
+        default: break
+        }
+        return result
+    }
+
     public static func suggestedPaymentCards(_ state: GameState, playerId: PlayerId, amount: Int) -> [String] {
         guard let player = player(state, playerId) else { return [] }
         let variant = gameVariant(state)
-        return suggestPayment(player, amount, gameVariant(state))
+        return suggestPayment(player, amount, variant)
     }
 
     // MARK: Debt

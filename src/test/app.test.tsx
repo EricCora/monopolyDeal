@@ -407,8 +407,8 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
-    expect(screen.getByText(/no payable cards available/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /confirm shortfall payment/i }));
+    expect(screen.getByText(/you have no cards you can pay with/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^pay nothing$/i }));
 
     expect(mockedApplyAction).toHaveBeenCalledWith(expect.anything(), {
       type: 'pay_request',
@@ -2043,7 +2043,7 @@ describe('App', () => {
     fetchSpy.mockRestore();
   });
 
-  it('opens rules drawer during an active multiplayer match', async () => {
+  it('opens settings and rules without leaving an active multiplayer match', async () => {
     const multiplayerState = structuredClone(baseState);
     const now = Date.now();
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -2096,6 +2096,15 @@ describe('App', () => {
     fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: 'Host' } });
     fireEvent.click(screen.getByRole('button', { name: /^play now/i }));
     expect(await screen.findByRole('heading', { name: /multiplayer table/i })).toBeInTheDocument();
+
+    const menu = screen.getByRole('button', { name: 'Game menu' });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    const settings = screen.getByRole('dialog', { name: 'Match Settings' });
+    fireEvent.click(within(settings).getByRole('button', { name: 'Close settings' }));
+    expect(screen.getByRole('button', { name: 'Game menu' })).toBe(menu);
+    expect(screen.getByRole('heading', { name: /multiplayer table/i })).toBeInTheDocument();
+    expect(fetchSpy.mock.calls.some(([url]) => /\/(exit|leave|pause)(?:$|\?)/.test(String(url)))).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: /rules reference/i }));
     expect(screen.getByRole('dialog', { name: /rules reference/i })).toBeInTheDocument();
@@ -2552,7 +2561,7 @@ describe('App', () => {
     }
   });
 
-  it('navigates to settings from both home and game screens', () => {
+  it('keeps the local table mounted and blocks game shortcuts while match settings is open', () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
@@ -2563,10 +2572,35 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /new game/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     expect(screen.getByRole('heading', { name: /game table/i })).toBeInTheDocument();
+    const reveal = screen.getByRole('button', { name: /reveal turn/i });
+    expect(reveal).toHaveFocus();
+    fireEvent.click(reveal);
+    const menu = screen.getByRole('button', { name: 'Game menu' });
+    fireEvent.click(menu);
     fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
-    expect(screen.getByRole('heading', { name: /^settings$/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /back/i }));
-    expect(screen.getByRole('heading', { name: /game table/i })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Match Settings' });
+    const close = within(dialog).getByRole('button', { name: 'Close settings' });
+    expect(close).toHaveFocus();
+    expect(within(dialog).queryByText('Custom Classic Rules')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Clear Stats & History')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Dev Mode')).not.toBeInTheDocument();
+    const sound = within(dialog).getByRole('checkbox', { name: 'Sound Effects' });
+    const wasEnabled = (sound as HTMLInputElement).checked;
+    fireEvent.click(sound);
+
+    mockedApplyAction.mockClear();
+    for (const key of ['d', 'e', 'k', 'r', 'z']) fireEvent.keyDown(document, { key });
+    expect(mockedApplyAction).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /rules reference/i })).not.toBeInTheDocument();
+
+    fireEvent.click(close);
+    expect(screen.queryByRole('dialog', { name: 'Match Settings' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Game menu' })).toBe(menu);
+    expect(menu).toHaveFocus();
+    expect(screen.queryByRole('button', { name: /reveal turn/i })).not.toBeInTheDocument();
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    expect((screen.getByRole('checkbox', { name: 'Sound Effects' }) as HTMLInputElement).checked).toBe(!wasEnabled);
   });
 
   it('keeps experimental settings collapsed by default and applies table style class changes', () => {

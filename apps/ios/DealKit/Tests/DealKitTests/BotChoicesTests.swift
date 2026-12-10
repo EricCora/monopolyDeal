@@ -32,6 +32,44 @@ final class BotChoicesTests: XCTestCase {
         try XCTUnwrap(Heuristic.choose(state, actorId: playerId, legalActions: Engine.getLegalActions(state, playerId))).action
     }
 
+    func testHardOpeningGuardDrawsInsteadOfSquanderingAnEmptyClassicTurn() throws {
+        var state = table()
+        state.turnCount = 2
+        state.players[0].hand = ["pass_go#1", "brown_1#1"]
+        let legal = Engine.getLegalActions(state, "p1")
+        let pass = try XCTUnwrap(legal.first { $0.action.type == .pass_turn })
+        let decision = ScoredAction(action: pass.action, label: pass.label, score: 1, reason: "fixture")
+        let picked = MonteCarlo.drawingBeforeEmptyOpeningPass(decision, in: state, actorId: "p1", legalActions: legal)
+        XCTAssertEqual(picked?.action.cardId, "pass_go#1")
+        XCTAssertEqual(MonteCarlo.drawingBeforeEmptyOpeningPass(decision, in: state, actorId: "p1", legalActions: [pass])?.action, pass.action)
+        var noCards = state
+        noCards.drawPile = []
+        XCTAssertEqual(MonteCarlo.drawingBeforeEmptyOpeningPass(decision, in: noCards, actorId: "p1", legalActions: legal)?.action, pass.action)
+        state.turn.playsUsed = 1
+        XCTAssertEqual(MonteCarlo.drawingBeforeEmptyOpeningPass(decision, in: state, actorId: "p1", legalActions: legal)?.action, pass.action)
+    }
+
+    func testClassicShortfallTransfersZeroValueWildsButNoMercyPreservesThem() {
+        var state = table()
+        place(&state, 1, .railroad, ["wild_all#1", "wild_all#2"])
+        let player = state.players[1]
+        XCTAssertTrue(Engine.suggestPayment(player, 1, .no_mercy).isEmpty)
+        state.pending = .payment(PaymentRequest(sourcePlayerId: "p1", targetPlayerId: "p2", amount: 1, reason: "Rent", actionCardId: "rent_railroad_utility#1"))
+        var empty = Action(.pay_request, playerId: "p2")
+        empty.cards = []
+        XCTAssertNotNil(Engine.applyLiveAction(state, empty).error)
+        XCTAssertNil(Engine.applyAction(state, empty).error, "old replays may omit zero-value assets")
+        let submitted = Engine.liveAutomationAction(state, empty)
+        XCTAssertEqual(Set(submitted.cards ?? []), Set(["wild_all#1", "wild_all#2"]))
+        state.variant = .no_mercy
+        XCTAssertTrue(Engine.liveAutomationAction(state, empty).cards?.isEmpty == true)
+        state.variant = .classic
+        let both = Engine.applyLiveAction(state, submitted)
+        XCTAssertNil(both.error)
+        XCTAssertTrue(both.state.players[1].properties[.railroad].isEmpty)
+        XCTAssertEqual(both.state.players[0].properties[.railroad].count, 2)
+    }
+
     // MARK: Property picks
 
     private func slyDealState() -> GameState {

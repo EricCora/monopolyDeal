@@ -1034,6 +1034,7 @@ struct PlaySpotlightView: View {
 struct EventLogSheet: View {
     var events: [GameEvent]
     var playerNames: [String]
+    var playerNamesByID: [PlayerId: String] = [:]
 
     @State private var filter = Filter.all
 
@@ -1051,7 +1052,7 @@ struct EventLogSheet: View {
     }
 
     private var turns: [LogTurn] {
-        GameLogModel.turns(events, playerNames: playerNames).compactMap { turn in
+        GameLogModel.turns(events, playerNames: playerNames, playerNamesByID: playerNamesByID).compactMap { turn in
             var next = turn
             next.entries = turn.entries.filter(filter.allows)
             return next.entries.isEmpty ? nil : next

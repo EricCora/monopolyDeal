@@ -20,6 +20,12 @@ public enum MatchMode: String, Codable, Hashable, Sendable {
 
 public enum MatchSurface: String, Codable, Hashable, Sendable { case local, multiplayer }
 
+public struct MatchPlayerActions: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var actionsByType: [String: Int]
+}
+
 public struct MatchRecord: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var startedAt: Double
@@ -32,6 +38,9 @@ public struct MatchRecord: Codable, Hashable, Sendable, Identifiable {
     public var turnCount: Int
     public var durationSec: Int
     public var actionsByType: [String: Int]
+    /// Legacy histories have only event totals and cannot identify who performed each move.
+    public var viewerActionCount: Int? = nil
+    public var playerActions: [MatchPlayerActions]? = nil
     public var mode: MatchMode
     public var surface: MatchSurface
     public var presetId: String?
@@ -41,7 +50,7 @@ public struct MatchRecord: Codable, Hashable, Sendable, Identifiable {
     /// The winner's complete set colors at the end.
     public var winningSets: [String]?
 
-    var didViewerWin: Bool { viewerWon ?? (winnerName != nil) }
+    public var didViewerWin: Bool { viewerWon ?? (winnerName != nil) }
 
     public var endedDate: Date { Date(timeIntervalSince1970: endedAt / 1000) }
 }
@@ -128,7 +137,7 @@ public struct AchievementState: Codable, Hashable, Sendable {
     public func applying(_ match: MatchRecord) -> AchievementState {
         var next = self
         next.counters.gamesPlayed += 1
-        next.counters.actions += match.actionsByType.values.reduce(0, +)
+        next.counters.actions += match.viewerActionCount ?? 0
         if match.didViewerWin { next.counters.wins += 1 }
         if match.turnCount <= 12 && match.didViewerWin { next.counters.quickWins += 1 }
         for id in AchievementId.allCases where next.progress(id) >= id.target && next.unlockedAt[id.rawValue] == nil {
@@ -150,6 +159,8 @@ public struct DailyChallenge: Codable, Hashable, Sendable {
     public var completed = false
     public var attempts = 0
     public var bestTurnCount: Int?
+    /// Unlike the legacy best-turn field, only successful matches are candidates.
+    public var bestWinTurnCount: Int?
 
     public static func dayString(_ date: Date, calendar: Calendar = .current) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
@@ -181,7 +192,10 @@ public struct DailyChallenge: Codable, Hashable, Sendable {
         } else {
             next.bestTurnCount = match.turnCount
         }
-        if match.turnCount <= next.targetTurns && match.didViewerWin { next.completed = true }
+        if match.didViewerWin {
+            next.bestWinTurnCount = min(next.bestWinTurnCount ?? match.turnCount, match.turnCount)
+            if match.turnCount <= next.targetTurns { next.completed = true }
+        }
         return next
     }
 }
@@ -191,6 +205,18 @@ public enum StatsBuilder {
         var actions: [String: Int] = [:]
         for event in state.history { actions[event.type, default: 0] += 1 }
         let winner = state.players.first { $0.id == state.winnerId }
+        let playerActions = state.statsActions.map { stats in
+            state.players.map { player in
+                let seat = stats[player.id]
+                return MatchPlayerActions(id: player.id, name: player.name, actionsByType: player.controller == .bot
+                    ? (seat?.automated ?? [:]).merging(seat?.manual ?? [:], uniquingKeysWith: +)
+                    : seat?.manual ?? [:])
+            }
+        }
+        let accounted = state.players.filter { $0.controller != .bot && (viewerId == nil || $0.id == viewerId) }
+        let viewerActionCount = state.statsActions.map { stats in
+            accounted.reduce(0) { $0 + (stats[$1.id]?.manual.values.reduce(0, +) ?? 0) }
+        }
         return MatchRecord(
             id: "\(Int(state.createdAt))-\(Int(state.updatedAt))",
             startedAt: state.createdAt,
@@ -203,6 +229,8 @@ public enum StatsBuilder {
             turnCount: state.turnCount,
             durationSec: max(1, Int((state.updatedAt - state.createdAt) / 1000)),
             actionsByType: actions,
+            viewerActionCount: viewerActionCount,
+            playerActions: playerActions,
             mode: mode,
             surface: surface,
             presetId: presetId,
@@ -214,12 +242,14 @@ public enum StatsBuilder {
 
     public static func applying(_ match: MatchRecord, to stats: LifetimeStats) -> LifetimeStats {
         var next = stats
-        for name in match.players {
+        for (index, name) in match.players.enumerated() {
             var player = next.players[name] ?? LifetimePlayerStats(name: name)
             player.gamesPlayed += 1
             player.totalTurns += match.turnCount
             player.totalDurationSec += match.durationSec
-            for (type, count) in match.actionsByType { player.actionsByType[type, default: 0] += count }
+            if let actions = match.playerActions, actions.indices.contains(index) {
+                for (type, count) in actions[index].actionsByType { player.actionsByType[type, default: 0] += count }
+            }
             next.players[name] = player
         }
         if let winner = match.winnerName {

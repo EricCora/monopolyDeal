@@ -34,10 +34,13 @@ export function stableStringify(input: unknown): string {
 export function normalizeReplayState(state: GameState): GameState {
   return {
     ...state,
+    statsActions: undefined,
     createdAt: 0,
     updatedAt: 0,
     history: state.history.map((event) => ({
       ...event,
+      automatedForPlayerId: undefined,
+      paymentAssetCount: undefined,
       timestamp: 0,
     })),
   };

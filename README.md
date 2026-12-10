@@ -185,7 +185,9 @@ The installed app opens in its own full-screen window. Local saves and settings 
 
 ## Settings
 
-Use the `Settings` screen from Home (or the in-game top bar) to control:
+In a match, open **Game menu → Settings** to change device preferences without leaving the table. In a replay, use the gear in the playback controls. The Match Settings overlay leaves live turn clocks running and keeps match rules, developer tools, and data controls out of reach.
+
+Use the full `Settings` screen from Home to control:
 
 - Reduce Effects, High Contrast, sound and haptics (on by default; iPhones have no vibration in a browser)
 - Coach hints, Thorough Coach and Custom Classic Rules

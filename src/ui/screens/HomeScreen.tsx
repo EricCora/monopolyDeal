@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GameVariant } from '../../cards/catalog';
 import type { BotDifficulty } from '../../engine/types';
 import type { HomePanelModel } from '../../stats/homePanel';
@@ -15,6 +15,7 @@ interface HomeScreenProps {
     completed: boolean;
     attempts: number;
     bestTurnCount: number | null;
+    bestWinTurnCount?: number;
   };
   showAchievements: boolean;
   achievementSummary: {
@@ -26,6 +27,7 @@ interface HomeScreenProps {
   activeGame?: { players: string[]; turn: number; variant?: GameVariant } | null;
   /** What the felt panel at the top shows. */
   panel?: HomePanelModel | null;
+  roomResume?: { code: string; mode: string; deadlineMs: number; onResume: () => void };
   reducedEffects?: boolean;
   onNewGame: () => void;
   onStartPracticeGame: (variant?: GameVariant, difficulty?: BotDifficulty) => void;
@@ -68,6 +70,7 @@ export function HomeScreen({
   showMultiplayer,
   activeGame,
   panel = null,
+  roomResume,
   reducedEffects = false,
   onNewGame,
   onStartPracticeGame,
@@ -80,13 +83,28 @@ export function HomeScreen({
   onOpenRules,
 }: HomeScreenProps) {
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [expiredRoomDeadline, setExpiredRoomDeadline] = useState<number>();
+  const roomDeadline = roomResume?.deadlineMs;
+  useEffect(() => {
+    if (roomDeadline === undefined) return;
+    let timer: number;
+    // Long turn rooms can outlast a single browser timer.
+    const armExpiry = () => {
+      const remaining = roomDeadline - Date.now();
+      if (remaining <= 0) setExpiredRoomDeadline(roomDeadline);
+      else timer = window.setTimeout(armExpiry, Math.min(remaining, 2_147_000_000));
+    };
+    timer = window.setTimeout(armExpiry, Math.min(Math.max(0, roomDeadline - Date.now()), 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [roomDeadline]);
   const { homeHierarchy, friendsHub } = releaseExperience;
   const modes = HOME_PRIMARY_MATCH_MODES.filter((mode) => showMultiplayer || mode !== 'live_online').map((mode) => getMatchModeDefinition(mode));
+  const completedDailyDetail = dailyChallenge.bestWinTurnCount == null
+    ? 'Goal completed today'
+    : `Beaten in ${dailyChallenge.bestWinTurnCount} turns`;
   const dailyDetail = dailyChallenge.completed
-    ? `Beaten today in ${dailyChallenge.bestTurnCount ?? 0} turns.`
-    : dailyChallenge.bestTurnCount != null
-      ? `Win within ${dailyChallenge.targetTurns} turns. Best so far: ${dailyChallenge.bestTurnCount}.`
-      : `Today's deal: win within ${dailyChallenge.targetTurns} turns.`;
+    ? `${completedDailyDetail}.`
+    : `Today's deal: win within ${dailyChallenge.targetTurns} turns.${dailyChallenge.bestWinTurnCount == null ? '' : ` Best win: ${dailyChallenge.bestWinTurnCount} turns.`}`;
 
   const newGameLabel = 'New Game (Hot Seat): Start Hot Seat';
 
@@ -117,6 +135,11 @@ export function HomeScreen({
         </div>
         <h1 className="sr-only" aria-label="Monopoly Deal Local">Monopoly Deal</h1>
         {homeHierarchy ? primaryPlay : null}
+        {roomResume && roomDeadline !== expiredRoomDeadline ? (
+          <button type="button" className="home-row home-back-to-room" onClick={roomResume.onResume}>
+            <ModeRow icon="globe" title="Back to Room" detail={`${roomResume.mode} · ${roomResume.code}`} />
+          </button>
+        ) : null}
         {panelView}
       </div>
 
@@ -165,7 +188,7 @@ export function HomeScreen({
               <ModeRow
                 icon={dailyChallenge.completed ? 'check' : 'calendar'}
                 title="Daily Challenge"
-                detail={dailyChallenge.completed ? `Beaten in ${dailyChallenge.bestTurnCount ?? 0} turns` : `Win within ${dailyChallenge.targetTurns} turns`}
+                detail={dailyChallenge.completed ? completedDailyDetail : `Win within ${dailyChallenge.targetTurns} turns`}
                 badge={dailyChallenge.completed ? undefined : 'Today'}
               />
             </button>

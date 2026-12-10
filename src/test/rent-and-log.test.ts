@@ -22,6 +22,16 @@ describe('a rent card with several colors', () => {
     expect(described[0].description).toBeUndefined();
   });
 
+  it('quotes the charged amount after Double Rent is armed', () => {
+    const game = createGame({ seed: 1, players: [{ id: 'p1', name: 'Ann' }, { id: 'p2', name: 'Bo' }] });
+    game.players[0].properties.railroad = [{ cardId: 'railroad_1#a', assignedColor: 'railroad' }];
+    game.turn.doubleRentMultiplier = 2;
+    const actions = orderRentChoices([
+      { action: { type: 'play_action', playerId: 'p1', cardId: 'rent_railroad_utility#a', color: 'railroad', targetPlayerId: 'p2' } as Action, description: '' },
+    ], game, 'p1', 'classic');
+    expect(actions[0].description).toBe('Charge $2 (×2).');
+  });
+
   it('keeps the Big play badge only on the colors that earn the most', () => {
     const game = createGame({ seed: 1, players: [{ id: 'p1', name: 'Ann' }, { id: 'p2', name: 'Bo' }] });
     const me = game.players[0];

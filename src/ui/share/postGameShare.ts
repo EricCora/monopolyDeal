@@ -73,9 +73,9 @@ const SHARE_HEIGHT = 1260;
 const ROUNDED_FONT = "ui-rounded, 'SF Pro Rounded', 'Nunito Variable', -apple-system, 'Segoe UI', sans-serif";
 const BODY_FONT = "-apple-system, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif";
 
-function buildSvg(model: PostGameShareModel): string {
-  const headline = model.winnerName === 'You' ? 'I won Monopoly Deal' : `${model.winnerName} won Monopoly Deal`;
-  const headlineLines = wrapLines(headline, 22, 2).map(xmlEscape);
+export function buildPostGameShareSvg(model: PostGameShareModel): string {
+  const headline = model.winnerName === 'You' ? 'I won!' : `${model.winnerName} won!`;
+  const headlineLines = wrapLines(headline, 20, 2);
   const moveLines = wrapLines(model.winningMove.replaceAll('_', ' '), 52, 2).map(xmlEscape);
   const plural = (count: number) => `${count} ${count === 1 ? 'set' : 'sets'}`;
   const standingsTop = 440 + headlineLines.length * 90;
@@ -103,7 +103,11 @@ function buildSvg(model: PostGameShareModel): string {
   <g transform="translate(450 120) scale(10)" fill="#f2c54f">
     <path d="M7 3h10v2h4v3a4 4 0 0 1-4 4h-.4a5 5 0 0 1-3.600 2.900V18h3v3H8v-3h3v-3.100A5 5 0 0 1 7.400 12H7a4 4 0 0 1-4-4V5h4zm0 4H5v1a2 2 0 0 0 2 2zm10 0v3a2 2 0 0 0 2-2V7z"/>
   </g>
-  ${headlineLines.map((line, index) => `<text x="570" y="${450 + index * 90}" fill="#fff" font-size="78" font-weight="900" text-anchor="middle" font-family="${ROUNDED_FONT}">${line}</text>`).join('')}
+  <text x="570" y="390" fill="#f2c54f" font-size="38" letter-spacing="5" font-weight="800" text-anchor="middle" font-family="${ROUNDED_FONT}">Monopoly Deal</text>
+  ${headlineLines.map((line, index) => {
+    const fontSize = Math.min(78, Math.floor(900 / Math.max(1, [...line].length * 0.74)));
+    return `<text x="570" y="${475 + index * 90}" fill="#fff" font-size="${fontSize}" font-weight="900" text-anchor="middle" font-family="${ROUNDED_FONT}">${xmlEscape(line)}</text>`;
+  }).join('')}
   <text x="570" y="${standingsTop + 50}" fill="#fff" opacity="0.8" font-size="45" font-weight="600" text-anchor="middle" font-family="${BODY_FONT}">${model.turns} turns · ${xmlEscape(model.durationLabel)}</text>
   ${rows}
   ${moveLines.map((line, index) => `<text x="570" y="${moveTop + index * 50}" fill="#fff" opacity="0.8" font-size="39" font-weight="500" text-anchor="middle" font-family="${BODY_FONT}">${line}</text>`).join('')}
@@ -121,7 +125,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 export async function generatePostGameSharePng(summary: PostGameSummary): Promise<Blob> {
   const model = buildPostGameShareModel(summary);
-  const svg = buildSvg(model);
+  const svg = buildPostGameShareSvg(model);
   const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const svgUrl = URL.createObjectURL(svgBlob);
 

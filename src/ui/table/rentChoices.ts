@@ -13,12 +13,13 @@ interface Choice {
  */
 export function orderRentChoices<T extends Choice>(choices: T[], game: GameState | null | undefined, playerId: string | undefined, variant: GameVariant): T[] {
   const player = game?.players.find((entry) => entry.id === playerId);
-  if (!player) return choices;
+  if (!game || !player) return choices;
+  const multiplier = Math.max(1, game.turn.doubleRentMultiplier || 1);
   const rentOf = (choice: T): number | null => {
     const { action } = choice;
     if (action.type !== 'play_action' || !action.color) return null;
     const kind = getCardDefinition(action.cardId, variant).actionKind;
-    return kind === 'rent' || kind === 'rent_wild' ? getRentAmount(player, action.color, variant) : null;
+    return kind === 'rent' || kind === 'rent_wild' ? getRentAmount(player, action.color, variant) * multiplier : null;
   };
   const rents = choices
     .map((choice, index) => ({ choice, index, rent: rentOf(choice) }))
@@ -30,7 +31,7 @@ export function orderRentChoices<T extends Choice>(choices: T[], game: GameState
     if (rentOf(choice) == null) return choice;
     const { choice: placed, rent } = rents[nextRent];
     nextRent += 1;
-    const described = { ...placed, description: `Earns $${rent}. ${placed.description ?? ''}`.trim() };
+    const described = { ...placed, description: `${multiplier > 1 ? `Charge $${rent} (×${multiplier})` : `Earns $${rent}`}.${placed.description ? ` ${placed.description}` : ''}` };
     return rent < topRent ? { ...described, hideRiskBadge: true } : described;
   });
 }

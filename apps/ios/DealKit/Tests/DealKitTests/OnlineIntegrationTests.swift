@@ -511,11 +511,23 @@ final class OnlineIntegrationTests: XCTestCase {
         await host.refresh()
         await readyUp(host)
         try await start(host)
+        // The host sits first, so hand off the turn before dropping the guest.
+        // A disconnected seat is not labeled as a bot until automation actually moves.
+        let drew = await host.perform(Action(.draw_cards, playerId: hostSession.playerId))
+        XCTAssertTrue(drew)
+        let passed = await host.perform(Action(.pass_turn, playerId: hostSession.playerId))
+        XCTAssertTrue(passed)
+        try await waitFor("the guest to own the prompt") { host.view?.promptPlayerId == guestSession.playerId }
+        await guest.refresh()
         await guest.leave(abandon: false)
+        XCTAssertFalse(host.view?.botSeatIds?.contains(guestSession.playerId) == true)
         try await waitFor("a bot to take the seat", timeout: .seconds(45)) {
             host.view?.botSeatIds?.contains(guestSession.playerId) == true
         }
         XCTAssertEqual(host.view?.paused, false)
+        XCTAssertTrue(host.view?.gameState?.history.contains {
+            $0.automatedForPlayerId == guestSession.playerId
+        } == true)
     }
 
     func testATurnRoomPlaysThroughRequestsAlone() async throws {

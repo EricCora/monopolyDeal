@@ -80,6 +80,12 @@ export interface GameEvent {
   type: string;
   message: string;
   details?: GameEventDetails;
+  /** Present when an automated move was made for a human seat. */
+  automatedForPlayerId?: PlayerId;
+  /** Number of assets transferred even when their dollar value is zero. */
+  paymentAssetCount?: number;
+  /** Double Rent breakdown for a resolved rent payment. Omitted for ordinary payments. */
+  rentCharge?: { amount: number; multiplier: number };
 }
 
 export interface PropertyStealEventDetails {
@@ -106,6 +112,7 @@ export interface PaymentRequest {
   reason: string;
   actionCardId: string;
   remainingTargetPlayerIds?: PlayerId[];
+  rentMultiplier?: number;
 }
 
 export interface CounterRequest {
@@ -140,6 +147,7 @@ export interface PendingRent {
   actionCardId: string;
   color: PropertyColor;
   amount: number;
+  rentMultiplier?: number;
 }
 
 export interface PendingDebtCard {
@@ -204,6 +212,8 @@ export interface GameState {
   turn: TurnState;
   pending: PendingInteraction | null;
   history: GameEvent[];
+  /** Optional analytics metadata. Undo/save stacks carry it; replay fingerprints ignore it. */
+  statsActions?: Record<PlayerId, { manual: Record<string, number>; automated: Record<string, number> }>;
   winnerId?: PlayerId;
   turnCount: number;
 }

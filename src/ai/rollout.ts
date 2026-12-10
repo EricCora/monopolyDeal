@@ -8,6 +8,7 @@ import {
   type LegalAction,
   type PlayerId,
 } from '../engine';
+import { drawCountForAction } from '../engine/drawPick';
 import { chooseHeuristicAction, MAX_WILD_MOVES_PER_TURN, propertyPlacementScore, rankHeuristicActions, wildMovesThisTurn, type ScoredAction } from './heuristic';
 
 interface RolloutOptions {
@@ -127,6 +128,18 @@ function bestPlacements(state: GameState, actorId: PlayerId, legalActions: Legal
   return legalActions.filter((item) => item.action.type !== 'play_property' || score(item) === best.get(item.action.cardId));
 }
 
+/** A narrow opening safeguard, not a rule to expose properties or always spend a play.
+ * When the untouched opening has useful development cards, a stocked Pass Go buys options
+ * before giving up all three plays. Later passes are still judged normally by the search. */
+function openingPassGo(state: GameState, actorId: PlayerId, legal: LegalAction[]): LegalAction | undefined {
+  if (state.variant === 'no_mercy' || state.turnCount > 2 || state.turn.phase !== 'action'
+    || state.turn.playsUsed !== 0 || state.pending || state.drawPile.length < 2
+    || !legal.some((option) => option.action.type === 'play_property')) return undefined;
+  const actor = state.players.find((player) => player.id === actorId);
+  if (!actor || actor.bank.length > 0 || Object.values(actor.properties).some((cards) => cards.length > 0)) return undefined;
+  return legal.find((option) => option.action.type === 'play_action' && drawCountForAction(state, option.action) === 2);
+}
+
 export interface RolloutDecision extends ScoredAction {
   simulationScore: number;
   simulations: number;
@@ -147,6 +160,8 @@ export function chooseMonteCarloAction(
   const rand = makeRand(options.seed ?? state.turnCount + state.history.length + 17);
 
   let best: RolloutDecision | null = null;
+  const openingDraw = openingPassGo(state, actorId, legalActions);
+  let openingDrawDecision: RolloutDecision | null = null;
 
   let candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions));
   if (options.timeBudgetMs != null) {
@@ -181,11 +196,21 @@ export function chooseMonteCarloAction(
       simulations,
     };
 
+    if (legal === openingDraw) openingDrawDecision = candidate;
     if (!best || candidate.score > best.score) {
       best = candidate;
     }
   }
 
+  if (best?.action.type === 'pass_turn' && openingDraw) {
+    const draw = openingDrawDecision ?? chooseHeuristicAction(state, actorId, [openingDraw]);
+    if (draw) return {
+      simulationScore: draw.score,
+      simulations: 0,
+      ...draw,
+      reason: 'Draw before giving up an untouched opening turn.',
+    };
+  }
   if (best) return best;
 
   const fallback = chooseHeuristicAction(state, actorId, legalActions);

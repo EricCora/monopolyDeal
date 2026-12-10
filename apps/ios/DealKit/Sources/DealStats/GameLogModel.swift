@@ -76,6 +76,9 @@ public enum GameLogModel {
             if event.type == "pay", rest.hasPrefix(" paid "), rest.hasSuffix(").") {
                 let body = rest.dropFirst(" paid ".count).dropLast(").".count)
                 if let range = body.range(of: " $0 (") {
+                    if let count = event.paymentAssetCount, count > 0 {
+                        return "\(actor) handed over \(count) \(count == 1 ? "card" : "cards") to \(body[..<range.lowerBound]) (\(body[range.upperBound...]))."
+                    }
                     return "\(actor) had nothing to pay \(body[..<range.lowerBound]) (\(body[range.upperBound...]))."
                 }
             }
@@ -93,7 +96,7 @@ public enum GameLogModel {
     }
 
     /// Newest turn first, and newest entry first within it.
-    public static func turns(_ events: [GameEvent], playerNames: [String], finished: Bool = false) -> [LogTurn] {
+    public static func turns(_ events: [GameEvent], playerNames: [String], finished: Bool = false, playerNamesByID: [PlayerId: String] = [:]) -> [LogTurn] {
         let names = playerNames.sorted { $0.count > $1.count }
         let messages = displayMessages(events, names: names)
         var turns: [LogTurn] = []
@@ -106,7 +109,17 @@ public enum GameLogModel {
             }
             let actor = actor(of: message, names: names)
             if turns[turns.count - 1].playerName == nil { turns[turns.count - 1].playerName = actor }
-            turns[turns.count - 1].entries.append(LogEntry(id: index, message: message, type: event.type, actor: actor))
+            let covered = event.automatedForPlayerId.flatMap { playerNamesByID[$0] }
+            let label = covered.map { "Bot for \($0)" }
+            let shown: String
+            if let label, let covered {
+                shown = message.hasPrefix("\(covered) ")
+                    ? label + String(message.dropFirst(covered.count))
+                    : "\(label) · \(message)"
+            } else {
+                shown = message
+            }
+            turns[turns.count - 1].entries.append(LogEntry(id: index, message: shown, type: event.type, actor: label ?? actor))
             if event.type == "turn_passed" { open = false }
         }
         if open && !finished { turns[turns.count - 1].isCurrent = true }

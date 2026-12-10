@@ -162,6 +162,19 @@ function makeLobbyViewWithTurnState() {
 }
 
 describe('MultiplayerScreen', () => {
+  it('treats Turn-by-turn updates and multi-day seats as expected behavior', () => {
+    const deadline = Date.now() + 60 * 86_400_000;
+    render(<MultiplayerScreen {...makeProps({
+      session: { ...makeSession(), roomCode: 'ABCDEF', reconnectDeadlineMs: deadline },
+      roomView: { ...makeLobbyView(), roomCode: 'ABCDEF', turnBased: true, reconnectDeadlineMs: deadline },
+      pushState: 'unsupported',
+    })} />);
+    expect(screen.getByText(/checks for moves every 30 seconds/i)).toBeVisible();
+    expect(screen.getByText(/Session: Turn-by-turn/i)).toBeVisible();
+    expect(screen.getByText(/Seat held for: (?:59d 23h|60d)/i)).toBeVisible();
+    expect(screen.queryByText(/live updates unsupported/i)).not.toBeInTheDocument();
+  });
+
   beforeEach(() => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ origins: ['http://192.168.86.243:5173'] }), {

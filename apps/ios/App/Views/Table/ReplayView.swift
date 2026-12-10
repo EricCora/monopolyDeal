@@ -103,6 +103,7 @@ struct ReplayRequest: Identifiable {
     let id = UUID()
     var log: GameLog
     var isLocal = false
+    var modeLabel: String? = nil
 }
 
 struct ReplayView: View {
@@ -112,14 +113,16 @@ struct ReplayView: View {
     @State private var showLog = false
     @State private var retry: LocalMatch?
     private let isLocal: Bool
+    private let modeLabel: String?
 
     private var session: any TableSession {
         if let retry { return retry }
         return match
     }
 
-    init(log: GameLog, isLocal: Bool = false) {
+    init(log: GameLog, isLocal: Bool = false, modeLabel: String? = nil) {
         self.isLocal = isLocal
+        self.modeLabel = modeLabel
         _match = State(initialValue: ReplayMatch(log: log))
     }
 
@@ -139,7 +142,7 @@ struct ReplayView: View {
                 retry?.stop()
             }
             .sheet(isPresented: $showLog) {
-                EventLogSheet(events: match.game?.history ?? [], playerNames: match.game?.players.map(\.name) ?? [])
+                EventLogSheet(events: match.game?.history ?? [], playerNames: match.game?.players.map(\.name) ?? [], playerNamesByID: Dictionary(uniqueKeysWithValues: match.game?.players.map { ($0.id, $0.name) } ?? []))
                     .presentationDetents([.medium, .large])
                     .presentationBackground(.ultraThinMaterial)
             }
@@ -209,6 +212,14 @@ struct ReplayView: View {
             }
             HStack(spacing: 8) {
                 handPicker
+                if let modeLabel {
+                    Text(modeLabel)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(SoftWhite(0.85))
+                        .lineLimit(1)
+                        .accessibilityLabel("Original mode: \(modeLabel)")
+                        .accessibilityIdentifier("replay.mode")
+                }
                 Slider(
                     value: Binding(get: { Double(match.index) }, set: { match.seek(Int($0)) }),
                     in: 0...Double(max(match.last, 1)),

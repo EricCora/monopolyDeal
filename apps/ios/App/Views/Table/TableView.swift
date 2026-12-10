@@ -42,6 +42,11 @@ struct TableView: View {
         return TableRentFlow.result(game.history)
     }
 
+    private var rentBreakdown: String? {
+        guard let game = session.game else { return nil }
+        return (game.pending?.rentCharge ?? game.history.last?.rentCharge)?.breakdown
+    }
+
     private var isRetry: Bool { (session as? LocalMatch)?.isRetry == true }
 
     private var cardsAnimate: Bool { !reduceMotion && !app.preferences.reducedEffects }
@@ -81,6 +86,7 @@ struct TableView: View {
             }
             .onChange(of: session.game?.currentPlayerIndex) { ui.handOpen = false }
             .onChange(of: session.prompt) { resetPromptControls() }
+            .onChange(of: paymentRequest) { ui.paymentCards = [] }
     }
 
     private var tableSurface: some View {
@@ -166,7 +172,7 @@ struct TableView: View {
                 .presentationBackground(.ultraThinMaterial)
         }
         .sheet(isPresented: $ui.showLog) {
-            EventLogSheet(events: session.game?.history ?? [], playerNames: session.game?.players.map(\.name) ?? [])
+            EventLogSheet(events: session.game?.history ?? [], playerNames: session.game?.players.map(\.name) ?? [], playerNamesByID: Dictionary(uniqueKeysWithValues: session.game?.players.map { ($0.id, $0.name) } ?? []))
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
         }
@@ -174,6 +180,18 @@ struct TableView: View {
             DeckPickerSheet(request: ui.deckPick ?? request, variant: session.variant, onDraw: { actions.drawPicked($0) }, onCancel: { ui.deckPick = nil })
                 .presentationDetents([.large])
                 .presentationBackground(.ultraThinMaterial)
+        }
+        .sheet(isPresented: $ui.showSettings) {
+            NavigationStack {
+                SettingsView(duringGame: true)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { ui.showSettings = false }
+                                .accessibilityIdentifier("table.settings.done")
+                        }
+                    }
+            }
+            .presentationDetents([.large])
         }
         .sheet(isPresented: $ui.showRules) {
             RulesView()
@@ -199,6 +217,11 @@ struct TableView: View {
         }
     }
 
+    private var paymentRequest: PaymentRequest? {
+        guard case .payment(let request)? = session.game?.pending else { return nil }
+        return request
+    }
+
     private func resetPromptControls() {
         ui.notice = nil
         ui.chooser = nil
@@ -220,13 +243,13 @@ struct TableView: View {
                 .onAppear(perform: noteUprightLayout)
         }
 
+        tableMoments(wide: wide, height: size.height)
+
         if !session.isReplay && !rentPayersOnTable {
             PromptPanel(session: session, actions: actions, ui: ui)
         }
 
         toast
-
-        tableMoments(wide: wide, height: size.height)
     }
 
     /// A phone that's about to turn the table sideways but is still upright.
@@ -337,6 +360,9 @@ struct TableView: View {
                     if let clock = session.turnClock { TurnClockPill(clock: clock) }
                     landscapeStatusLine
                 }
+                if let rentBreakdown { RentModifierLine(breakdown: rentBreakdown).accessibilityHidden(responseInFront) }
+                else if let armedRentLabel { Text(armedRentLabel).font(.caption2.weight(.heavy)).foregroundStyle(Palette.gold) }
+                if let dailyGoalLabel { Text(dailyGoalLabel).font(.caption2.weight(.heavy)).foregroundStyle(Palette.gold) }
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 10)
@@ -357,7 +383,7 @@ struct TableView: View {
     private var landscapeStatusLine: some View {
         if let rentResult {
             VStack(alignment: .leading, spacing: 2) {
-                Text(statusText)
+                Text(compactStatusText)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.9))
                 Text(rentResult)
@@ -374,7 +400,7 @@ struct TableView: View {
                 .minimumScaleFactor(0.8)
         } else {
             // The cell is narrow, so let the line wrap rather than cut off at larger text.
-            Text(isRetry ? "Retry Practice · \(statusText)" : statusText)
+            Text(isRetry ? "Retry Practice · \(compactStatusText)" : compactStatusText)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(4)
@@ -464,6 +490,10 @@ struct TableView: View {
                     session.togglePause()
                 }
             }
+            if !session.isReplay {
+                Button("Settings", systemImage: "gear") { ui.showSettings = true }
+                    .accessibilityIdentifier("table.settings")
+            }
             Button("Rules", systemImage: "book") { ui.showRules = true }
             Button("Game Log", systemImage: "list.bullet") { ui.showLog = true }
             if session is LocalMatch, !isRetry {
@@ -519,6 +549,7 @@ struct TableView: View {
     private var turnTitle: String {
         guard let game = session.game else { return "" }
         let current = game.players[game.currentPlayerIndex]
+        if session.isReplay && current.name.caseInsensitiveCompare("You") == .orderedSame { return "Your recorded turn" }
         return current.id == session.viewerId && !session.isReplay ? "Your turn" : "\(current.name)'s turn"
     }
 
@@ -566,6 +597,9 @@ struct TableView: View {
                         .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.leading)
                         .contentTransition(.opacity)
+                    if let rentBreakdown { RentModifierLine(breakdown: rentBreakdown).accessibilityHidden(responseInFront) }
+                    else if let armedRentLabel { Text(armedRentLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
+                    if let dailyGoalLabel { Text(dailyGoalLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
                     if let latest = latestEventText {
                         Text(latest.text)
                             .font(.caption.weight(latest.againstYou ? .bold : .regular))
@@ -609,6 +643,33 @@ struct TableView: View {
         case .payment: return "dollarsign.circle"
         case .selection: return "hand.point.up.left"
         case .discard: return "trash"
+        }
+    }
+
+    private var armedRentLabel: String? {
+        guard let game = session.game, game.resolvedVariant == .classic, game.turn.doubleRentMultiplier > 1 else { return nil }
+        return "Next rent ×\(game.turn.doubleRentMultiplier)"
+    }
+
+    private var dailyGoalLabel: String? {
+        guard let local = session as? LocalMatch, local.mode == .daily_challenge, let game = local.game else { return nil }
+        let challenge = DailyChallenge.current(nil, now: Date(timeIntervalSince1970: game.createdAt / 1000))
+        return "Win by turn \(challenge.targetTurns)"
+    }
+
+    private var compactStatusText: String {
+        guard session.isViewersPrompt, rentContext == nil, let game = session.game, let prompt = session.prompt else { return statusText }
+        switch prompt.kind {
+        case .draw: return "Draw to start"
+        case .main:
+            let remaining = Engine.ruleset(game).maxPlaysPerTurn - game.turn.playsUsed
+            if remaining <= 0 { return "End your turn" }
+            return "\(remaining) \(remaining == 1 ? "play" : "plays") left"
+        case .payment: return "Choose payment"
+        case .response: return "Respond to action"
+        case .debt: return "Choose debt repayment"
+        case .discard: return "Discard to end turn"
+        default: return statusText
         }
     }
 
@@ -845,19 +906,24 @@ struct TableView: View {
         withAnimation(cardsAnimate ? .snappy(duration: 0.27) : nil) { cardFeedback = cue }
     }
 
+    private var responseInFront: Bool {
+        guard session.isViewersPrompt, !session.isReplay, !session.isPaused, !rentPayersOnTable else { return false }
+        return session.game?.pending != nil
+    }
+
     @ViewBuilder
     private func tableMoments(wide: Bool, height: CGFloat) -> some View {
         VStack(spacing: 0) {
             ZStack {
-                if let spotlight = ui.spotlight {
+                if !responseInFront, let spotlight = ui.spotlight {
                     PlaySpotlightView(spotlight: spotlight, variant: session.variant, width: wide ? 260 : min(210, height * 0.22))
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                 }
-                if let stamp = ui.noStamp {
+                if !responseInFront, let stamp = ui.noStamp {
                     JustSayNoStampView(stamp: stamp)
                         .transition(reduceMotion ? .opacity : .scale(scale: 2.2).combined(with: .opacity))
                 }
-                if ReleaseExperience.cardFeedback, let cue = cardFeedback {
+                if !responseInFront, ReleaseExperience.cardFeedback, let cue = cardFeedback {
                     CardFeedbackBadge(cue: cue)
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
@@ -915,7 +981,7 @@ struct TableView: View {
                     ui.notice = nil
                 }
                 .accessibilityIdentifier("table.notice")
-        } else if let message = session.errorMessage {
+        } else if session.prompt?.kind != .payment, let message = session.errorMessage {
             Text(message)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)

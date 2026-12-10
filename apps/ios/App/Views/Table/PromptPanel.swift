@@ -14,6 +14,21 @@ struct PromptPanel: View {
             if session.isViewersPrompt, !session.isPaused, case .counter(let request)? = session.game?.pending {
                 CounterPanel(session: session, actions: actions, request: request)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if session.isViewersPrompt, !session.isPaused, case .payment(let request)? = session.game?.pending {
+                GeometryReader { proxy in
+                    let compact = proxy.size.height < 430
+                    VStack {
+                        Spacer(minLength: 0)
+                        PaymentPanel(session: session, actions: actions, ui: ui, request: request, compact: compact)
+                            .padding(compact ? 10 : 14)
+                            .frame(maxWidth: 620, maxHeight: max(0, min(proxy.size.height - 12, compact ? 290 : 390)))
+                            .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.50))
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 6)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if session.isViewersPrompt, !session.isPaused, let content = panelContent {
                 VStack(spacing: 10) { content }
                     .padding(14)
@@ -30,9 +45,7 @@ struct PromptPanel: View {
     private var panelContent: AnyView? {
         guard let game = session.game else { return nil }
         switch game.pending {
-        case .payment(let request):
-            return AnyView(PaymentPanel(session: session, actions: actions, ui: ui, request: request))
-        case .counter:
+        case .payment, .counter:
             return nil
         case .rent(let request):
             return AnyView(RentTargetPanel(session: session, actions: actions, request: request))
@@ -122,6 +135,7 @@ private struct PaymentPanel: View {
     var actions: TableActions
     var ui: TableUI
     var request: PaymentRequest
+    var compact: Bool
 
     private struct PayableItem: Identifiable {
         var id: String { cardId }
@@ -162,25 +176,20 @@ private struct PaymentPanel: View {
 
     private var payable: [String] { payableGroups.all }
 
-    private var selected: [String] { ui.paymentCards.filter { payable.contains($0) } }
+    private var shortfall: Bool { value(payable) < request.amount }
+    // A shortfall includes each eligible asset, even a $0 Wild in Classic.
+    private var selected: [String] { shortfall ? payable : ui.paymentCards.filter { payable.contains($0) } }
     private func value(_ cards: [String]) -> Int { cards.reduce(0) { $0 + Engine.cardMoneyValue($1, session.variant) } }
 
     private var canSubmit: Bool {
-        let available = value(payable)
-        return available < request.amount
-            ? value(selected) >= available
-            : !selected.isEmpty && value(selected) >= request.amount
+        shortfall || (!selected.isEmpty && value(selected) >= request.amount)
     }
 
     private var deltaBadge: (text: String, color: Color)? {
         let totalAvailable = value(payable)
         guard totalAvailable > 0 else { return nil }
         let selectedValue = value(selected)
-        if totalAvailable < request.amount {
-            return selectedValue < totalAvailable
-                ? ("Need all $\(totalAvailable)", Palette.gold)
-                : ("All payable", Palette.success)
-        }
+        if shortfall { return ("All payable", Palette.success) }
         let remaining = max(request.amount - selectedValue, 0)
         let overpay = max(selectedValue - request.amount, 0)
         if remaining > 0 { return ("$\(remaining) left", Palette.gold) }
@@ -191,8 +200,44 @@ private struct PaymentPanel: View {
     var body: some View {
         let groups = payableGroups
         let hasBoth = !groups.bank.isEmpty && !groups.properties.isEmpty
-        VStack(spacing: 10) {
+        VStack(spacing: compact ? 5 : 10) {
             PanelHeader(title: "Pay \(session.playerName(request.sourcePlayerId)) $\(request.amount)", subtitle: displayText(reasonText))
+            if let breakdown = request.rentCharge?.breakdown { RentModifierLine(breakdown: breakdown) }
+
+            if payable.isEmpty {
+                Text("You have nothing to pay with.")
+                    .font(.subheadline)
+                    .foregroundStyle(SoftWhite(0.8))
+                    .padding(.vertical, 8)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if !groups.bank.isEmpty {
+                            cardGroup(title: hasBoth ? "Bank" : nil, items: groups.bank)
+                        }
+                        if hasBoth {
+                            Divider()
+                                .overlay(.white.opacity(0.22))
+                                .frame(height: compact ? 58 : 84)
+                                .padding(.horizontal, 2)
+                        }
+                        if !groups.properties.isEmpty {
+                            cardGroup(title: hasBoth ? "Properties" : nil, items: groups.properties)
+                        }
+                    }
+                    .padding(.top, compact ? 4 : 8)
+                    .padding(.horizontal, 2)
+                }
+                .frame(maxHeight: compact ? 94 : 145)
+            }
+
+            if let error = session.errorMessage {
+                Text(error)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(hex: 0xFF9A9E))
+                    .lineLimit(2)
+                    .accessibilityIdentifier("payment.error")
+            }
 
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -213,7 +258,7 @@ private struct PaymentPanel: View {
                     }
                 }
                 Spacer()
-                if !selected.isEmpty {
+                if !shortfall && !selected.isEmpty {
                     Button("Clear") {
                         withAnimation(.snappy) {
                             ui.paymentCards = []
@@ -223,44 +268,20 @@ private struct PaymentPanel: View {
                     .buttonStyle(.glass)
                     .accessibilityIdentifier("payment.clear")
                 }
-                Button("Auto-Select") {
-                    if let game = session.game {
-                        withAnimation(.snappy) {
-                            ui.paymentCards = Engine.suggestedPaymentCards(game, playerId: request.targetPlayerId, amount: request.amount)
+                if !shortfall {
+                    Button("Auto-Select") {
+                        if let game = session.game {
+                            withAnimation(.snappy) {
+                                ui.paymentCards = Engine.suggestedPaymentCards(game, playerId: request.targetPlayerId, amount: request.amount)
+                            }
                         }
                     }
+                    .font(.footnote.weight(.bold))
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("payment.auto")
                 }
-                .font(.footnote.weight(.bold))
-                .buttonStyle(.glass)
-                .accessibilityIdentifier("payment.auto")
             }
             .foregroundStyle(.white)
-
-            if payable.isEmpty {
-                Text("You have nothing to pay with.")
-                    .font(.subheadline)
-                    .foregroundStyle(SoftWhite(0.8))
-                    .padding(.vertical, 8)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        if !groups.bank.isEmpty {
-                            cardGroup(title: hasBoth ? "Bank" : nil, items: groups.bank)
-                        }
-                        if hasBoth {
-                            Divider()
-                                .overlay(.white.opacity(0.22))
-                                .frame(height: 84)
-                                .padding(.horizontal, 2)
-                        }
-                        if !groups.properties.isEmpty {
-                            cardGroup(title: hasBoth ? "Properties" : nil, items: groups.properties)
-                        }
-                    }
-                    .padding(.top, 8)
-                    .padding(.horizontal, 2)
-                }
-            }
 
             Button {
                 let sorted = selected.sorted(by: paymentOrder)
@@ -286,6 +307,7 @@ private struct PaymentPanel: View {
                 ForEach(items) { item in
                     let isSelected = selected.contains(item.cardId)
                     Button {
+                        guard !shortfall else { return }
                         withAnimation(.snappy(duration: 0.2)) {
                             if isSelected {
                                 ui.paymentCards.removeAll { $0 == item.cardId }
@@ -295,7 +317,7 @@ private struct PaymentPanel: View {
                         }
                         actions.tapFeedback()
                     } label: {
-                        CardView(cardId: item.cardId, variant: session.variant, width: 78, assignedColor: session.assignedColor(of: item.cardId))
+                        CardView(cardId: item.cardId, variant: session.variant, width: compact ? 50 : 78, assignedColor: session.assignedColor(of: item.cardId))
                             .overlay {
                                 if isSelected {
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -344,12 +366,12 @@ private struct PaymentPanel: View {
     }
 
     private var reasonText: String {
-        let shortfall = value(payable) < request.amount
-        return shortfall ? "\(request.reason). You can't cover it, so everything you have goes." : request.reason
+        return shortfall && !payable.isEmpty ? "\(request.reason). Pay all \(payable.count) available asset\(payable.count == 1 ? "" : "s")." : request.reason
     }
 
     private var submitLabel: String {
         if payable.isEmpty { return "Pay Nothing" }
+        if shortfall && value(selected) == 0 { return "Pay All Assets" }
         return "Pay $\(value(selected))"
     }
 }
@@ -383,54 +405,86 @@ private struct CounterPanel: View {
         return isCounter ? "\(source) said Just Say No" : "\(source) played on you"
     }
 
-    /// Something is being done to the viewer, so the card comes up large over a lightly
-    /// dimmed table, which stays visible behind it, with the answers in a panel below.
+    /// In landscape the card is docked beside the decision. Keep the buttons outside the
+    /// scrolling explanation so feedback and large text cannot cover them.
     var body: some View {
         GeometryReader { geometry in
-            let cardWidth = min(geometry.size.width * 0.62, geometry.size.height * 0.42 / CardView.aspect, 300)
-            VStack(spacing: 14) {
+            let compact = geometry.size.height < 430
+            let cardWidth = compact
+                ? min(116, geometry.size.height * 0.47 / CardView.aspect)
+                : min(geometry.size.width * 0.62, geometry.size.height * 0.32 / CardView.aspect, 280)
+            VStack(spacing: 10) {
                 Spacer(minLength: 0)
-                CardView(cardId: request.chain.last?.cardId ?? request.actionCardId, variant: session.variant, width: cardWidth)
-                    .shadow(color: .black.opacity(0.55), radius: 24, y: 12)
-                Spacer(minLength: 0)
-                VStack(spacing: 10) {
-                    VStack(spacing: 4) {
-                        Text(heading)
-                            .font(.title3.weight(.heavy))
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.center)
-                        Text(detail)
-                            .font(.subheadline)
-                            .foregroundStyle(SoftWhite(0.82))
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    if let justSayNo {
-                        Button {
-                            actions.perform(justSayNo.action)
-                        } label: {
-                            Label("Just Say No", systemImage: "hand.raised.fill")
+                if compact {
+                    HStack(alignment: .center, spacing: 12) {
+                        card(width: cardWidth)
+                        VStack(spacing: 8) {
+                            ScrollView { explanation.frame(maxWidth: .infinity) }
+                                .frame(maxHeight: 76)
+                            responseButtons
                         }
-                        .buttonStyle(PrimaryButtonStyle(tint: Palette.danger))
-                        .accessibilityIdentifier("counter.jsn")
                     }
-                    if let allow {
-                        Button(request.chain.isEmpty ? "Accept" : "Let It Stand") {
-                            actions.perform(allow.action)
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .accessibilityIdentifier("counter.allow")
+                    .padding(12)
+                    .frame(maxWidth: 620)
+                    .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.58))
+                } else {
+                    card(width: cardWidth)
+                    VStack(spacing: 10) {
+                        explanation
+                        responseButtons
                     }
+                    .padding(14)
+                    .frame(maxWidth: 620)
+                    .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.58))
                 }
-                .padding(14)
-                .frame(maxWidth: 620)
-                .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.42))
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black.opacity(0.32).ignoresSafeArea())
+        }
+    }
+
+    private func card(width: CGFloat) -> some View {
+        CardView(cardId: request.chain.last?.cardId ?? request.actionCardId, variant: session.variant, width: width)
+            .shadow(color: .black.opacity(0.55), radius: 15, y: 7)
+    }
+
+    private var explanation: some View {
+        VStack(spacing: 4) {
+            Text(heading)
+                .font(.title3.weight(.heavy))
+                .foregroundStyle(.white)
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(SoftWhite(0.82))
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var responseButtons: some View {
+        VStack(spacing: 8) {
+            if case .payment(let payment) = request.effect, let breakdown = payment.rentCharge?.breakdown {
+                RentModifierLine(breakdown: breakdown)
+            }
+            if let justSayNo {
+                Button {
+                    actions.perform(justSayNo.action)
+                } label: {
+                    Label("Just Say No", systemImage: "hand.raised.fill")
+                }
+                .buttonStyle(PrimaryButtonStyle(tint: Palette.danger))
+                .accessibilityIdentifier("counter.jsn")
+            }
+            if let allow {
+                Button(request.chain.isEmpty ? "Accept" : "Let It Stand") {
+                    actions.perform(allow.action)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("counter.allow")
+            }
         }
     }
 
@@ -456,6 +510,7 @@ private struct RentTargetPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             PanelHeader(title: "Charge $\(request.amount) rent", subtitle: "Choose who pays for your \(request.color.label) set.")
+            if let breakdown = request.rentCharge?.breakdown { RentModifierLine(breakdown: breakdown) }
             ForEach(Array(session.legalActions.enumerated()), id: \.offset) { index, legal in
                 Button {
                     actions.perform(legal.action)

@@ -3,7 +3,7 @@ import { getRentAmount } from '../../engine/core';
 import type { GameEvent, LegalAction, PendingInteraction, PendingRent, PlayerState } from '../../engine/types';
 import { PROPERTY_COLORS, type BoardLane } from './boardModel';
 
-export type RentContext = Pick<PendingRent, 'color' | 'sourcePlayerId' | 'amount'>;
+export type RentContext = Pick<PendingRent, 'color' | 'sourcePlayerId' | 'amount' | 'rentMultiplier'>;
 
 function rentColor(reason: string): PropertyColor | undefined {
   return PROPERTY_COLORS.find((color) => reason === `Rent (${color})` || reason === `Double Rent (${color})`);
@@ -16,11 +16,17 @@ export function pendingRentContext(pending: PendingInteraction | null): RentCont
     : pending?.kind === 'counter' && pending.payload.effect.kind === 'payment' ? pending.payload.effect.payload : null;
   if (!payment) return null;
   const color = rentColor(payment.reason);
-  return color ? { color, sourcePlayerId: payment.sourcePlayerId, amount: payment.amount } : null;
+  return color ? { color, sourcePlayerId: payment.sourcePlayerId, amount: payment.amount,
+    ...(payment.rentMultiplier ? { rentMultiplier: payment.rentMultiplier } : {}) } : null;
 }
 
-export function rentContextLabel(rent: RentContext): string {
-  return `${formatPropertyColor(rent.color)} rent · $${rent.amount}`;
+export function doubleRentBreakdown(amount: number, multiplier?: number): string | null {
+  return multiplier && Number.isSafeInteger(multiplier) && multiplier > 1 && amount % multiplier === 0
+    ? `Double Rent: $${amount / multiplier} ×${multiplier} = $${amount}` : null;
+}
+
+export function rentContextLabel(rent: RentContext, includeModifier = true): string {
+  return `${formatPropertyColor(rent.color)} rent · ${(includeModifier ? doubleRentBreakdown(rent.amount, rent.rentMultiplier) : null) ?? `$${rent.amount}`}`;
 }
 
 /** Only replace the existing panel if every legal option has one reachable seat. */
@@ -45,7 +51,7 @@ export function isRentSourceLane(rent: RentContext | null, player: PlayerState, 
 }
 
 /** Render only events the engine logged, never the entire requested amount as collected. */
-export function rentResultText(history: GameEvent[]): string | null {
+export function rentResultText(history: GameEvent[], includeModifier = true): string | null {
   const event = history[history.length - 1];
   if (!event) return null;
   if (event.type === 'pay') {
@@ -54,8 +60,10 @@ export function rentResultText(history: GameEvent[]): string | null {
     const color = rentColor(suffix[1]);
     if (!color) return null;
     const paid = event.message.slice(0, suffix.index);
-    return paid.endsWith(' $0') ? `No value was collected for ${formatPropertyColor(color)} rent.`
+    const result = paid.endsWith(' $0') ? `No value was collected for ${formatPropertyColor(color)} rent.`
       : `${paid} in ${formatPropertyColor(color)} rent.`;
+    const charge = includeModifier && event.rentCharge && doubleRentBreakdown(event.rentCharge.amount, event.rentCharge.multiplier);
+    return charge ? `${result} ${charge}.` : result;
   }
   if (event.type !== 'counter' || event.message !== 'Action canceled by Just Say No chain.') return null;
   // Walk back through the current counter/payment sequence, never across a new move.

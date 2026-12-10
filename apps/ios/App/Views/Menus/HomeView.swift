@@ -24,6 +24,7 @@ struct HomeView: View {
                             HomeWordmark(accent: style.accent)
                                 .padding(.vertical, 5)
                             playButtons
+                            resumeRoomRow
                             preview(panel)
                         } else {
                             Spacer(minLength: 0)
@@ -104,6 +105,33 @@ struct HomeView: View {
             }
             .buttonStyle(HomePressStyle())
             .accessibilityIdentifier("home.newGame")
+        }
+    }
+
+    private var resumeRoomRow: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            if let room = app.roomToReturnTo(at: context.date) {
+                Button {
+                    Task { await app.resumeStoredRoom() }
+                } label: {
+                    HomeRow(title: "Back to Room", detail: room.roomCode, icon: "person.2.fill", accent: style.accent)
+                }
+                .buttonStyle(HomePressStyle())
+                .glassPanel(cornerRadius: 16)
+                .disabled(app.onlineBusy)
+                .accessibilityIdentifier("home.resumeRoom")
+                if let message = app.onlineError {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.danger)
+                        .accessibilityIdentifier("home.roomError")
+                }
+            } else if let message = app.onlineError {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.danger)
+                    .accessibilityIdentifier("home.roomError")
+            }
         }
     }
 
@@ -241,7 +269,7 @@ struct HomeView: View {
         } label: {
             HomeRow(
                 title: "Daily Challenge",
-                detail: daily.completed ? "Beaten in \(daily.bestTurnCount ?? 0) turns" : "Win within \(daily.targetTurns) turns",
+                detail: daily.completed ? daily.bestWinTurnCount.map { "Beaten in \($0) turns" } ?? "Completed today" : "Win within \(daily.targetTurns) turns",
                 icon: daily.completed ? "checkmark" : "calendar",
                 accent: style.accent,
                 badge: daily.completed ? nil : "Today"
@@ -255,8 +283,8 @@ struct HomeView: View {
 
     private var dailyDetail: String {
         let challenge = app.dailyChallenge
-        if challenge.completed { return "Beaten today in \(challenge.bestTurnCount ?? 0) turns." }
-        if let best = challenge.bestTurnCount { return "Win within \(challenge.targetTurns) turns. Best so far: \(best)." }
+        if challenge.completed { return challenge.bestWinTurnCount.map { "Beaten today in \($0) turns." } ?? "Completed today." }
+        if let best = challenge.bestWinTurnCount { return "Win within \(challenge.targetTurns) turns. Best win: \(best)." }
         return "Today's deal: win within \(challenge.targetTurns) turns."
     }
 
@@ -701,10 +729,16 @@ struct SavedGamesView: View {
 // MARK: Settings
 
 struct SettingsView: View {
+    // A match can change device preferences, but not game setup or saved data.
+    private let duringGame: Bool
     @Environment(AppModel.self) private var app
     @State private var confirmClear = false
     @State private var feedback = ""
     @Environment(\.openURL) private var openURL
+
+    init(duringGame: Bool = false) {
+        self.duringGame = duringGame
+    }
 
     private var counters: AchievementState.Counters { app.achievements.counters }
 
@@ -739,9 +773,26 @@ struct SettingsView: View {
         if let url = parts.url { openURL(url) }
     }
 
+    @ViewBuilder private var quickPreferences: some View {
+        @Bindable var app = app
+        Section("Table") {
+            Toggle("Reduce Effects", isOn: $app.preferences.reducedEffects)
+                .accessibilityIdentifier("settings.reducedEffects")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
+                    .accessibilityIdentifier("settings.landscape")
+            }
+        }
+        Section("Feedback") {
+            Toggle("Sound", isOn: $app.preferences.soundEnabled)
+            Toggle("Haptics", isOn: $app.preferences.hapticsEnabled)
+        }
+    }
+
     var body: some View {
         @Bindable var app = app
         Form {
+            if duringGame { quickPreferences }
             Section("Table Style") {
                 ForEach(TableTheme.allCases, id: \.self) { style in
                     unlockableRow(style.label, unlocked: style.isUnlocked(counters), needs: style.unlockRule?.needs, selected: app.preferences.tableStyle == style) {
@@ -756,17 +807,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            Section("Table") {
-                Toggle("Reduce Effects", isOn: $app.preferences.reducedEffects)
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
-                        .accessibilityIdentifier("settings.landscape")
-                }
-            }
-            Section("Feedback") {
-                Toggle("Sound", isOn: $app.preferences.soundEnabled)
-                Toggle("Haptics", isOn: $app.preferences.hapticsEnabled)
-            }
+            if !duringGame { quickPreferences }
             Section {
                 Toggle("Confirm Risky Plays", isOn: $app.preferences.confirmRiskyActions)
                 Toggle("Coach Hints", isOn: $app.preferences.coachEnabled)
@@ -774,29 +815,35 @@ struct SettingsView: View {
                 if app.preferences.coachEnabled {
                     Toggle("Thorough Coach", isOn: $app.preferences.hardCoach)
                 }
-                Toggle("Custom Classic Rules", isOn: $app.preferences.customRulesEnabled)
+                if !duringGame {
+                    Toggle("Custom Classic Rules", isOn: $app.preferences.customRulesEnabled)
+                }
             } header: {
                 Text("Gameplay")
             } footer: {
-                Text("Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.")
+                if !duringGame {
+                    Text("Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.")
+                }
             }
-            Section {
-                TextField("Bugs, ideas, anything", text: $feedback, axis: .vertical)
-                    .lineLimit(3...8)
-                    .accessibilityIdentifier("settings.feedback")
-                Button("Email the Developer") { sendFeedback() }
-                    .disabled(feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } header: {
-                Text("Send Feedback")
-            } footer: {
-                Text("Opens your email app with the message ready to send.")
-            }
-            ReportSettingsSection()
-            Section("Data") {
-                Button("Clear Stats and History", role: .destructive) { confirmClear = true }
-            }
-            Section("About") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            if !duringGame {
+                Section {
+                    TextField("Bugs, ideas, anything", text: $feedback, axis: .vertical)
+                        .lineLimit(3...8)
+                        .accessibilityIdentifier("settings.feedback")
+                    Button("Email the Developer") { sendFeedback() }
+                        .disabled(feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } header: {
+                    Text("Send Feedback")
+                } footer: {
+                    Text("Opens your email app with the message ready to send.")
+                }
+                ReportSettingsSection()
+                Section("Data") {
+                    Button("Clear Stats and History", role: .destructive) { confirmClear = true }
+                }
+                Section("About") {
+                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                }
             }
         }
         .scrollContentBackground(.hidden)

@@ -894,6 +894,7 @@ function continuePaymentChain(state, request, events) {
         targetPlayerId: nextTargetPlayerId,
         amount: request.amount,
         reason: request.reason,
+        ...request.rentMultiplier ? { rentMultiplier: request.rentMultiplier } : {},
         actionCardId: request.actionCardId,
         remainingTargetPlayerIds: remaining.length > 0 ? [...remaining] : void 0
       }
@@ -1928,6 +1929,7 @@ function applyAction(currentState, action) {
           sourcePlayerId: player.id,
           targetPlayerId: target.id,
           amount: pending.amount,
+          ...pending.rentMultiplier ? { rentMultiplier: pending.rentMultiplier } : {},
           reason: `Rent (${pending.color})`,
           actionCardId: pending.actionCardId
         }
@@ -2030,6 +2032,7 @@ function applyAction(currentState, action) {
               targetPlayerId: firstTarget,
               amount,
               reason: `Double Rent (${color})`,
+              rentMultiplier: 2,
               actionCardId: action.cardId,
               remainingTargetPlayerIds: targets.slice(1)
             }
@@ -2129,7 +2132,9 @@ function applyAction(currentState, action) {
       }
       if (actionKind === "rent" || actionKind === "rent_wild") {
         if (!action.color) return setErr(error("invalid_target", "Rent color required."));
-        const amount = getRentAmount(player, action.color, gameVariant(state)) * state.turn.doubleRentMultiplier;
+        const multiplier = state.turn.doubleRentMultiplier;
+        const amount = getRentAmount(player, action.color, gameVariant(state)) * multiplier;
+        const rentModifier = multiplier > 1 ? { rentMultiplier: multiplier } : {};
         state.turn.doubleRentMultiplier = 1;
         if (actionKind === "rent" && gameVariant(state) === "classic") {
           state.pending = {
@@ -2138,7 +2143,8 @@ function applyAction(currentState, action) {
               sourcePlayerId: player.id,
               actionCardId: action.cardId,
               color: action.color,
-              amount
+              amount,
+              ...rentModifier
             }
           };
         } else {
@@ -2152,6 +2158,7 @@ function applyAction(currentState, action) {
                 targetPlayerId: firstTarget,
                 amount,
                 reason: `Rent (${action.color})`,
+                ...rentModifier,
                 actionCardId: action.cardId,
                 remainingTargetPlayerIds: targets.slice(1)
               }
@@ -2325,6 +2332,9 @@ function applyAction(currentState, action) {
     state.pending = null;
     if (variant === "no_mercy" && total < req.amount) issueDebt(state, payer, collector, req.amount - total);
     pushEvent(events, "pay", `${payer.name} paid ${collector.name} $${Math.min(total, req.amount)} (${req.reason}).`);
+    if (req.rentMultiplier && req.rentMultiplier > 1) {
+      events[events.length - 1].rentCharge = { amount: req.amount, multiplier: req.rentMultiplier };
+    }
     continuePaymentChain(state, req, events);
   }
   if (action.type === "sly_deal_pick") {
@@ -3036,6 +3046,28 @@ function randomBotName(taken, random = Math.random) {
   return pool[Math.floor(random() * pool.length) % pool.length];
 }
 
+// src/engine/drawPick.ts
+function drawCountForAction(state, action) {
+  const player = state.players.find((entry) => entry.id === action.playerId);
+  if (!player) return null;
+  if (action.type === "draw_cards") return player.hand.length === 0 ? 5 : 2;
+  if (action.type !== "play_action") return null;
+  const variant = state.variant === "no_mercy" ? "no_mercy" : "classic";
+  const card = getCardDefinition(action.cardId, variant);
+  if (card.kind !== "action" || card.actionKind !== "pass_go") return null;
+  if (variant === "no_mercy" && card.id === "pass_go_go_go") return Math.max(0, 7 - (player.hand.length - 1));
+  return 2;
+}
+function actionAsRecorded(before, after, action) {
+  if (action.type !== "draw_cards" && action.type !== "play_action") return action;
+  if (action.pick !== void 0 || drawCountForAction(before, action) == null) return action;
+  const had = new Set(before.players.find((player) => player.id === action.playerId)?.hand ?? []);
+  const drawn = (after.players.find((player) => player.id === action.playerId)?.hand ?? []).filter((cardId) => !had.has(cardId));
+  const pile = new Set(before.drawPile);
+  if (drawn.length === 0 || drawn.length > 7 || !drawn.every((cardId) => pile.has(cardId))) return action;
+  return { ...action, pick: drawn };
+}
+
 // src/ai/rollout.ts
 function makeRand(seed) {
   let value = seed % 2147483647;
@@ -3118,6 +3150,12 @@ function bestPlacements(state, actorId, legalActions) {
   }
   return legalActions.filter((item) => item.action.type !== "play_property" || score(item) === best.get(item.action.cardId));
 }
+function openingPassGo(state, actorId, legal) {
+  if (state.variant === "no_mercy" || state.turnCount > 2 || state.turn.phase !== "action" || state.turn.playsUsed !== 0 || state.pending || state.drawPile.length < 2 || !legal.some((option) => option.action.type === "play_property")) return void 0;
+  const actor = state.players.find((player) => player.id === actorId);
+  if (!actor || actor.bank.length > 0 || Object.values(actor.properties).some((cards) => cards.length > 0)) return void 0;
+  return legal.find((option) => option.action.type === "play_action" && drawCountForAction(state, option.action) === 2);
+}
 function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   if (legalActions.length === 0) return null;
   const startedAt = Date.now();
@@ -3126,6 +3164,8 @@ function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   const depth = options.depth ?? 10;
   const rand = makeRand(options.seed ?? state.turnCount + state.history.length + 17);
   let best = null;
+  const openingDraw = openingPassGo(state, actorId, legalActions);
+  let openingDrawDecision = null;
   let candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions));
   if (options.timeBudgetMs != null) {
     const byAction = new Map(candidates.map((item) => [JSON.stringify(item.action), item]));
@@ -3150,9 +3190,19 @@ function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
       simulationScore: average,
       simulations
     };
+    if (legal === openingDraw) openingDrawDecision = candidate;
     if (!best || candidate.score > best.score) {
       best = candidate;
     }
+  }
+  if (best?.action.type === "pass_turn" && openingDraw) {
+    const draw = openingDrawDecision ?? chooseHeuristicAction(state, actorId, [openingDraw]);
+    if (draw) return {
+      simulationScore: draw.score,
+      simulations: 0,
+      ...draw,
+      reason: "Draw before giving up an untouched opening turn."
+    };
   }
   if (best) return best;
   const fallback = chooseHeuristicAction(state, actorId, legalActions);
@@ -3176,26 +3226,21 @@ function appendTurnSnapshot(snapshots, snapshot) {
   return next;
 }
 
-// src/engine/drawPick.ts
-function drawCountForAction(state, action) {
-  const player = state.players.find((entry) => entry.id === action.playerId);
-  if (!player) return null;
-  if (action.type === "draw_cards") return player.hand.length === 0 ? 5 : 2;
-  if (action.type !== "play_action") return null;
-  const variant = state.variant === "no_mercy" ? "no_mercy" : "classic";
-  const card = getCardDefinition(action.cardId, variant);
-  if (card.kind !== "action" || card.actionKind !== "pass_go") return null;
-  if (variant === "no_mercy" && card.id === "pass_go_go_go") return Math.max(0, 7 - (player.hand.length - 1));
-  return 2;
-}
-function actionAsRecorded(before, after, action) {
-  if (action.type !== "draw_cards" && action.type !== "play_action") return action;
-  if (action.pick !== void 0 || drawCountForAction(before, action) == null) return action;
-  const had = new Set(before.players.find((player) => player.id === action.playerId)?.hand ?? []);
-  const drawn = (after.players.find((player) => player.id === action.playerId)?.hand ?? []).filter((cardId) => !had.has(cardId));
-  const pile = new Set(before.drawPile);
-  if (drawn.length === 0 || drawn.length > 7 || !drawn.every((cardId) => pile.has(cardId))) return action;
-  return { ...action, pick: drawn };
+// src/stats/matchActions.ts
+function recordMatchAction(state, action, events, automated = false) {
+  const player = state.players.find((p) => p.id === action.playerId);
+  if (!player) return;
+  const byPlayer = state.statsActions ??= {};
+  const counts = byPlayer[player.id] ??= { manual: {}, automated: {} };
+  const moves = automated || player.controller === "bot" ? counts.automated : counts.manual;
+  moves[action.type] = (moves[action.type] ?? 0) + 1;
+  if (action.type === "pay_request") {
+    const count = new Set(action.cards).size;
+    for (const event of events) if (event.type === "pay") event.paymentAssetCount = count;
+  }
+  if (automated && player.controller !== "bot") {
+    for (const event of events) event.automatedForPlayerId = player.id;
+  }
 }
 
 // src/ui/experience.ts
@@ -3408,6 +3453,7 @@ function touchPlayer(player) {
   player.connected = true;
   player.connectionState = "connected";
   player.disconnectedAt = null;
+  player.botActedSinceDisconnect = false;
   player.lastSeenAt = now2;
   player.reconnectDeadlineMs = now2 + RECONNECT_WINDOW_MS;
 }
@@ -3589,13 +3635,14 @@ function markDisconnected(room, player) {
   player.connected = false;
   player.connectionState = "disconnected";
   player.disconnectedAt = now2;
+  player.botActedSinceDisconnect = false;
   player.lastSeenAt = now2;
   player.reconnectDeadlineMs = now2 + (room.options?.botFill && room.status !== "lobby" ? BOT_SEAT_RECLAIM_MS : RECONNECT_WINDOW_MS);
   delete room.typingByPlayerId[player.id];
   appendActivity(
     room,
     "connection",
-    room.options?.botFill && room.status === "active" ? `${player.name} disconnected. A bot is playing their seat.` : `${player.name} disconnected.`,
+    `${player.name} disconnected.`,
     { playerId: player.id }
   );
   applyDisconnectPauseState(room, player.id);
@@ -3950,7 +3997,7 @@ function beginReplayLog(room, fromCheckpoint) {
   room.replayLog = !fromCheckpoint && room.game ? { initial: structuredClone(room.game), actions: [] } : null;
   room.replayMarks = [];
 }
-function applyGameAction(room, game, action) {
+function applyGameAction(room, game, action, automated = false) {
   const playerId = action.playerId;
   const shouldSnapshot = isReversibleActionType(action.type) && getNextPrompt(game).playerId === playerId;
   if (shouldSnapshot) {
@@ -3961,6 +4008,7 @@ function applyGameAction(room, game, action) {
   if (result.error) {
     throw new Error(result.error.code);
   }
+  recordMatchAction(result.state, action, result.events, automated);
   room.game = result.state;
   room.replayLog?.actions.push(actionAsRecorded(game, result.state, action));
   const nextPromptPlayerId = getNextPrompt(result.state).playerId;
@@ -3992,7 +4040,7 @@ function playTurnRoomBots(room) {
     const legal = getLegalActions(game, playerId);
     if (legal.length === 0) return;
     const difficulty = nowMs() - startedAt < 6e3 ? seatBotDifficulty(room, seat) : "easy";
-    applyGameAction(room, game, chooseBotAction(game, playerId, legal, difficulty));
+    applyGameAction(room, game, chooseBotAction(game, playerId, legal, difficulty), true);
     commitMutation(room);
   }
 }
@@ -4257,6 +4305,7 @@ function reconnectRoom(room, playerId, sessionToken, expectedRevision) {
   const now2 = nowMs();
   assertReconnectWindowOpen(player, now2);
   const wasConnected = player.connected;
+  const botPlayed = player.botActedSinceDisconnect === true;
   const previousHostId = room.hostPlayerId;
   touchRoomPlayer(room, player);
   if (!wasConnected) {
@@ -4271,7 +4320,7 @@ function reconnectRoom(room, playerId, sessionToken, expectedRevision) {
   }
   resolveDisconnectPauseStateAfterReconnect(room);
   if (!wasConnected && room.options?.botFill && room.status === "active") {
-    appendActivity(room, "connection", `${player.name} took their seat back from the bot.`, { playerId: player.id });
+    if (botPlayed) appendActivity(room, "connection", `${player.name} took their seat back from the bot.`, { playerId: player.id });
     room.revision += 1;
     syncTurnClock(room, true);
   }
@@ -4749,7 +4798,7 @@ function roomViewExtras(room) {
     options: { botDifficulty: "easy", ...room.options ?? { botFill: false, turnTimerSeconds: null, bestOf: 1 } },
     turnClock: room.turnClock ?? void 0,
     series: room.series ?? void 0,
-    botSeatIds: room.options?.botFill && room.status === "active" ? room.players.filter((player) => !player.connected && !player.isBot).map((player) => player.id) : [],
+    botSeatIds: room.options?.botFill && room.status === "active" ? room.players.filter((player) => !player.connected && !player.isBot && player.botActedSinceDisconnect).map((player) => player.id) : [],
     spectatorCount: room.spectators?.length ?? 0,
     turnBased: room.turnBased === true,
     replayAvailable: room.status === "finished" && Boolean(room.replayLog)

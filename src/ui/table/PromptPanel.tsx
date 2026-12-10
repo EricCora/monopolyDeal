@@ -3,6 +3,7 @@ import { isCompletePropertySet, propertySets } from '../../engine/core';
 import type { Action, CounterRequest, GameState, LegalAction, PaymentRequest, PlayerState, TurnPrompt } from '../../engine/types';
 import { ActionLabelText } from '../components/ActionLabelText';
 import { CardView } from '../components/CardView';
+import { cardSummary } from '../cards';
 import { Icon } from '../components/icons';
 import { boardLanes, PROPERTY_COLORS } from './boardModel';
 import { bankByValueDescending } from './paymentOrder';
@@ -21,6 +22,7 @@ interface PromptPanelProps {
   contextualActions: LegalAction[];
   disabled: boolean;
   pendingPayment: PaymentRequest | null;
+  paymentError?: string | null;
   selectedPaymentCards: string[];
   selectedPaymentTotal: number;
   totalPayableValue: number;
@@ -78,21 +80,21 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
         .map((entry) => ({ cardId: entry.cardId, inCompleteSet: complete }));
     })
   ));
+  const payableCount = payableBank.length + payableProperties.length;
   const hasBothGroups = payableBank.length > 0 && payableProperties.length > 0;
   const isShortfall = totalPayableValue < request.amount;
   const remaining = Math.max(request.amount - selectedPaymentTotal, 0);
   const overpay = Math.max(selectedPaymentTotal - request.amount, 0);
-  const covered = isShortfall ? selectedPaymentTotal >= totalPayableValue : selectedPaymentTotal >= request.amount;
-  const deltaBadge = (() => {
-    if (isShortfall) {
-      return selectedPaymentTotal < totalPayableValue
-        ? { text: `Need all $${totalPayableValue}`, tone: 'is-needed' }
-        : { text: 'All payable', tone: 'is-covered' };
-    }
-    if (remaining > 0) return { text: `$${remaining} left`, tone: 'is-needed' };
-    if (overpay > 0) return { text: `+$${overpay} over (no change)`, tone: 'is-over' };
-    return { text: 'Exact', tone: 'is-covered' };
-  })();
+  const selectedAll = selectedPaymentCards.length === payableCount;
+  const covered = isShortfall ? selectedAll : selectedPaymentTotal >= request.amount;
+  const deltaBadge = isShortfall
+    ? { text: payableCount === 0 ? 'No payable cards' : 'All payable cards go', tone: 'is-needed' }
+    : remaining > 0 ? { text: `$${remaining} left`, tone: 'is-needed' }
+      : overpay > 0 ? { text: `+$${overpay} over (no change)`, tone: 'is-over' }
+        : { text: 'Exact', tone: 'is-covered' };
+  const submitText = payableCount === 0 ? 'Pay Nothing'
+    : isShortfall && totalPayableValue === 0 ? `Pay ${payableCount} card${payableCount === 1 ? '' : 's'}`
+      : `Pay $${selectedPaymentTotal}`;
 
   const renderPayableButton = (cardId: string, inCompleteSet = false) => {
     const selected = selectedPaymentCards.includes(cardId);
@@ -104,9 +106,9 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
         type="button"
         className={`panel-card-button ${selected ? 'is-selected' : ''} ${inCompleteSet ? 'is-complete-set-card' : ''}`}
         aria-pressed={selected}
-        aria-label={`Pay with ${baseLabel}${inCompleteSet ? ' (breaks complete set)' : ''}`}
+        aria-label={`Pay with ${baseLabel}${isShortfall ? ' (required)' : ''}${inCompleteSet ? ' (breaks complete set)' : ''}`}
         onClick={() => props.onPaymentCardToggle(cardId)}
-        disabled={disabled}
+        disabled={disabled || isShortfall}
       >
         <CardView cardId={cardId} width={78} gameVariant={variant} assignedColor={assignedColorOf(game, cardId)} decorative />
         {inCompleteSet ? <span className="panel-card-set-badge" aria-hidden="true">Set</span> : null}
@@ -119,63 +121,67 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
     <>
       <PanelHeader
         title={`Pay ${nameOf(game, request.sourcePlayerId)} $${request.amount}`}
-        subtitle={readable(isShortfall ? `${request.reason}. You can't cover it, so everything you have goes.` : request.reason)}
+        subtitle={readable(payableCount === 0 ? request.reason
+          : isShortfall && totalPayableValue === 0
+            ? `${request.reason}. These ${payableCount} $0 card${payableCount === 1 ? '' : 's'} still go toward the payment.`
+            : isShortfall ? `${request.reason}. You must pay with all available cards.` : request.reason)}
       />
-      <div className="payment-summary">
-        <div className="payment-summary-totals">
-          <span>Selected</span>
-          <strong className={covered ? 'is-covered' : ''}>${selectedPaymentTotal}</strong>
-          <span>of ${request.amount}</span>
-          {totalPayableValue > 0 ? <span className={`payment-delta ${deltaBadge.tone}`}>{deltaBadge.text}</span> : null}
-        </div>
-        <div className="payment-summary-actions">
-          {props.onClearPayment ? (
-            <button
-              type="button"
-              className="glass-button payment-clear"
-              onClick={props.onClearPayment}
-              disabled={disabled || selectedPaymentCards.length === 0}
-              aria-label="Clear selected payment"
-            >
-              Clear
-            </button>
-          ) : null}
-          <button type="button" className="glass-button payment-auto" onClick={props.onAutoSelectPayment} disabled={disabled} aria-label="Auto-select Payment">
-            Auto-Select
-          </button>
-        </div>
+      <div className="payment-asset-scroll">
+        {payableCount === 0 ? (
+          <p className="panel-empty">You have no cards you can pay with.</p>
+        ) : (
+          <div className="panel-card-row">
+            {payableBank.length > 0 ? (
+              <div className="panel-card-group" role="group" aria-label="Bank cards">
+                {hasBothGroups ? <span className="panel-group-label">Bank</span> : null}
+                <div className="panel-group-cards">
+                  {payableBank.map((cardId) => renderPayableButton(cardId, false))}
+                </div>
+              </div>
+            ) : null}
+            {payableProperties.length > 0 ? (
+              <div className={`panel-card-group ${hasBothGroups ? 'has-divider' : ''}`} role="group" aria-label="Property cards">
+                {hasBothGroups ? <span className="panel-group-label">Properties</span> : null}
+                <div className="panel-group-cards">
+                  {payableProperties.map(({ cardId, inCompleteSet }) => renderPayableButton(cardId, inCompleteSet))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
-      {totalPayableValue === 0 ? (
-        <p className="panel-empty">No payable cards available. You have nothing to pay with.</p>
-      ) : (
-        <div className="panel-card-row">
-          {payableBank.length > 0 ? (
-            <div className="panel-card-group" role="group" aria-label="Bank cards">
-              {hasBothGroups ? <span className="panel-group-label">Bank</span> : null}
-              <div className="panel-group-cards">
-                {payableBank.map((cardId) => renderPayableButton(cardId, false))}
-              </div>
-            </div>
-          ) : null}
-          {payableProperties.length > 0 ? (
-            <div className={`panel-card-group ${hasBothGroups ? 'has-divider' : ''}`} role="group" aria-label="Property cards">
-              {hasBothGroups ? <span className="panel-group-label">Properties</span> : null}
-              <div className="panel-group-cards">
-                {payableProperties.map(({ cardId, inCompleteSet }) => renderPayableButton(cardId, inCompleteSet))}
-              </div>
+
+      <div className="payment-footer">
+        {props.paymentError ? <p className="payment-error" role="alert">{props.paymentError}</p> : null}
+        <div className="payment-summary">
+          <div className="payment-summary-totals">
+            <span>Selected</span>
+            <strong className={covered ? 'is-covered' : ''}>{`$${selectedPaymentTotal}`}</strong>
+            <span>{`of $${request.amount}`}</span>
+            <span className={`payment-delta ${deltaBadge.tone}`}>{deltaBadge.text}</span>
+          </div>
+          {!isShortfall && payableCount > 0 ? (
+            <div className="payment-summary-actions">
+              {props.onClearPayment ? (
+                <button type="button" className="glass-button payment-clear" onClick={props.onClearPayment}
+                  disabled={disabled || selectedPaymentCards.length === 0} aria-label="Clear selected payment">Clear</button>
+              ) : null}
+              <button type="button" className="glass-button payment-auto" onClick={props.onAutoSelectPayment}
+                disabled={disabled} aria-label="Auto-select Payment">Auto-Select</button>
             </div>
           ) : null}
         </div>
-      )}
-      <button
-        type="button"
-        className="primary-button"
-        onClick={props.onSubmitSelectedPayment}
-        disabled={!paymentCanSubmit || disabled}
-        aria-label={isShortfall ? `Confirm Shortfall Payment of $${selectedPaymentTotal}` : `Confirm Payment of $${selectedPaymentTotal}`}
-      >
-        {totalPayableValue === 0 ? 'Pay Nothing' : `Pay $${selectedPaymentTotal}`}
-      </button>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={props.onSubmitSelectedPayment}
+          disabled={!paymentCanSubmit || disabled}
+          aria-label={payableCount === 0 || (isShortfall && totalPayableValue === 0)
+            ? submitText : isShortfall ? `Confirm Shortfall Payment of $${selectedPaymentTotal}` : `Confirm Payment of $${selectedPaymentTotal}`}
+        >
+          {submitText}
+        </button>
+      </div>
     </>
   );
 }
@@ -187,7 +193,7 @@ function counterDetail(request: CounterRequest, variant: GameVariant): string {
     case 'sly_deal': return "They'll take one of your properties.";
     case 'forced_deal': return "They'll swap a property with you.";
     case 'deal_breaker': return "They'll take a complete set.";
-    case 'no_mercy': return `${getCardDefinition(effect.payload.actionCardId, variant).name} will affect you.`;
+    case 'no_mercy': return cardSummary(getCardDefinition(effect.payload.actionCardId, variant));
     case 'rent': return "They'll choose who pays rent.";
     default: return '';
   }
@@ -198,26 +204,27 @@ function CounterPanel(props: PromptPanelProps & { request: CounterRequest; varia
   const justSayNo = legalActions.find((item) => item.action.type === 'counter_response' && item.action.useJustSayNo);
   const allow = legalActions.find((item) => item.action.type === 'counter_response' && !item.action.useJustSayNo);
   const last = request.chain[request.chain.length - 1];
-  const heading = last ? `${nameOf(game, last.playerId)} said Just Say No` : `${nameOf(game, request.sourcePlayerId)} played on you`;
-  const cardWidth = Math.round(Math.min(300, Math.max(180, (typeof window === 'undefined' ? 390 : window.innerWidth) * 0.62)));
+  const attack = getCardDefinition(request.actionCardId, variant).name;
+  const heading = last ? `Just Say No · ${attack}` : attack;
+  const playedBy = last ? `${nameOf(game, last.playerId)} played Just Say No.` : `Played by ${nameOf(game, request.sourcePlayerId)}.`;
   return (
     <>
       <div className="counter-card">
-        <CardView cardId={last?.cardId ?? request.actionCardId} width={cardWidth} gameVariant={variant} decorative />
+        <CardView cardId={last?.cardId ?? request.actionCardId} width={220} gameVariant={variant} decorative />
       </div>
       <div className="counter-sheet glass-panel">
         <div className="counter-summary">
           <h4>{heading}</h4>
-          <p>{counterDetail(request, variant)}</p>
+          <p>{playedBy} {counterDetail(request, variant)}</p>
         </div>
         <div className="panel-button-row">
           {justSayNo ? (
-            <button type="button" className="primary-button is-danger" aria-label={justSayNo.label} onClick={() => onRunAction(justSayNo.action, justSayNo)} disabled={disabled}>
+            <button type="button" className="primary-button is-danger" onClick={() => onRunAction(justSayNo.action, justSayNo)} disabled={disabled}>
               <Icon name="just_say_no" /> Just Say No
             </button>
           ) : null}
           {allow ? (
-            <button type="button" className="secondary-button" aria-label={allow.label} onClick={() => onRunAction(allow.action, allow)} disabled={disabled}>
+            <button type="button" className="secondary-button" onClick={() => onRunAction(allow.action, allow)} disabled={disabled}>
               {last ? 'Let It Stand' : 'Accept'}
             </button>
           ) : null}
@@ -501,5 +508,5 @@ export function PromptPanel(props: PromptPanelProps) {
   })();
 
   if (!content) return null;
-  return <section key={pending?.kind ?? prompt.kind} className={pending?.kind === 'counter' ? 'prompt-panel is-card-up' : 'prompt-panel glass-panel'} aria-label="Your move">{content}</section>;
+  return <section key={pending?.kind ?? prompt.kind} className={pending?.kind === 'counter' ? 'prompt-panel is-card-up' : pending?.kind === 'payment' ? 'prompt-panel is-payment glass-panel' : 'prompt-panel glass-panel'} aria-label="Your move">{content}</section>;
 }

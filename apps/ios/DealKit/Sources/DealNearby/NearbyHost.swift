@@ -211,8 +211,8 @@ public final class NearbyHost {
             self.thinkingSeatId = nil
             let now = self.clock()
             // A bot's choice is always legal; the first legal move keeps the game going if it ever isn't.
-            if self.table.apply(action, by: seatId, revision: revision, now: now) != nil,
-               self.table.apply(legal[0].action, by: seatId, revision: revision, now: now) != nil {
+            if self.table.apply(action, by: seatId, revision: revision, now: now, automated: true) != nil,
+               self.table.apply(legal[0].action, by: seatId, revision: revision, now: now, automated: true) != nil {
                 return
             }
             self.changed()

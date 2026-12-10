@@ -1,4 +1,5 @@
 import DealEngine
+import DealOnline
 import DealStats
 import SwiftUI
 
@@ -10,6 +11,11 @@ struct MatchDetailView: View {
     @State private var replay: StoredReplay?
     @State private var loaded = false
     @State private var turns: [LogTurn] = []
+
+    private var modeLabel: String {
+        guard let code = match.roomCode else { return match.mode.label }
+        return RoomClient.isTurnRoom(code) ? "Turn-by-Turn" : "Live Online"
+    }
 
     var body: some View {
         ZStack {
@@ -23,14 +29,31 @@ struct MatchDetailView: View {
                         Text(match.players.joined(separator: ", "))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(SoftWhite(0.85))
-                        Text("\(match.mode.label) · \(match.turnCount) turns · \(formatDuration(match.durationSec)) · \(match.endedDate.formatted(date: .abbreviated, time: .shortened))")
+                        Text("\(modeLabel) · \(match.turnCount) turns · \(formatDuration(match.durationSec)) · \(match.endedDate.formatted(date: .abbreviated, time: .shortened))")
                             .font(.caption)
                             .foregroundStyle(SoftWhite(0.65))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if let seats = match.playerActions, !seats.isEmpty {
+                        SectionTitle(text: "Actions by player")
+                        VStack(spacing: 6) {
+                            ForEach(seats) { seat in
+                                HStack {
+                                    Text(seat.name).lineLimit(1)
+                                    Spacer()
+                                    Text("\(seat.actionsByType.values.reduce(0, +)) actions")
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .padding(12)
+                        .glassPanel()
+                    }
                     if let replay {
                         Button {
-                            app.replayToWatch = ReplayRequest(log: replay.log, isLocal: match.surface == .local)
+                            app.replayToWatch = ReplayRequest(log: replay.log, isLocal: match.surface == .local, modeLabel: modeLabel)
                         } label: {
                             Label("Watch Replay", systemImage: "play.rectangle.fill")
                         }

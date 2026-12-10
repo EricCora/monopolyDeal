@@ -9,6 +9,7 @@ type DevSeedStatus = 'seeded' | 'already-populated' | 'reseeded' | null;
 
 interface SettingsScreenProps {
   uiPreferences: UiPreferencesV1;
+  inMatch?: boolean;
   devSeedStatus: DevSeedStatus;
   onToggleReducedEffects: (enabled: boolean) => void;
   onToggleHighContrast: (enabled: boolean) => void;
@@ -38,6 +39,7 @@ function devStatusMessage(status: DevSeedStatus): string | null {
 
 export function SettingsScreen({
   uiPreferences,
+  inMatch = false,
   devSeedStatus,
   onToggleReducedEffects,
   onToggleHighContrast,
@@ -85,10 +87,11 @@ export function SettingsScreen({
   return (
     <section className="panel settings-screen card-enter">
       <header className="menu-nav">
-        <button type="button" className="icon-button" onClick={onBack} aria-label="Back"><Icon name="back" /></button>
+        <button type="button" className="icon-button" onClick={onBack} aria-label={inMatch ? 'Close settings' : 'Back'}><Icon name={inMatch ? 'close' : 'back'} /></button>
         <h2>Settings</h2>
       </header>
 
+      {inMatch ? <p className="match-settings-note">Changes apply immediately without changing match rules.</p> : null}
       <section className="settings-section" aria-label="Display settings">
         <h3>Table</h3>
         <div className="settings-select-grid">
@@ -147,87 +150,95 @@ export function SettingsScreen({
         <h3>Gameplay</h3>
         <div className="settings-grid">
           {renderToggle('Confirm Risky Actions', uiPreferences.confirmRiskyActions, onToggleConfirmRiskyActions)}
-          {renderToggle('Coach Hints', uiPreferences.experimental.aiCoach, (enabled) => onToggleExperimentalFlag('aiCoach', enabled))}
-          {uiPreferences.experimental.aiCoach && onToggleHardCoach
-            ? renderToggle('Thorough Coach', Boolean(uiPreferences.hardCoach), onToggleHardCoach)
-            : null}
-          {renderToggle('Custom Classic Rules', uiPreferences.experimental.customRules, (enabled) => onToggleExperimentalFlag('customRules', enabled))}
+          {!inMatch ? (
+            <>
+              {renderToggle('Coach Hints', uiPreferences.experimental.aiCoach, (enabled) => onToggleExperimentalFlag('aiCoach', enabled))}
+              {uiPreferences.experimental.aiCoach && onToggleHardCoach
+                ? renderToggle('Thorough Coach', Boolean(uiPreferences.hardCoach), onToggleHardCoach)
+                : null}
+              {renderToggle('Custom Classic Rules', uiPreferences.experimental.customRules, (enabled) => onToggleExperimentalFlag('customRules', enabled))}
+            </>
+          ) : null}
           {renderToggle('Show Rules Hints', uiPreferences.showRulesDrawerHints, onToggleRulesDrawerHints)}
         </div>
-        <p className="settings-subtitle settings-footnote">Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.</p>
+        {!inMatch ? <p className="settings-subtitle settings-footnote">Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.</p> : null}
       </section>
 
-      <section className="settings-section" aria-label="Send feedback">
-        <h3>Send Feedback</h3>
-        <label className="settings-field">
-          <span>Tell the developer what you think</span>
-          <textarea
-            rows={4}
-            value={feedback}
-            onChange={(event) => setFeedback(event.target.value)}
-            placeholder="Bugs, ideas, anything"
-          />
-        </label>
-        <div className="actions">
-          <button
-            type="button"
-            disabled={!feedback.trim()}
-            onClick={() => { window.location.href = feedbackMailtoUrl(feedback); }}
-          >
-            Email the Developer
-          </button>
-        </div>
-        <p className="settings-subtitle settings-footnote">Opens your email app with the message ready to send.</p>
-      </section>
+      {!inMatch ? (
+        <>
+          <section className="settings-section" aria-label="Send feedback">
+            <h3>Send Feedback</h3>
+            <label className="settings-field">
+              <span>Tell the developer what you think</span>
+              <textarea
+                rows={4}
+                value={feedback}
+                onChange={(event) => setFeedback(event.target.value)}
+                placeholder="Bugs, ideas, anything"
+              />
+            </label>
+            <div className="actions">
+              <button
+                type="button"
+                disabled={!feedback.trim()}
+                onClick={() => { window.location.href = feedbackMailtoUrl(feedback); }}
+              >
+                Email the Developer
+              </button>
+            </div>
+            <p className="settings-subtitle settings-footnote">Opens your email app with the message ready to send.</p>
+          </section>
 
-      <ReportSettingsSection />
+          <ReportSettingsSection />
 
-      <section className="settings-section settings-danger-zone" aria-label="Data controls">
-        <h3>Data</h3>
-        <div className="actions">
-          <button type="button" className="settings-danger-action" onClick={onClearStatsData}>
-            Clear Stats & History
-          </button>
-        </div>
-        <p className="settings-subtitle settings-footnote">This removes local match history and stats.</p>
-      </section>
+          <section className="settings-section settings-danger-zone" aria-label="Data controls">
+            <h3>Data</h3>
+            <div className="actions">
+              <button type="button" className="settings-danger-action" onClick={onClearStatsData}>
+                Clear Stats & History
+              </button>
+            </div>
+            <p className="settings-subtitle settings-footnote">This removes local match history and stats.</p>
+          </section>
 
-      <section className="settings-section" aria-label="Experimental features">
-        <button
-          type="button"
-          className="settings-accordion-button"
-          aria-expanded={experimentalOpen}
-          onClick={() => setExperimentalOpen((prev) => !prev)}
-        >
-          <span>Experimental Features</span>
-          <small>{experimentalEnabledCount} enabled</small>
-        </button>
-        {experimentalOpen ? (
-          <div className="settings-grid settings-grid-experimental">
-            {renderToggle('AI Opponents', uiPreferences.experimental.aiOpponents, (enabled) => onToggleExperimentalFlag('aiOpponents', enabled))}
-            {renderToggle('Replay Timeline', uiPreferences.experimental.replayTimeline, (enabled) => onToggleExperimentalFlag('replayTimeline', enabled))}
-            {renderToggle('Daily Challenges', uiPreferences.experimental.dailyChallenges, (enabled) => onToggleExperimentalFlag('dailyChallenges', enabled))}
-            {renderToggle('Achievements', uiPreferences.experimental.achievements, (enabled) => onToggleExperimentalFlag('achievements', enabled))}
-            {renderToggle('Enhanced Event Log', uiPreferences.experimental.enhancedEventLog, (enabled) => onToggleExperimentalFlag('enhancedEventLog', enabled))}
-            {renderToggle('Contextual Action Previews', uiPreferences.experimental.contextualActionPreviews, (enabled) => onToggleExperimentalFlag('contextualActionPreviews', enabled))}
-            {renderToggle('Multiplayer Live Push Updates', uiPreferences.experimental.multiplayerPushEnabled, (enabled) => onToggleExperimentalFlag('multiplayerPushEnabled', enabled))}
-            {renderToggle('Multiplayer Reactions', uiPreferences.experimental.multiplayerReactionsEnabled, (enabled) => onToggleExperimentalFlag('multiplayerReactionsEnabled', enabled))}
-          </div>
-        ) : null}
-      </section>
+          <section className="settings-section" aria-label="Experimental features">
+            <button
+              type="button"
+              className="settings-accordion-button"
+              aria-expanded={experimentalOpen}
+              onClick={() => setExperimentalOpen((prev) => !prev)}
+            >
+              <span>Experimental Features</span>
+              <small>{experimentalEnabledCount} enabled</small>
+            </button>
+            {experimentalOpen ? (
+              <div className="settings-grid settings-grid-experimental">
+                {renderToggle('AI Opponents', uiPreferences.experimental.aiOpponents, (enabled) => onToggleExperimentalFlag('aiOpponents', enabled))}
+                {renderToggle('Replay Timeline', uiPreferences.experimental.replayTimeline, (enabled) => onToggleExperimentalFlag('replayTimeline', enabled))}
+                {renderToggle('Daily Challenges', uiPreferences.experimental.dailyChallenges, (enabled) => onToggleExperimentalFlag('dailyChallenges', enabled))}
+                {renderToggle('Achievements', uiPreferences.experimental.achievements, (enabled) => onToggleExperimentalFlag('achievements', enabled))}
+                {renderToggle('Enhanced Event Log', uiPreferences.experimental.enhancedEventLog, (enabled) => onToggleExperimentalFlag('enhancedEventLog', enabled))}
+                {renderToggle('Contextual Action Previews', uiPreferences.experimental.contextualActionPreviews, (enabled) => onToggleExperimentalFlag('contextualActionPreviews', enabled))}
+                {renderToggle('Multiplayer Live Push Updates', uiPreferences.experimental.multiplayerPushEnabled, (enabled) => onToggleExperimentalFlag('multiplayerPushEnabled', enabled))}
+                {renderToggle('Multiplayer Reactions', uiPreferences.experimental.multiplayerReactionsEnabled, (enabled) => onToggleExperimentalFlag('multiplayerReactionsEnabled', enabled))}
+              </div>
+            ) : null}
+          </section>
 
-      <section className="settings-section" aria-label="Development tools">
-        <h3>Development Tools</h3>
-        <div className="settings-grid">
-          {renderToggle('Dev Mode', uiPreferences.devModeEnabled, onToggleDevMode)}
-        </div>
-        <div className="actions">
-          <button type="button" onClick={onReseedDevData} disabled={!uiPreferences.devModeEnabled}>
-            Reseed Stats & History
-          </button>
-        </div>
-        {statusMessage ? <p className="settings-status">{statusMessage}</p> : null}
-      </section>
+          <section className="settings-section" aria-label="Development tools">
+            <h3>Development Tools</h3>
+            <div className="settings-grid">
+              {renderToggle('Dev Mode', uiPreferences.devModeEnabled, onToggleDevMode)}
+            </div>
+            <div className="actions">
+              <button type="button" onClick={onReseedDevData} disabled={!uiPreferences.devModeEnabled}>
+                Reseed Stats & History
+              </button>
+            </div>
+            {statusMessage ? <p className="settings-status">{statusMessage}</p> : null}
+          </section>
+        </>
+      ) : null}
     </section>
   );
 }

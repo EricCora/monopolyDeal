@@ -297,3 +297,12 @@ export function canResumeRecoveryEntry(entry: MultiplayerRecoveryEntry | null | 
   if (entry.recoveryState === 'expired' || entry.recoveryState === 'room_closed') return false;
   return recoveryEntryToSession(entry) !== null;
 }
+
+
+/** Home only promises a return while this browser has a known active, unexpired player seat. */
+export function canResumeFromHome(entry: MultiplayerRecoveryEntry | null | undefined, now = Date.now()): entry is MultiplayerRecoveryEntry & { reconnectDeadlineMs: number } {
+  return !!entry && canResumeRecoveryEntry(entry) && entry.lastKnownStatus === 'active'
+    && entry.lastKnownRuntimeState !== 'ended_timeout'
+    && !(entry.playerId ?? entry.seatId ?? '').startsWith('s')
+    && entry.reconnectDeadlineMs !== undefined && entry.reconnectDeadlineMs > now;
+}

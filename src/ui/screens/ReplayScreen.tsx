@@ -3,6 +3,7 @@ import { getNextPrompt, type GameState, type TurnPrompt } from '../../engine';
 import { replayPositions, retryTurnStart } from '../../replay/positions';
 import { Icon } from '../components/icons';
 import type { GameReplayLog } from '../../persistence/replays';
+import { getMatchModeDefinition, type MatchMode } from '../experience';
 import { GameTableScreen } from './GameTableScreen';
 
 const SPEEDS = [1, 2, 4];
@@ -10,8 +11,12 @@ const STEP_MS = 1100;
 
 interface ReplayScreenProps {
   log: GameReplayLog;
+  matchMode?: MatchMode;
+  turnBased?: boolean;
   reducedMotion: boolean;
   onClose: () => void;
+  onOpenSettings?: (returnFocus: HTMLButtonElement) => void;
+  settingsOpen?: boolean;
   resumeIndex?: number;
   onRetry?: (game: GameState, index: number) => void;
 }
@@ -19,7 +24,7 @@ interface ReplayScreenProps {
 const noop = () => undefined;
 
 /** Plays a finished game back on the real table, following whoever is deciding at each step. */
-export function ReplayScreen({ log, reducedMotion, onClose, resumeIndex, onRetry }: ReplayScreenProps) {
+export function ReplayScreen({ log, matchMode, turnBased, reducedMotion, onClose, onOpenSettings, settingsOpen = false, resumeIndex, onRetry }: ReplayScreenProps) {
   const positions = useMemo(() => replayPositions(log), [log]);
   const [index, setIndex] = useState(resumeIndex ?? 0);
   const [playing, setPlaying] = useState(resumeIndex == null);
@@ -31,21 +36,26 @@ export function ReplayScreen({ log, reducedMotion, onClose, resumeIndex, onRetry
   const [revealedSeat, setRevealedSeat] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!playing || index >= last) return undefined;
+    if (!playing || settingsOpen || index >= last) return undefined;
     const timer = window.setTimeout(() => setIndex((current) => Math.min(current + 1, last)), STEP_MS / speed);
     return () => window.clearTimeout(timer);
-  }, [index, last, playing, speed]);
+  }, [index, last, playing, settingsOpen, speed]);
 
   const isPlaying = playing && index < last;
   const retryStart = onRetry && !isPlaying ? retryTurnStart(positions, log.actions.length, index) : null;
+
+  const replaySource = matchMode ? getMatchModeDefinition(matchMode)?.tableKicker : undefined;
+  const replayLabel = turnBased ? 'Turn-by-turn Replay' : `${replaySource ?? 'Match'} Replay`;
 
   return (
     <GameTableScreen
       game={game}
       prompt={prompt}
       flightKey={index}
+      replayLabel={replayLabel}
       replayBar={(openLog) => (
         <div className="replay-bar glass-panel" role="group" aria-label="Replay controls">
+          <strong className="replay-mode">{replayLabel}</strong>
           <div className="replay-buttons">
             <button type="button" className="icon-button" aria-label="Close replay" onClick={onClose}><Icon name="close" /></button>
             <button type="button" className="icon-button" aria-label="Previous move" disabled={index === 0} onClick={() => { setPlaying(false); setIndex((current) => Math.max(current - 1, 0)); }}><Icon name="back" /></button>
@@ -61,6 +71,7 @@ export function ReplayScreen({ log, reducedMotion, onClose, resumeIndex, onRetry
             </button>
             <button type="button" className="icon-button" aria-label="Next move" disabled={index >= last} onClick={() => { setPlaying(false); setIndex((current) => Math.min(current + 1, last)); }}><Icon name="chevron" /></button>
             <button type="button" className="icon-button" aria-label="Game log" onClick={openLog}><Icon name="list" /></button>
+            {onOpenSettings ? <button type="button" className="icon-button" aria-label="Settings" onClick={(event) => onOpenSettings(event.currentTarget)}><Icon name="gear" /></button> : null}
             <button type="button" className="icon-button replay-speed" aria-label={`Playback speed ${speed} times`} onClick={() => setSpeed((current) => SPEEDS[(SPEEDS.indexOf(current) + 1) % SPEEDS.length])}>{speed}x</button>
           </div>
           <label className="replay-hand">
@@ -110,7 +121,6 @@ export function ReplayScreen({ log, reducedMotion, onClose, resumeIndex, onRetry
       onPauseToggle={noop}
       onOpenRules={noop}
       onOpenSavedGames={noop}
-      onOpenSettings={noop}
       onToggleDebugActions={noop}
       onRunAction={noop}
       onCardClick={noop}

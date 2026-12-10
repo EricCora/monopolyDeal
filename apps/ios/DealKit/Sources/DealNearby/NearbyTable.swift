@@ -191,13 +191,14 @@ public struct NearbyTable: Codable, Hashable, Sendable {
     }
 
     /// Applies a move for a seat. The caller has already checked who's asking: a phone for its own seat, the host for its own and the bots'.
-    public mutating func apply(_ action: Action, by seatId: PlayerId, revision expected: Int?, now: Double) -> MoveError? {
+    public mutating func apply(_ action: Action, by seatId: PlayerId, revision expected: Int?, now: Double, automated: Bool = false) -> MoveError? {
         guard let game, !isFinished else { return .noGame }
         guard !isPaused else { return .paused }
         guard action.playerId == seatId else { return .notYourMove }
         if let expected, expected != revision { return .stale }
+        let action = automated ? Engine.liveAutomationAction(game, action) : action
         let takeSnapshot = Engine.reversibleActionTypes.contains(action.type) && Engine.nextPrompt(game).playerId == seatId
-        let result = Engine.applyAction(game, action)
+        let result = Engine.applyLiveAction(game, action)
         if let error = result.error { return .rule(error.message) }
         if takeSnapshot {
             snapshots = Engine.appendTurnSnapshot(snapshots, game)
@@ -211,7 +212,9 @@ public struct NearbyTable: Codable, Hashable, Sendable {
             snapshots = []
             logMarks = []
         }
-        self.game = result.state
+        var next = result.state
+        next.recordAcceptedAction(action, automated: automated, historyStart: max(0, next.history.count - result.events.count))
+        self.game = next
         syncClock(now: now)
         changed()
         return nil

@@ -11,8 +11,25 @@ struct LocalGameView: View {
     @State private var replay: ReplayRequest?
 
     private var primaryTitle: String {
+        if match.mode == .daily_challenge { return dailyIsCurrent ? "Try Again" : "Play Today's Deal" }
         if let series = match.options.series, series.bestOf > 1, series.winnerId == nil { return "Next Game" }
         return match.options.series != nil ? "New Series" : "Rematch"
+    }
+
+    private var dailyIsCurrent: Bool {
+        guard let game = match.game else { return true }
+        return DailyChallenge.dayString(Date(timeIntervalSince1970: game.createdAt / 1000)) == app.store.dailyChallenge().day
+    }
+
+    private var dailyResults: DailyResultPresentation? {
+        guard let game = match.game, match.mode == .daily_challenge else { return nil }
+        let challenge = DailyChallenge.current(nil, now: Date(timeIntervalSince1970: game.createdAt / 1000))
+        let playerWon = game.players.first { $0.id == game.winnerId }?.controller != .bot && game.winnerId != nil
+        return DailyResultPresentation(
+            reached: playerWon && game.turnCount <= challenge.targetTurns,
+            target: challenge.targetTurns, turns: game.turnCount,
+            attempts: dailyIsCurrent ? app.store.dailyChallenge().attempts : nil
+        )
     }
 
     var body: some View {
@@ -20,9 +37,9 @@ struct LocalGameView: View {
             TableView(session: match, extras: nil) {
                 app.closeLocalMatch()
             }
-            .allowsHitTesting(match.winningPlay == nil)
-            // Do not override SwiftUI's table accessibility tree during ordinary play.
-            .accessibilityHidden(true, isEnabled: match.winningPlay != nil)
+            .allowsHitTesting(match.winningPlay == nil && !match.shouldShowShield && match.summary == nil)
+            // The shield and the results own accessibility while they cover the table.
+            .accessibilityHidden(true, isEnabled: match.winningPlay != nil || match.shouldShowShield || match.summary != nil)
             if match.shouldShowShield {
                 PassDeviceShield(match: match)
                     .transition(.opacity)
@@ -38,8 +55,12 @@ struct LocalGameView: View {
                     primaryTitle: primaryTitle,
                     newUnlocks: match.newUnlocks,
                     series: match.options.series,
-                    onWatchReplay: match.log.map { log in { replay = ReplayRequest(log: log, isLocal: true) } },
-                    onPrimary: { app.rematch() },
+                    dailyResult: dailyResults,
+                    onWatchReplay: match.log.map { log in { replay = ReplayRequest(log: log, isLocal: true, modeLabel: match.mode.label) } },
+                    onPrimary: {
+                        if match.mode == .daily_challenge { app.startDailyChallenge() }
+                        else { app.rematch() }
+                    },
                     onClose: { app.closeLocalMatch() }
                 )
                 .transition(.opacity)
@@ -49,7 +70,7 @@ struct LocalGameView: View {
         .animation(.easeInOut(duration: 0.25), value: match.shouldShowShield)
         .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeInOut(duration: 0.2), value: match.winningPlay == nil && match.summary != nil)
         .fullScreenCover(item: $replay) { request in
-            ReplayView(log: request.log, isLocal: request.isLocal)
+            ReplayView(log: request.log, isLocal: request.isLocal, modeLabel: request.modeLabel)
                 .environment(app)
         }
     }
@@ -120,6 +141,13 @@ struct PassDeviceShield: View {
     }
 }
 
+struct DailyResultPresentation {
+    var reached: Bool
+    var target: Int
+    var turns: Int
+    var attempts: Int?
+}
+
 /// The results screen. Mirrors `PostGameScreen.tsx`.
 struct PostGameView: View {
     @Environment(AppModel.self) private var app
@@ -130,6 +158,7 @@ struct PostGameView: View {
     var primaryTitle: String?
     var newUnlocks: [String] = []
     var series: MatchSeries?
+    var dailyResult: DailyResultPresentation? = nil
     var onWatchReplay: (() -> Void)?
     var onlineFinalPlay = false
     var showFinalPlay = true
@@ -141,7 +170,8 @@ struct PostGameView: View {
     @State private var shareImage: Image?
     @State private var finalPlay: FinalPlay?
 
-    private var showConfetti: Bool { !reduceMotion && !app.preferences.reducedEffects }
+    private var botWon: Bool { game.players.first { $0.id == game.winnerId }?.controller == .bot }
+    private var showConfetti: Bool { !botWon && summary.winnerName != nil && !reduceMotion && !app.preferences.reducedEffects }
 
     var body: some View {
         ZStack {
@@ -150,6 +180,7 @@ struct PostGameView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     hero
+                    if let dailyResult { dailyOutcome(dailyResult) }
                     if let series, series.bestOf > 1 { seriesScore(series) }
                     if !unlocked.isEmpty { achievementsRow }
                     if !newUnlocks.isEmpty { unlocksRow }
@@ -176,11 +207,17 @@ struct PostGameView: View {
 
     private var hero: some View {
         VStack(spacing: 6) {
-            Image(systemName: "trophy.fill")
-                .font(.system(size: 62))
-                .foregroundStyle(LinearGradient(colors: [Palette.gold, Palette.goldDeep], startPoint: .top, endPoint: .bottom))
-                .shadow(color: Palette.gold.opacity(0.6), radius: 16)
-                .symbolEffect(.bounce, options: .nonRepeating, value: summary.endedAt)
+            if botWon {
+                Image(systemName: "flag.checkered")
+                    .font(.system(size: 44, weight: .semibold))
+                    .foregroundStyle(SoftWhite(0.72))
+            } else {
+                Image(systemName: "trophy.fill")
+                    .font(.system(size: 62))
+                    .foregroundStyle(LinearGradient(colors: [Palette.gold, Palette.goldDeep], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: Palette.gold.opacity(0.6), radius: 16)
+                    .symbolEffect(.bounce, options: .nonRepeating, value: summary.endedAt)
+            }
             Text(winnerHeadline(summary.winnerName))
                 .font(.largeTitle.weight(.black))
                 .foregroundStyle(.white)
@@ -191,6 +228,27 @@ struct PostGameView: View {
                 .foregroundStyle(SoftWhite(0.75))
         }
         .padding(.top, 20)
+    }
+
+    private func dailyOutcome(_ result: DailyResultPresentation) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(result.reached ? "Daily goal met" : "Daily goal missed", systemImage: result.reached ? "checkmark.circle.fill" : "flag.checkered")
+                .font(.headline.weight(.heavy))
+                .foregroundStyle(result.reached ? Palette.success : .white)
+            Text("\(result.turns) turns played · Target: \(result.target)")
+                .font(.subheadline)
+                .foregroundStyle(SoftWhite(0.85))
+            if let attempts = result.attempts {
+                Text("\(attempts) \(attempts == 1 ? "attempt" : "attempts") today")
+                    .font(.caption)
+                    .foregroundStyle(SoftWhite(0.72))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassPanel()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("postgame.dailyOutcome")
     }
 
     private func seriesScore(_ series: MatchSeries) -> some View {
@@ -333,7 +391,7 @@ struct PostGameView: View {
     }
 
     private func renderShareImage() {
-        let renderer = ImageRenderer(content: ShareCardView(summary: summary, style: app.preferences.tableStyle))
+        let renderer = ImageRenderer(content: ShareCardView(summary: summary, style: app.preferences.tableStyle, celebratesWinner: !botWon))
         renderer.scale = 3
         if let image = renderer.uiImage { shareImage = Image(uiImage: image) }
     }
@@ -343,24 +401,32 @@ struct PostGameView: View {
 struct ShareCardView: View {
     var summary: PostGameSummary
     var style: TableTheme
+    var celebratesWinner: Bool = true
 
     var body: some View {
         ZStack {
             MeshGradient(width: 3, height: 3, points: [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.5, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]], colors: style.meshColors)
             VStack(spacing: 14) {
-                Image(systemName: "trophy.fill")
-                    .font(.system(size: 54))
-                    .foregroundStyle(Palette.gold)
-                Text(summary.winnerName == "You" ? "I won Monopoly Deal" : "\(summary.winnerName ?? "Nobody") won Monopoly Deal")
-                    .font(.system(size: 26, weight: .black, design: .rounded))
+                Image(systemName: celebratesWinner ? "trophy.fill" : "flag.checkered")
+                    .font(.system(size: 42))
+                    .foregroundStyle(celebratesWinner ? Palette.gold : .white)
+                Text("MONOPOLY DEAL")
+                    .font(.system(size: 17, weight: .black, design: .rounded))
+                    .tracking(2)
+                    .fixedSize()
+                Text(summary.winnerName == "You" ? "I won!" : summary.winnerName.map { "\($0) won" } ?? "No winner")
+                    .font(.system(size: 25, weight: .black, design: .rounded))
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.66)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("\(summary.turnCount) turns · \(formatDuration(summary.durationSec))")
                     .font(.system(size: 15, weight: .semibold))
                     .opacity(0.8)
                 VStack(spacing: 6) {
                     ForEach(summary.players) { row in
                         HStack {
-                            Text("\(row.rank). \(row.name)").fontWeight(.bold)
+                            Text("\(row.rank). \(row.name)").fontWeight(.bold).lineLimit(1)
                             Spacer()
                             Text("\(row.completeSets) \(row.completeSets == 1 ? "set" : "sets") · $\(row.bankValue)")
                         }
@@ -371,6 +437,7 @@ struct ShareCardView: View {
                 Text(displayText(summary.winningMove))
                     .font(.system(size: 13, weight: .medium))
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
                     .opacity(0.8)
             }
             .foregroundStyle(.white)

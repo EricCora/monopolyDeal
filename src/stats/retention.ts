@@ -14,10 +14,6 @@ const ACHIEVEMENT_LABELS: Record<AchievementId, string> = {
   quick_win: 'Quick Win',
 };
 
-function sumActions(match: MatchRecordV1): number {
-  return Object.values(match.actionsByType).reduce((sum, count) => sum + count, 0);
-}
-
 /** The local calendar day, which names a daily challenge. */
 export function todayDay(now = Date.now()): string {
   const date = new Date(now);
@@ -87,7 +83,7 @@ export function applyMatchToAchievementState(current: AchievementStateV1, match:
   const next = structuredClone(current);
 
   next.counters.gamesPlayed += 1;
-  next.counters.actions += sumActions(match);
+  next.counters.actions += match.viewerActionCount ?? 0;
   if (didViewerWin(match)) next.counters.wins += 1;
   if (match.turnCount <= 12 && didViewerWin(match)) next.counters.quickWins += 1;
 
@@ -99,6 +95,14 @@ export function applyMatchToAchievementState(current: AchievementStateV1, match:
   return next;
 }
 
+/** Older clients could save a loss as their best, so recover only wins verified in history. */
+export function bestDailyWin(challenge: DailyChallengeV1, history: MatchRecordV1[]): number | undefined {
+  const wins = history.filter((match) => match.mode === 'daily_challenge'
+    && match.viewerWon === true && todayDay(match.startedAt) === challenge.day).map((match) => match.turnCount);
+  if (challenge.bestWinTurnCount !== undefined) wins.push(challenge.bestWinTurnCount);
+  return wins.length > 0 ? Math.min(...wins) : undefined;
+}
+
 export function applyMatchToDailyChallenge(current: DailyChallengeV1, match: MatchRecordV1): DailyChallengeV1 {
   // Only the game started as today's daily counts toward it, as on iOS.
   if (match.mode !== 'daily_challenge' || todayDay(match.startedAt) !== current.day) return current;
@@ -107,8 +111,9 @@ export function applyMatchToDailyChallenge(current: DailyChallengeV1, match: Mat
   if (next.bestTurnCount == null || match.turnCount < next.bestTurnCount) {
     next.bestTurnCount = match.turnCount;
   }
-  if (match.turnCount <= next.targetTurns && didViewerWin(match)) {
-    next.completed = true;
+  if (match.viewerWon === true) {
+    next.bestWinTurnCount = Math.min(next.bestWinTurnCount ?? Infinity, match.turnCount);
+    if (match.turnCount <= next.targetTurns) next.completed = true;
   }
   return next;
 }

@@ -203,7 +203,7 @@ struct OnlineGameView: View {
             if match.connection.endedReason != nil { app.handleSeatLost() }
         }
         .fullScreenCover(item: $replay) { request in
-            ReplayView(log: request.log)
+            ReplayView(log: request.log, modeLabel: request.modeLabel)
                 .environment(app)
         }
         .alert("Couldn't Load the Replay", isPresented: $replayFailed) {
@@ -216,7 +216,7 @@ struct OnlineGameView: View {
     private func watchReplay() {
         Task {
             if let log = await match.fetchReplay() {
-                replay = ReplayRequest(log: log)
+                replay = ReplayRequest(log: log, modeLabel: match.view?.turnBased == true ? "Turn-by-Turn" : "Live Online")
             } else {
                 replayFailed = true
             }
@@ -279,7 +279,8 @@ struct OnlineGameView: View {
 
     private func roomBar(_ view: RoomView) -> some View {
         HStack(spacing: 8) {
-            ConnectionPill(status: match.connection.status)
+            ConnectionPill(status: match.connection.status, turnBased: view.turnBased == true)
+                .accessibilityIdentifier(view.turnBased == true ? "room.turnBased" : "room.connection")
             Text("Room \(view.roomCode)")
                 .font(.caption.weight(.heavy).monospaced())
                 .foregroundStyle(SoftWhite(0.8))
@@ -288,11 +289,6 @@ struct OnlineGameView: View {
                     .font(.caption2.weight(.heavy))
                     .foregroundStyle(SoftWhite(0.85))
                     .accessibilityIdentifier("room.watching")
-            } else if view.turnBased == true {
-                Text("Turn-by-Turn")
-                    .font(.caption2.weight(.heavy))
-                    .foregroundStyle(Palette.gold)
-                    .accessibilityIdentifier("room.turnBased")
             }
             if let watchers = view.spectatorCount, watchers > 0, !view.isSpectator {
                 Label("\(watchers)", systemImage: "eye.fill")
@@ -340,12 +336,11 @@ struct OnlineGameView: View {
                     .dealGlass(interactive: true, in: Capsule())
                     .overlay(alignment: .topTrailing) {
                         if match.unreadChat > 0 {
-                            Text("\(match.unreadChat)")
-                                .font(.caption2.weight(.heavy))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .background(Capsule().fill(Palette.danger))
-                                .offset(x: 5, y: -5)
+                            Circle()
+                                .fill(Palette.gold)
+                                .frame(width: 8, height: 8)
+                                .padding(2)
+                                .accessibilityHidden(true)
                         }
                     }
             }
@@ -452,11 +447,12 @@ struct RoomEndedView: View {
 
 struct ConnectionPill: View {
     var status: RoomConnection.Status
+    var turnBased = false
 
     private var label: (String, Color) {
         switch status {
-        case .live: ("Live", Palette.success)
-        case .polling: ("Connected", Palette.success)
+        case .live: (turnBased ? "Turn-by-Turn" : "Live", Palette.success)
+        case .polling: (turnBased ? "Turn-by-Turn" : "Connected", Palette.success)
         case .connecting: ("Connecting", Palette.gold)
         case .reconnecting: ("Reconnecting", Palette.gold)
         case .disconnected: ("Offline", Palette.danger)
@@ -553,7 +549,7 @@ struct RoomLobbyView: View {
                 .accessibilityLabel("Exit room")
                 .accessibilityIdentifier("room.exit")
                 Spacer()
-                ConnectionPill(status: match.connection.status)
+                ConnectionPill(status: match.connection.status, turnBased: view.turnBased == true)
                 Button(action: onChat) {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
                         .foregroundStyle(.white)
@@ -561,6 +557,13 @@ struct RoomLobbyView: View {
                         .dealGlass(interactive: true, in: Circle())
                 }
                 .accessibilityLabel("Chat")
+            }
+            if view.turnBased == true {
+                Text("Check back for the next move. The room refreshes while open, and the seat is kept for up to 60 days.")
+                    .font(.caption)
+                    .foregroundStyle(SoftWhite(0.78))
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("room.turnBased")
             }
             Text("ROOM CODE")
                 .font(.caption.weight(.heavy))

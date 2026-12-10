@@ -542,7 +542,26 @@ public enum MonteCarlo {
                 best = ScoredAction(action: legal.action, label: legal.label, score: average, reason: "\(simulations) rollout simulations estimated this as strongest expected value.")
             }
         }
-        return best ?? Heuristic.choose(state, actorId: actorId, legalActions: legalActions)
+        return drawingBeforeEmptyOpeningPass(
+            best ?? Heuristic.choose(state, actorId: actorId, legalActions: legalActions),
+            in: state, actorId: actorId, legalActions: legalActions
+        )
+    }
+
+    /// Pass Go can uncover a stronger line than an untouched early pass on an empty Classic table.
+    static func drawingBeforeEmptyOpeningPass(_ decision: ScoredAction?, in state: GameState, actorId: PlayerId, legalActions: [LegalAction]) -> ScoredAction? {
+        guard let decision, decision.action.type == .pass_turn, state.resolvedVariant == .classic,
+              state.turnCount <= 2, state.turn.phase == .action, state.turn.playsUsed == 0,
+              state.pending == nil, state.drawPile.count >= 2,
+              let seat = state.players.first(where: { $0.id == actorId }), seat.bank.isEmpty,
+              Engine.propertyColors.allSatisfy({ seat.properties[$0].isEmpty }),
+              legalActions.contains(where: { $0.action.type == .play_property }),
+              let draw = legalActions.first(where: { option in
+                  guard option.action.type == .play_action, let card = option.action.cardId else { return false }
+                  return Catalog.lookup(card, .classic)?.actionKind == .pass_go
+              }) else { return decision }
+        return ScoredAction(action: draw.action, label: draw.label, score: decision.score,
+                            reason: "Draw before giving up an untouched opening turn.")
     }
 }
 

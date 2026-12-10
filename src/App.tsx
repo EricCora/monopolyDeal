@@ -50,13 +50,15 @@ import {
   type SavedGameV1,
   type UiPreferencesV1,
 } from './persistence/storage';
-import { findAutoResumeEntry, loadRecoveryEntries } from './persistence/multiplayerRecovery';
+import { canResumeFromHome, findAutoResumeEntry, loadRecoveryEntries } from './persistence/multiplayerRecovery';
 import {
   achievementLabel,
   applyMatchToAchievementState,
   applyMatchToDailyChallenge,
   applyMatchToLifetime,
   buildMatchRecord,
+  bestDailyWin,
+  todayDay,
   createDevStatsFixture,
   defaultAchievementState,
   defaultDailyChallenge,
@@ -74,6 +76,7 @@ import {
   type GrowthMetricsV1,
 } from './stats';
 import { selectHomePanel } from './stats/homePanel';
+import { recordMatchAction } from './stats/matchActions';
 import type { ActionVariantView } from './ui/components/PlayChooser';
 import { GameShell } from './ui/layout/GameShell';
 import { ActionConfirmDialog } from './ui/components/ActionConfirmDialog';
@@ -89,8 +92,10 @@ import { shouldAskFirst, type CardInput } from './ui/tapPolicy';
 import { ReplayScreen } from './ui/screens/ReplayScreen';
 import { newlyUnlocked } from './ui/unlockables';
 import { orderRentChoices } from './ui/table/rentChoices';
+import { paymentCardValue, paymentSelection } from './ui/paymentSelection';
 import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameReplayLog } from './persistence/replays';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
+import { isTurnRoomCode } from './network/roomRouting';
 import { HomeScreen } from './ui/screens/HomeScreen';
 import { WinningPlayReveal } from './ui/components/WinningPlayReveal';
 import { FinalPlayActions, FinalPlayView } from './features/finalPlay/FinalPlayView';
@@ -99,6 +104,7 @@ import { winningPlay, type WinningPlay } from './ui/table/winningPlay';
 import { PostGameScreen } from './ui/screens/PostGameScreen';
 import { SavedGamesScreen, type PendingDeletion } from './ui/screens/SavedGamesScreen';
 import { SettingsScreen } from './ui/screens/SettingsScreen';
+import { MatchSettingsDialog } from './ui/components/MatchSettingsDialog';
 import { SetupScreen } from './ui/screens/SetupScreen';
 import { reorderSetupSeats } from './ui/screens/setupSeats';
 import { StatsScreen } from './ui/screens/StatsScreen';
@@ -138,7 +144,6 @@ function loadLocalMatch(gameCreatedAt: number): LocalMatchOptions {
     return NO_MATCH_OPTIONS;
   }
 }
-type SettingsBackScreen = 'home' | 'game' | 'multiplayer';
 type SavedGamesBackScreen = 'home' | 'game';
 type DevSeedStatus = 'seeded' | 'already-populated' | 'reseeded' | null;
 const DEFAULT_SETUP_RULES = {
@@ -221,14 +226,9 @@ function actionCardName(action: Action, variant: GameVariant = 'classic'): strin
   return getCardDefinition(action.cardId, variant).name;
 }
 
-function cardMoneyValue(cardId: string, variant: GameVariant = 'classic'): number {
-  const def = getCardDefinition(cardId, variant);
-  return def.moneyValue ?? def.value;
-}
-
 function canonicalizePaymentCards(cardIds: string[], variant: GameVariant = 'classic'): string[] {
   return [...cardIds].sort((left, right) => {
-    const valueDelta = cardMoneyValue(left, variant) - cardMoneyValue(right, variant);
+    const valueDelta = paymentCardValue(left, variant) - paymentCardValue(right, variant);
     if (valueDelta !== 0) return valueDelta;
     return left.localeCompare(right);
   });
@@ -325,7 +325,8 @@ function App() {
   const [finalPlayRematchStatus, setFinalPlayRematchStatus] = useState<string>();
   const [finalPlayRematchPending, setFinalPlayRematchPending] = useState(false);
   const [screen, setScreen] = useState<Screen>(() => (findAutoResumeEntry(loadRecoveryEntries()) ? 'multiplayer' : 'home'));
-  const [settingsBackScreen, setSettingsBackScreen] = useState<SettingsBackScreen>('home');
+  const [matchSettingsAnchor, setMatchSettingsAnchor] = useState<HTMLButtonElement | null>(null);
+  const settingsOpen = matchSettingsAnchor !== null;
   const [savedGamesBackScreen, setSavedGamesBackScreen] = useState<SavedGamesBackScreen>('home');
   const [localGame, setLocalGame] = useState<GameState | null>(null);
   const [retryGame, setRetryGame] = useState<GameState | null>(null);
@@ -360,7 +361,7 @@ function App() {
   const [localMatch, setLocalMatch] = useState<LocalMatchOptions>(NO_MATCH_OPTIONS);
   const [localClock, setLocalClock] = useState<{ playerId: string; startedAt: number; deadlineMs: number | null } | null>(null);
   const [newUnlocks, setNewUnlocks] = useState<string[]>([]);
-  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; local?: boolean; resumeIndex?: number } | null>(null);
+  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; local?: boolean; resumeIndex?: number } | null>(null);
   const replayLogRef = useRef<GameReplayLog | null>(null);
   /** Log length when each undo snapshot was taken, so undo can rewind the log too. */
   const replayMarksRef = useRef<number[]>([]);
@@ -495,6 +496,8 @@ function App() {
   const homePanel = useMemo(() => (screen === 'home'
     ? selectHomePanel({ activeGame: homeActiveGame?.state ?? null, history, daily: dailyChallenge, dailyEnabled: uiPreferences.experimental.dailyChallenges })
     : null), [screen, homeActiveGame, history, dailyChallenge, uiPreferences.experimental.dailyChallenges]);
+  const dailyBestWin = useMemo(() => bestDailyWin(dailyChallenge, history), [dailyChallenge, history]);
+  const displayedDaily = { ...dailyChallenge, bestWinTurnCount: dailyBestWin };
   const currentGameId = game ? gameIdentity(game) : null;
   const isPaused = isRetry ? retryPaused : Boolean(game && uiPreferences.gamePaused && uiPreferences.pausedGameId === currentGameId);
   const reduceCelebrationEffects = uiPreferences.reducedEffects;
@@ -719,7 +722,7 @@ function App() {
   }, [game, maxHandAtEndTurn, prompt]);
 
   useEffect(() => {
-    if (screen !== 'game' || winReveal) return;
+    if (screen !== 'game' || winReveal || settingsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
@@ -736,7 +739,7 @@ function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isPaused, prompt, screen, shouldShowShield, winReveal]);
+  }, [isPaused, prompt, screen, settingsOpen, shouldShowShield, winReveal]);
   const turnStatusText = useMemo(() => {
     if (!prompt) return '';
     const localCounterPending = game?.pending?.kind === 'counter' ? game.pending.payload : null;
@@ -978,23 +981,13 @@ function App() {
     return [...multiplayerPendingPaymentPlayer.bank, ...propertyCards]
       .filter((cardId) => !(variant === 'no_mercy' && isEveryColorWild(cardId, variant)));
   }, [multiplayerGame?.variant, multiplayerPendingPaymentPlayer, multiplayerRoomView?.variant]);
-  const multiplayerSelectedPaymentCards = useMemo(
-    () => selectedPaymentCards.filter((cardId) => multiplayerPendingPaymentCardIds.includes(cardId)),
-    [multiplayerPendingPaymentCardIds, selectedPaymentCards],
-  );
-  const multiplayerSelectedPaymentTotal = useMemo(
-    () => multiplayerSelectedPaymentCards.reduce((sum, cardId) => sum + cardMoneyValue(cardId, multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic'), 0),
-    [multiplayerGame?.variant, multiplayerRoomView?.variant, multiplayerSelectedPaymentCards],
-  );
-  const multiplayerTotalPayableValue = useMemo(
-    () => multiplayerPendingPaymentCardIds.reduce((sum, cardId) => sum + cardMoneyValue(cardId, multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic'), 0),
-    [multiplayerGame?.variant, multiplayerRoomView?.variant, multiplayerPendingPaymentCardIds],
-  );
-  const multiplayerPaymentCanSubmit = multiplayerPendingPayment
-    ? multiplayerTotalPayableValue < multiplayerPendingPayment.amount
-      ? multiplayerSelectedPaymentTotal >= multiplayerTotalPayableValue
-      : multiplayerSelectedPaymentCards.length > 0 && multiplayerSelectedPaymentTotal >= multiplayerPendingPayment.amount
-    : false;
+  const multiplayerPaymentVariant = multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic';
+  const {
+    cards: multiplayerSelectedPaymentCards,
+    selectedTotal: multiplayerSelectedPaymentTotal,
+    totalPayableValue: multiplayerTotalPayableValue,
+    canSubmit: multiplayerPaymentCanSubmit,
+  } = paymentSelection(multiplayerPendingPaymentCardIds, selectedPaymentCards, multiplayerPendingPayment?.amount ?? null, multiplayerPaymentVariant);
   const multiplayerCoachHint = useMemo(() => {
     if (!multiplayerGame || !multiplayerPrompt || !multiplayerRoomView) return null;
     if (!uiPreferences.experimental.aiCoach) return null;
@@ -1077,6 +1070,8 @@ function App() {
           id: onlineRecord.id,
           endedAt: onlineRecord.endedAt,
           title: `${winnerName} won in ${onlineRecord.turnCount} turns`,
+          mode: 'live_online',
+          turnBased: multiplayerRoomView.turnBased,
         }))
         .catch(() => undefined);
     }
@@ -1196,30 +1191,20 @@ function App() {
     return [...pendingPaymentPlayer.bank, ...propertyCards]
       .filter((cardId) => !(variant === 'no_mercy' && isEveryColorWild(cardId, variant)));
   }, [game?.variant, pendingPaymentPlayer]);
-  const selectedLocalPaymentCards = useMemo(
-    () => selectedPaymentCards.filter((cardId) => pendingPaymentCardIds.includes(cardId)),
-    [pendingPaymentCardIds, selectedPaymentCards],
-  );
+  const {
+    cards: selectedLocalPaymentCards,
+    selectedTotal: selectedPaymentTotal,
+    totalPayableValue,
+    canSubmit: paymentCanSubmit,
+  } = paymentSelection(pendingPaymentCardIds, selectedPaymentCards, pendingPayment?.amount ?? null, game?.variant ?? 'classic');
 
-  const selectedPaymentTotal = useMemo(
-    () => selectedLocalPaymentCards.reduce((sum, cardId) => sum + cardMoneyValue(cardId, game?.variant ?? 'classic'), 0),
-    [game?.variant, selectedLocalPaymentCards],
-  );
-  const totalPayableValue = useMemo(
-    () => pendingPaymentCardIds.reduce((sum, cardId) => sum + cardMoneyValue(cardId, game?.variant ?? 'classic'), 0),
-    [game?.variant, pendingPaymentCardIds],
-  );
-  const paymentCanSubmit = pendingPayment
-    ? totalPayableValue < pendingPayment.amount
-      ? selectedPaymentTotal >= totalPayableValue
-      : selectedLocalPaymentCards.length > 0 && selectedPaymentTotal >= pendingPayment.amount
-    : false;
-
-  const openSettings = useCallback((backScreen: SettingsBackScreen) => {
-    setSettingsBackScreen(backScreen);
+  const openSettings = useCallback(() => {
     setScreen('settings');
     setError(null);
   }, []);
+
+  const openMatchSettings = useCallback((button: HTMLButtonElement) => setMatchSettingsAnchor(button), []);
+  const closeMatchSettings = useCallback(() => setMatchSettingsAnchor(null), []);
 
   const openSavedGames = useCallback((backScreen: SavedGamesBackScreen) => {
     setSavedGamesBackScreen(backScreen);
@@ -1227,18 +1212,6 @@ function App() {
     setScreen('saved_games');
     setError(null);
   }, []);
-
-  const closeSettings = useCallback(() => {
-    if (settingsBackScreen === 'multiplayer') {
-      setScreen('multiplayer');
-      return;
-    }
-    if (settingsBackScreen === 'game' && game) {
-      setScreen('game');
-      return;
-    }
-    setScreen('home');
-  }, [game, settingsBackScreen]);
 
   const closeSavedGames = useCallback(() => {
     if (savedGamesBackScreen === 'game' && game) {
@@ -1385,12 +1358,23 @@ function App() {
     ? ensureTodayDailyChallenge(dailyChallenge, game.createdAt).targetTurns
     : undefined;
 
+  const isCurrentDaily = game && localDailyGoal !== undefined && todayDay(game.createdAt) === todayDay();
+  const postGameDailyOutcome = postGameSummary && localDailyGoal !== undefined ? {
+    reachedGoal: Boolean(game?.players.some((player) => player.id === postGameSummary.winnerId && player.controller !== 'bot'))
+      && postGameSummary.turnCount <= localDailyGoal,
+    targetTurns: localDailyGoal,
+    attempts: isCurrentDaily ? dailyChallenge.attempts : undefined,
+    bestWinTurnCount: isCurrentDaily ? dailyBestWin : undefined,
+    isToday: Boolean(isCurrentDaily),
+  } : undefined;
+
   const resumeGame = () => {
     const saved = loadActiveGame();
     if (!saved) {
       setError('No active saved game found.');
       return;
     }
+    setLocalMatchMode(saved.matchMode ?? 'hot_seat');
     if (isGameOver(saved.gameState).done) {
       const loadedLifetime = loadLifetimeStats();
       setLifetime(loadedLifetime);
@@ -1401,7 +1385,6 @@ function App() {
       clearActiveGame();
       return;
     }
-    setLocalMatchMode(saved.matchMode ?? 'hot_seat');
     openGame(saved.gameState);
   };
 
@@ -1411,6 +1394,7 @@ function App() {
       setError('Saved slot no longer exists.');
       return;
     }
+    setLocalMatchMode(slot.matchMode ?? 'hot_seat');
     if (isGameOver(slot.gameState).done) {
       const loadedLifetime = loadLifetimeStats();
       setLifetime(loadedLifetime);
@@ -1420,7 +1404,6 @@ function App() {
       setError(null);
       return;
     }
-    setLocalMatchMode(slot.matchMode ?? 'hot_seat');
     openGame(slot.gameState);
   };
 
@@ -1537,7 +1520,8 @@ function App() {
         ...replayLogRef.current,
         id: matchId,
         endedAt: nextState.updatedAt,
-        title: `${winnerName === 'You' ? 'You' : winnerName} won in ${nextState.turnCount} turns`,
+        title: `${winnerName} won in ${nextState.turnCount} turns`,
+        mode: localMatchMode,
       });
     }
     saveActiveReplay(null);
@@ -1565,7 +1549,7 @@ function App() {
     recordGrowthMetric('game_completed');
   }, [appendMatchRecord, localMatchMode, recordGrowthMetric]);
 
-  const runAction = useCallback((action: Action) => {
+  const runAction = useCallback((action: Action, automated = false) => {
     if (!game || isPaused || isGameOver(game).done) return;
     const shouldSnapshot = isReversibleActionType(action.type) && prompt?.playerId === action.playerId;
     const snapshotBeforeAction = shouldSnapshot ? structuredClone(game) : null;
@@ -1575,6 +1559,7 @@ function App() {
       emitFeedback('error');
       return;
     }
+    recordMatchAction(result.state, action, result.events, automated);
     emitFeedback(cardFeedbackPolished && action.type === 'play_to_bank' ? 'tap' : 'success');
     setError(null);
     const previousPromptPlayerId = prompt?.playerId ?? null;
@@ -1677,12 +1662,14 @@ function App() {
 
   const runMultiplayerActionByPayload = useCallback(async (action: Action) => {
     if (!multiplayerRoomView) return;
-    const index = multiplayerRoomView.legalActions.findIndex(
-      (item) => actionsEqualForLegality(item.action, action),
-    );
+    // The room advertises a capped set of examples. The authoritative engine validates a
+    // custom payment, so a legal user-picked combination need not be one of those examples.
+    const index = multiplayerRoomView.legalActions.findIndex((item) => action.type === 'pay_request'
+      ? item.action.type === 'pay_request' && item.action.playerId === action.playerId
+      : actionsEqualForLegality(item.action, action));
     if (index < 0) {
-      setMultiplayerError('That action is no longer legal. Refreshing room state.');
       await refreshMultiplayerRoom();
+      setMultiplayerError('That action is no longer available. Check the updated table and try again.');
       return;
     }
     if (
@@ -1697,7 +1684,7 @@ function App() {
         source: 'multiplayer',
       });
     }
-    await runMultiplayerAction(index, 'pick' in action && action.pick !== undefined ? action : undefined);
+    await runMultiplayerAction(index, action.type === 'pay_request' || ('pick' in action && action.pick !== undefined) ? action : undefined);
   }, [multiplayerRoomView, refreshMultiplayerRoom, runMultiplayerAction, setMultiplayerError]);
 
   /** The seat that holds the table owns god mode, so on a shared device nobody else sees the picker. */
@@ -1781,7 +1768,7 @@ function App() {
         && legalActions.some((item) => actionsEqualForLegality(item.action, selectedAction))
         ? selectedAction
         : legalActions[0].action;
-      runAction(nextAction);
+      runAction(nextAction, true);
     }, 480);
 
     return () => window.clearTimeout(handle);
@@ -1826,7 +1813,7 @@ function App() {
       const action = choice?.action && legalActions.some((item) => actionsEqualForLegality(item.action, choice.action))
         ? choice.action
         : legalActions[0].action;
-      runAction(action);
+      runAction(action, true);
       // If it's still this player's decision, the next step follows shortly.
       setLocalClock((current) => (current ? { ...current, deadlineMs: Date.now() + TIMED_OUT_STEP_MS } : current));
     }, Math.max(0, deadlineMs - Date.now()));
@@ -1892,7 +1879,7 @@ function App() {
 
   const handlePaymentCardToggle = (cardId: string) => {
     if (isPaused) return;
-    if (!pendingPayment || !pendingPaymentCardIds.includes(cardId)) return;
+    if (!pendingPayment || totalPayableValue < pendingPayment.amount || !pendingPaymentCardIds.includes(cardId)) return;
     setSelectedPaymentCards((prev) => (prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId]));
   };
 
@@ -1926,7 +1913,7 @@ function App() {
   };
 
   const handleMultiplayerPaymentCardToggle = (cardId: string) => {
-    if (!multiplayerPendingPayment || !multiplayerPendingPaymentCardIds.includes(cardId)) return;
+    if (!multiplayerPendingPayment || multiplayerTotalPayableValue < multiplayerPendingPayment.amount || !multiplayerPendingPaymentCardIds.includes(cardId)) return;
     setSelectedPaymentCards((prev) => (prev.includes(cardId) ? prev.filter((id) => id !== cardId) : [...prev, cardId]));
   };
 
@@ -2026,7 +2013,7 @@ function App() {
   };
 
   const submitMultiplayerSelectedPayment = () => {
-    if (!multiplayerPendingPayment || !multiplayerPaymentCanSubmit) return;
+    if (!multiplayerPendingPayment || multiplayerLoading || !multiplayerPaymentCanSubmit) return;
     runMultiplayerActionWithConfirmation({
       type: 'pay_request',
       playerId: multiplayerPendingPayment.targetPlayerId,
@@ -2052,7 +2039,7 @@ function App() {
   useEffect(() => {
     const isLocalTable = screen === 'game' && game && prompt;
     const isMultiplayerTable = screen === 'multiplayer' && multiplayerRoomView?.started && multiplayerGame && multiplayerPrompt && !backInLobby;
-    if (!isLocalTable && !isMultiplayerTable) return undefined;
+    if (settingsOpen || (!isLocalTable && !isMultiplayerTable)) return undefined;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -2364,6 +2351,39 @@ function App() {
     );
   }
 
+  const settings = screen === 'settings' || settingsOpen ? (
+    <SettingsScreen
+      uiPreferences={uiPreferences}
+      devSeedStatus={devSeedStatus}
+      onToggleReducedEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
+      onToggleHighContrast={(enabled) => setUiPreferences((prev) => ({ ...prev, highContrast: enabled }))}
+      onToggleHardCoach={(enabled) => setUiPreferences((prev) => ({ ...prev, hardCoach: enabled }))}
+      onToggleSound={(enabled) => setUiPreferences((prev) => ({ ...prev, soundEnabled: enabled }))}
+      onToggleHaptics={(enabled) => setUiPreferences((prev) => ({ ...prev, hapticsEnabled: enabled }))}
+      onChangeTextScale={(value) => setUiPreferences((prev) => ({ ...prev, textScale: value }))}
+      onChangeTableDensity={(value) => setUiPreferences((prev) => ({ ...prev, tableDensity: value }))}
+      onChangeTableStyle={(value) => setUiPreferences((prev) => ({ ...prev, tableStyle: value }))}
+      onChangeCardBack={(value) => setUiPreferences((prev) => ({ ...prev, cardBack: value }))}
+      unlockProgress={achievementState.counters}
+      onToggleConfirmRiskyActions={(enabled) => setUiPreferences((prev) => ({ ...prev, confirmRiskyActions: enabled }))}
+      onToggleRulesDrawerHints={(enabled) => setUiPreferences((prev) => ({ ...prev, showRulesDrawerHints: enabled }))}
+      onToggleExperimentalFlag={(flag, enabled) => {
+        setUiPreferences((prev) => ({
+          ...prev,
+          experimental: {
+            ...prev.experimental,
+            [flag]: enabled,
+          },
+        }));
+      }}
+      onToggleDevMode={onToggleDevMode}
+      onReseedDevData={onReseedDevData}
+      onClearStatsData={clearStatsData}
+      inMatch={settingsOpen}
+      onBack={settingsOpen ? closeMatchSettings : () => setScreen('home')}
+    />
+  ) : null;
+
   return (
     <GameShell
       screenClassName={`screen-${screen}`}
@@ -2395,12 +2415,22 @@ function App() {
         <HomeScreen
           error={error}
           showDailyChallenge={uiPreferences.experimental.dailyChallenges}
-          dailyChallenge={dailyChallenge}
+          dailyChallenge={displayedDaily}
           showAchievements={uiPreferences.experimental.achievements}
           achievementSummary={{ unlocked: unlockedAchievements.length, total: 4 }}
           showMultiplayer={true}
           activeGame={homeActiveGame}
           panel={homePanel}
+          roomResume={canResumeFromHome(multiplayerRecoveryEntry) ? {
+            code: multiplayerRecoveryEntry.roomCode,
+            mode: isTurnRoomCode(multiplayerRecoveryEntry.roomCode) ? 'Turn-by-turn' : 'Live',
+            deadlineMs: multiplayerRecoveryEntry.reconnectDeadlineMs,
+            onResume: () => {
+              if (!canResumeFromHome(multiplayerRecoveryEntry)) return;
+              setScreen('multiplayer');
+              void resumeStoredMultiplayerRoom();
+            },
+          } : undefined}
           reducedEffects={uiPreferences.reducedEffects || prefersReducedMotion}
           onOpenRules={() => setShowRulesDrawer(true)}
           onNewGame={openHotSeatSetup}
@@ -2409,7 +2439,7 @@ function App() {
           onResumeGame={resumeGame}
           onOpenSavedGames={() => openSavedGames('home')}
           onOpenStats={() => setScreen('stats')}
-          onOpenSettings={() => openSettings('home')}
+          onOpenSettings={openSettings}
           onOpenMultiplayer={() => {
             setMultiplayerError(null);
             setScreen('multiplayer');
@@ -2495,6 +2525,7 @@ function App() {
           selectedPaymentTotal={selectedPaymentTotal}
           totalPayableValue={totalPayableValue}
           paymentCanSubmit={paymentCanSubmit}
+          paymentError={pendingPayment ? error : null}
           pendingPayment={pendingPayment}
           chooser={chooser}
           shouldShowShield={shouldShowShield}
@@ -2514,7 +2545,7 @@ function App() {
             if (!isRetry) recordGrowthMetric('rules_drawer_opened');
           }}
           onOpenSavedGames={isRetry ? undefined : () => openSavedGames('game')}
-          onOpenSettings={isRetry ? undefined : () => openSettings('game')}
+          onOpenSettings={openMatchSettings}
           onToggleDebugActions={() => {
             if (isPaused) return;
             setShowDebugActions((prev) => !prev);
@@ -2580,7 +2611,7 @@ function App() {
                     : 'Gameplay is paused by the host.'
           }
           disconnectDeadlineMs={multiplayerDisconnectDeadlineMs}
-          connectionStatusLabel={multiplayerConnectionLabel(multiplayerConnectionState, multiplayerPushState)}
+          connectionStatusLabel={multiplayerConnectionLabel(multiplayerConnectionState, multiplayerRoomView.turnBased ? 'disabled' : multiplayerPushState)}
           multiplayerConnectionState={multiplayerConnectionState}
           multiplayerConnectionUiState={multiplayerConnectionUiState}
           multiplayerPushState={multiplayerPushState}
@@ -2615,7 +2646,8 @@ function App() {
           selectedPaymentCards={multiplayerSelectedPaymentCards}
           selectedPaymentTotal={multiplayerSelectedPaymentTotal}
           totalPayableValue={multiplayerTotalPayableValue}
-          paymentCanSubmit={multiplayerPaymentCanSubmit}
+          paymentCanSubmit={multiplayerPaymentCanSubmit && !multiplayerLoading}
+          paymentError={multiplayerPendingPayment ? multiplayerError : null}
           pendingPayment={multiplayerPendingPayment}
           chooser={
             multiplayerPrompt.playerId === multiplayerRoomView.yourPlayerId
@@ -2638,7 +2670,7 @@ function App() {
           onWatchReplay={multiplayerRoomView.replayAvailable && multiplayerSession ? () => {
             void fetchMultiplayerReplay(multiplayerSession, multiplayerApiBase)
               .then((log) => {
-                setReplayView({ log, returnTo: 'multiplayer' });
+                setReplayView({ log, returnTo: 'multiplayer', mode: 'live_online', turnBased: multiplayerRoomView.turnBased });
                 setScreen('replay');
               })
               .catch(() => setMultiplayerError('Could not load the replay. Please try again.'));
@@ -2698,7 +2730,7 @@ function App() {
             recordGrowthMetric('rules_drawer_opened');
           }}
           onOpenSavedGames={() => {}}
-          onOpenSettings={() => openSettings('multiplayer')}
+          onOpenSettings={openMatchSettings}
           onToggleDebugActions={() => {
             setShowMultiplayerDebugActions((prev) => !prev);
           }}
@@ -2799,7 +2831,11 @@ function App() {
         <ReplayScreen
           log={replayView.log}
           resumeIndex={replayView.resumeIndex}
+          matchMode={replayView.mode}
+          turnBased={replayView.turnBased}
           onRetry={replayView.local ? startRetry : undefined}
+          onOpenSettings={openMatchSettings}
+          settingsOpen={settingsOpen}
           reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
           onClose={() => {
             setScreen(replayView.returnTo);
@@ -2814,10 +2850,17 @@ function App() {
           lifetime={lifetime}
           growthMetrics={growthMetrics}
           unlockedAchievements={unlockedAchievements}
-          dailyChallenge={dailyChallenge}
+          dailyChallenge={displayedDaily}
           replays={loadReplays()}
           onWatchReplay={(replay) => {
-            setReplayView({ log: replay, returnTo: 'stats', local: history.some((match) => match.id === replay.id && match.surface === 'local') });
+            const match = history.find((entry) => entry.id === replay.id);
+            setReplayView({
+              log: replay,
+              returnTo: 'stats',
+              mode: replay.mode ?? match?.mode,
+              turnBased: replay.turnBased ?? (match?.roomCode ? isTurnRoomCode(match.roomCode) : undefined),
+              local: match?.surface === 'local',
+            });
             setScreen('replay');
           }}
           onBack={() => setScreen('home')}
@@ -2844,36 +2887,11 @@ function App() {
         />
       ) : null}
 
-      {screen === 'settings' ? (
-        <SettingsScreen
-          uiPreferences={uiPreferences}
-          devSeedStatus={devSeedStatus}
-          onToggleReducedEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
-          onToggleHighContrast={(enabled) => setUiPreferences((prev) => ({ ...prev, highContrast: enabled }))}
-          onToggleHardCoach={(enabled) => setUiPreferences((prev) => ({ ...prev, hardCoach: enabled }))}
-          onToggleSound={(enabled) => setUiPreferences((prev) => ({ ...prev, soundEnabled: enabled }))}
-          onToggleHaptics={(enabled) => setUiPreferences((prev) => ({ ...prev, hapticsEnabled: enabled }))}
-          onChangeTextScale={(value) => setUiPreferences((prev) => ({ ...prev, textScale: value }))}
-          onChangeTableDensity={(value) => setUiPreferences((prev) => ({ ...prev, tableDensity: value }))}
-          onChangeTableStyle={(value) => setUiPreferences((prev) => ({ ...prev, tableStyle: value }))}
-          onChangeCardBack={(value) => setUiPreferences((prev) => ({ ...prev, cardBack: value }))}
-          unlockProgress={achievementState.counters}
-          onToggleConfirmRiskyActions={(enabled) => setUiPreferences((prev) => ({ ...prev, confirmRiskyActions: enabled }))}
-          onToggleRulesDrawerHints={(enabled) => setUiPreferences((prev) => ({ ...prev, showRulesDrawerHints: enabled }))}
-          onToggleExperimentalFlag={(flag, enabled) => {
-            setUiPreferences((prev) => ({
-              ...prev,
-              experimental: {
-                ...prev.experimental,
-                [flag]: enabled,
-              },
-            }));
-          }}
-          onToggleDevMode={onToggleDevMode}
-          onReseedDevData={onReseedDevData}
-          onClearStatsData={clearStatsData}
-          onBack={closeSettings}
-        />
+      {screen === 'settings' ? settings : null}
+      {settingsOpen ? (
+        <MatchSettingsDialog returnFocus={matchSettingsAnchor} onClose={closeMatchSettings}>
+          {settings}
+        </MatchSettingsDialog>
       ) : null}
 
       {screen === 'game_over' && postGameSummary ? (
@@ -2893,14 +2911,20 @@ function App() {
           titleRef={postGameTitleRef}
           formatDuration={formatDuration}
           onToggleReduceEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
-          onStartRematch={startRematch}
+          dailyOutcome={postGameDailyOutcome}
+          onStartRematch={postGameDailyOutcome ? () => {
+            startDailyChallengeMatch();
+            setIsSharing(false);
+            setShareStatus(null);
+            recordGrowthMetric('rematch_started');
+          } : startRematch}
           finalPlayActions={localFinalPlay ? (
             <FinalPlayActions replay={localFinalPlay} onWatch={() => setFinalPlay(localFinalPlay)} />
           ) : undefined}
           series={localMatch.series}
           newUnlocks={newUnlocks}
           onWatchReplay={replayLogRef.current ? () => {
-            setReplayView({ log: replayLogRef.current as GameReplayLog, returnTo: 'game_over', local: true });
+            setReplayView({ log: replayLogRef.current as GameReplayLog, returnTo: 'game_over', mode: localMatchMode, local: true });
             setScreen('replay');
           } : undefined}
           onShareImage={() => void sharePostGameImage()}

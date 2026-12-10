@@ -234,7 +234,7 @@ struct StatsView: View {
             Text("Win within \(challenge.targetTurns) turns")
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)
-            Text("\(challenge.attempts) attempts · Best: \(challenge.bestTurnCount.map { "\($0) turns" } ?? "none yet") · \(challenge.completed ? "Done" : "Not done yet")")
+            Text("\(challenge.attempts) attempts · Best win: \(challenge.bestWinTurnCount.map { "\($0) turns" } ?? "none yet") · \(challenge.completed ? "Done" : "Not done yet")")
                 .font(.caption)
                 .foregroundStyle(SoftWhite(0.7))
         }

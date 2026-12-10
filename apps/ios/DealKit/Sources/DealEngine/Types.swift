@@ -224,6 +224,27 @@ public struct GameEvent: Codable, Hashable, Sendable {
     public var type: String
     public var message: String
     public var details: GameEventDetails?
+    public var automatedForPlayerId: PlayerId? = nil
+    public var paymentAssetCount: Int? = nil
+    public var rentCharge: RentCharge? = nil
+}
+
+/// Presentation snapshot of the charge before any payer settles it. The payment result
+/// can be smaller if the payer cannot cover the bill.
+public struct RentCharge: Codable, Hashable, Sendable {
+    public var amount: Int
+    public var multiplier: Int
+
+    public init?(amount: Int, multiplier: Int) {
+        guard amount > 0, multiplier > 1, amount % multiplier == 0 else { return nil }
+        self.amount = amount
+        self.multiplier = multiplier
+    }
+
+    public var breakdown: String? {
+        guard multiplier > 1, amount > 0, amount % multiplier == 0 else { return nil }
+        return "$\(amount / multiplier) ×\(multiplier) = $\(amount) (Double Rent)"
+    }
 }
 
 public struct PaymentRequest: Codable, Hashable, Sendable {
@@ -233,6 +254,12 @@ public struct PaymentRequest: Codable, Hashable, Sendable {
     public var reason: String
     public var actionCardId: String
     public var remainingTargetPlayerIds: [PlayerId]?
+    public var rentMultiplier: Int? = nil
+
+    public var rentCharge: RentCharge? {
+        // Old No Mercy states already expose the standalone card in their reason.
+        RentCharge(amount: amount, multiplier: rentMultiplier ?? (reason.hasPrefix("Double Rent (") ? 2 : 1))
+    }
 }
 
 public struct PendingDeal: Codable, Hashable, Sendable {
@@ -246,6 +273,9 @@ public struct PendingRent: Codable, Hashable, Sendable {
     public var actionCardId: String
     public var color: PropertyColor
     public var amount: Int
+    public var rentMultiplier: Int? = nil
+
+    public var rentCharge: RentCharge? { RentCharge(amount: amount, multiplier: rentMultiplier ?? 1) }
 }
 
 public struct PendingDebtCard: Codable, Hashable, Sendable {
@@ -366,6 +396,18 @@ public enum PendingInteraction: Hashable, Sendable {
     }
 }
 
+public extension PendingInteraction {
+    var rentCharge: RentCharge? {
+        switch self {
+        case .rent(let rent): rent.rentCharge
+        case .payment(let payment): payment.rentCharge
+        case .counter(let request):
+            if case .payment(let payment) = request.effect { payment.rentCharge } else { nil }
+        default: nil
+        }
+    }
+}
+
 extension PendingInteraction: Codable {
     private enum CodingKeys: String, CodingKey { case kind, payload }
 
@@ -398,6 +440,14 @@ extension PendingInteraction: Codable {
     }
 }
 
+/// Counts accepted commands rather than the possibly multiple events each command emits.
+public struct SeatActionCounts: Codable, Hashable, Sendable {
+    public var manual: [String: Int] = [:]
+    public var automated: [String: Int] = [:]
+
+    public init() {}
+}
+
 public struct GameState: Codable, Hashable, Sendable {
     public var version: Int
     public var createdAt: Double
@@ -414,10 +464,12 @@ public struct GameState: Codable, Hashable, Sendable {
     public var history: [GameEvent]
     public var winnerId: PlayerId?
     public var turnCount: Int
+    /// Populated by real match boundaries, not replay/simulation. Older saves omit it.
+    public var statsActions: [PlayerId: SeatActionCounts]?
 
     private enum CodingKeys: String, CodingKey {
         case version, createdAt, updatedAt, deckVersion, variant, ruleset, players, drawPile, discardPile
-        case currentPlayerIndex, turn, pending, history, winnerId, turnCount
+        case currentPlayerIndex, turn, pending, history, winnerId, turnCount, statsActions
     }
 
     public init(version: Int, createdAt: Double, updatedAt: Double, deckVersion: String, variant: GameVariant?, ruleset: Ruleset?, players: [PlayerState], drawPile: [String], discardPile: [String], currentPlayerIndex: Int, turn: TurnState, pending: PendingInteraction?, history: [GameEvent], winnerId: PlayerId?, turnCount: Int) {
@@ -456,6 +508,24 @@ public struct GameState: Codable, Hashable, Sendable {
         try container.encode(history, forKey: .history)
         try container.encodeIfPresent(winnerId, forKey: .winnerId)
         try container.encode(turnCount, forKey: .turnCount)
+        try container.encodeIfPresent(statsActions, forKey: .statsActions)
+    }
+
+    /// Called only after a real move succeeds. Keeping this in the snapshot also rolls back stats on Undo.
+    public mutating func recordAcceptedAction(_ action: Action, automated: Bool, historyStart: Int) {
+        var counts = statsActions ?? [:]
+        var seat = counts[action.playerId] ?? SeatActionCounts()
+        if automated { seat.automated[action.type.rawValue, default: 0] += 1 }
+        else { seat.manual[action.type.rawValue, default: 0] += 1 }
+        counts[action.playerId] = seat
+        statsActions = counts
+        let coveredHuman = automated && players.contains { $0.id == action.playerId && $0.controller != .bot }
+        let assets = Set(action.cards ?? []).count
+        guard historyStart < history.count else { return }
+        for index in max(0, historyStart)..<history.count {
+            if coveredHuman { history[index].automatedForPlayerId = action.playerId }
+            if action.type == .pay_request && history[index].type == "pay" && assets > 0 { history[index].paymentAssetCount = assets }
+        }
     }
 
     public var resolvedVariant: GameVariant { variant == .no_mercy ? .no_mercy : .classic }

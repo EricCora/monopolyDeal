@@ -125,8 +125,44 @@ final class GameplayUITests: XCTestCase {
         reveal.tap()
         let draw = app.buttons["action.draw"]
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
+        waitForPhoneTableToTurn(app)
         draw.tap()
-        app.buttons["action.pass"].tap()
+        let pass = app.buttons["action.pass"]
+        XCTAssertTrue(pass.waitForExistence(timeout: 5))
+
+        app.buttons["table.menu"].tap()
+        let settings = app.buttons["table.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let done = app.buttons["table.settings.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+
+        let effects = app.switches["settings.reducedEffects"]
+        XCTAssertTrue(effects.waitForExistence(timeout: 5))
+        XCTAssertTrue(effects.isHittable, "Reduce Effects should be visible without scrolling in match Settings.")
+        let previous = try XCTUnwrap(effects.value as? String)
+        // SwiftUI exposes the whole Form row as the switch's frame. Tap the
+        // actual trailing control, not the center of a wide iPad row.
+        let switchControl = effects.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -24, dy: 0))
+        switchControl.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", previous), object: effects)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 3), .completed)
+        let settingsShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        settingsShot.name = "In-match Settings"
+        settingsShot.lifetime = .keepAlways
+        add(settingsShot)
+        done.tap()
+
+        // Closing settings keeps the current draw and lets the same player end their turn.
+        XCTAssertTrue(pass.waitForExistence(timeout: 5))
+        XCTAssertFalse(draw.exists)
+        XCTAssertFalse(reveal.exists)
+        let resumedShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        resumedShot.name = "Same turn after closing Settings"
+        resumedShot.lifetime = .keepAlways
+        add(resumedShot)
+        pass.tap()
         // The turn may require a discard first; either way the next player sees a shield.
         XCTAssertTrue(reveal.waitForExistence(timeout: 5) || app.buttons["chooser.0"].exists)
     }

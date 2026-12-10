@@ -36,3 +36,12 @@
   display: block;
   white-space: normal;
 }
+
+.table-status .table-status-copy small.rent-modifier-badge {
+  display: block;
+  grid-column: 1 / -1;
+  overflow: visible;
+  color: #ffe4a3;
+  font-weight: 700;
+  white-space: normal;
+}

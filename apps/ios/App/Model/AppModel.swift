@@ -394,7 +394,11 @@ final class AppModel {
             storedRoom = session
         }
         let connection = RoomConnection(client: client, session: session)
-        connection.onSessionChange = { SessionVault.save($0) }
+        connection.onSessionChange = { [weak self] updated in
+            guard remember else { return }
+            SessionVault.save(updated)
+            self?.storedRoom = updated
+        }
         let match = OnlineMatch(
             connection: connection,
             store: store,
@@ -496,9 +500,32 @@ final class AppModel {
 
     /// Exit Match: step away but keep the seat for the grace period.
     func exitRoom() async {
+        if let match = onlineMatch, let view = match.view, !view.isSpectator, !view.hasEnded {
+            var saved = match.connection.session
+            if RoomClient.isTurnRoom(view.roomCode) {
+                saved.reconnectDeadlineMs = view.reconnectDeadlineMs
+            } else {
+                // The active view's reconnect window is the live grace duration;
+                // started bot-fill rooms instead retain the seat at the server for seven days.
+                let seconds = view.started && view.options?.botFill == true
+                    ? 7 * 24 * 60 * 60.0
+                    : max(0, (view.reconnectDeadlineMs - view.serverTime) / 1000)
+                saved.homeReturnUntil = .now.addingTimeInterval(seconds)
+            }
+            SessionVault.save(saved)
+            storedRoom = saved
+        }
         onlineMatch?.connection.stop()
         onlineMatch = nil
         reloadStoredData()
+    }
+
+    func roomToReturnTo(at now: Date) -> RoomSession? {
+        guard let storedRoom, !storedRoom.playerId.hasPrefix("s") else { return nil }
+        let deadline = RoomClient.isTurnRoom(storedRoom.roomCode)
+            ? Date(timeIntervalSince1970: storedRoom.reconnectDeadlineMs / 1000)
+            : storedRoom.homeReturnUntil
+        return deadline.map { $0 > now } == true ? storedRoom : nil
     }
 
     /// Forget Room: give the seat up for good.
