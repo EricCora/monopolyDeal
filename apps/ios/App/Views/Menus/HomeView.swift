@@ -773,9 +773,26 @@ struct SettingsView: View {
         if let url = parts.url { openURL(url) }
     }
 
+    @ViewBuilder private var quickPreferences: some View {
+        @Bindable var app = app
+        Section("Table") {
+            Toggle("Reduce Effects", isOn: $app.preferences.reducedEffects)
+                .accessibilityIdentifier("settings.reducedEffects")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
+                    .accessibilityIdentifier("settings.landscape")
+            }
+        }
+        Section("Feedback") {
+            Toggle("Sound", isOn: $app.preferences.soundEnabled)
+            Toggle("Haptics", isOn: $app.preferences.hapticsEnabled)
+        }
+    }
+
     var body: some View {
         @Bindable var app = app
         Form {
+            if duringGame { quickPreferences }
             Section("Table Style") {
                 ForEach(TableTheme.allCases, id: \.self) { style in
                     unlockableRow(style.label, unlocked: style.isUnlocked(counters), needs: style.unlockRule?.needs, selected: app.preferences.tableStyle == style) {
@@ -790,18 +807,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            Section("Table") {
-                Toggle("Reduce Effects", isOn: $app.preferences.reducedEffects)
-                    .accessibilityIdentifier("settings.reducedEffects")
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
-                        .accessibilityIdentifier("settings.landscape")
-                }
-            }
-            Section("Feedback") {
-                Toggle("Sound", isOn: $app.preferences.soundEnabled)
-                Toggle("Haptics", isOn: $app.preferences.hapticsEnabled)
-            }
+            if !duringGame { quickPreferences }
             Section {
                 Toggle("Confirm Risky Plays", isOn: $app.preferences.confirmRiskyActions)
                 Toggle("Coach Hints", isOn: $app.preferences.coachEnabled)

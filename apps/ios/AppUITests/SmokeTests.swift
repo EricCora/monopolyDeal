@@ -138,8 +138,8 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 5))
 
         let effects = app.switches["settings.reducedEffects"]
-        for _ in 0..<6 where !effects.isHittable { app.swipeUp() }
-        XCTAssertTrue(effects.isHittable)
+        XCTAssertTrue(effects.waitForExistence(timeout: 5))
+        XCTAssertTrue(effects.isHittable, "Reduce Effects should be visible without scrolling in match Settings.")
         let previous = effects.value as? String
         XCTAssertNotNil(previous)
         effects.tap()
