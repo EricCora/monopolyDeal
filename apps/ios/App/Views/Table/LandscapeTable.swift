@@ -121,7 +121,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
         let lanes = BoardLane.lanes(for: player, variant: session.variant)
         let isViewer = player.id == session.viewerId
         // Cards stay one size until a set grows past two, so the table doesn't jump much.
-        let tallest = CGFloat(max(lanes.map(\.entries.count).max() ?? 2, 2))
+        let tallest = CGFloat(max(lanes.map(\.entries.count).max() ?? 1, 1))
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(isViewer ? "Your table" : player.name)

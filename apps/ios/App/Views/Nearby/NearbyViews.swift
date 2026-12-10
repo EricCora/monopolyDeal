@@ -181,7 +181,7 @@ struct NearbyHostGameView: View {
                     unlocked: match.unlocked,
                     primaryTitle: "Rematch",
                     newUnlocks: match.newUnlocks,
-                    onWatchReplay: match.host.table.log.map { log in { replay = ReplayRequest(log: GameLog(initial: log.initial, actions: log.actions)) } },
+                    onWatchReplay: match.host.table.log.map { log in { replay = ReplayRequest(log: GameLog(initial: log.initial, actions: log.actions), modeLabel: "Nearby") } },
                     closeTitle: "Close Table",
                     onPrimary: { match.host.startGame() },
                     onClose: { confirmClose = true }
@@ -196,7 +196,7 @@ struct NearbyHostGameView: View {
         }
         .keepsScreenAwake()
         .fullScreenCover(item: $replay) { request in
-            ReplayView(log: request.log)
+            ReplayView(log: request.log, modeLabel: request.modeLabel)
                 .environment(app)
         }
         .confirmationDialog("Close the table for everyone?", isPresented: $confirmClose, titleVisibility: .visible) {
@@ -228,7 +228,7 @@ struct NearbyGuestGameView: View {
                         unlocked: match.unlocked,
                         primaryTitle: nil,
                         newUnlocks: match.newUnlocks,
-                        onWatchReplay: view.log.map { log in { replay = ReplayRequest(log: GameLog(initial: log.initial, actions: log.actions)) } },
+                        onWatchReplay: view.log.map { log in { replay = ReplayRequest(log: GameLog(initial: log.initial, actions: log.actions), modeLabel: "Nearby") } },
                         closeTitle: "Leave Table",
                         onPrimary: {},
                         onClose: { confirmLeave = true }
@@ -262,7 +262,7 @@ struct NearbyGuestGameView: View {
         .keepsScreenAwake()
         .onChange(of: match.view) { match.observeChange() }
         .fullScreenCover(item: $replay) { request in
-            ReplayView(log: request.log)
+            ReplayView(log: request.log, modeLabel: request.modeLabel)
                 .environment(app)
         }
         .confirmationDialog("Give up your seat? A bot plays it from here.", isPresented: $confirmLeave, titleVisibility: .visible) {

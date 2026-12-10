@@ -255,10 +255,12 @@ final class LocalMatch: TableSession {
         return Engine.drawPileInDrawOrder(game)
     }
 
-    func perform(_ action: Action) {
+    func perform(_ action: Action) { perform(action, automated: false) }
+
+    private func perform(_ action: Action, automated: Bool) {
         guard let game, !isPaused, !Engine.isGameOver(game).done else { return }
         let takeSnapshot = Engine.reversibleActionTypes.contains(action.type) && prompt?.playerId == action.playerId
-        let result = Engine.applyAction(game, action)
+        let result = Engine.applyLiveAction(game, action)
         DevLog.add("local \(action.playerId) \(action.type)\(result.error.map { " rejected: \($0.message)" } ?? "")")
         if let error = result.error {
             errorMessage = error.message
@@ -281,10 +283,12 @@ final class LocalMatch: TableSession {
             turnSnapshots = []
             logMarks = []
         }
-        self.game = result.state
+        var next = result.state
+        next.recordAcceptedAction(action, automated: automated, historyStart: max(0, next.history.count - result.events.count))
+        self.game = next
         refreshDerived()
         scheduleSave()
-        finalizeIfGameOver(result.state, previous: game)
+        finalizeIfGameOver(next, previous: game)
         scheduleBotIfNeeded()
         syncClock()
     }
@@ -362,7 +366,7 @@ final class LocalMatch: TableSession {
     private func timeRanOut() {
         guard let game, let prompt, !legalActions.isEmpty else { return }
         let owner = prompt.playerId
-        perform(BotBrain.choose(game, actorId: owner, legalActions: legalActions, hard: false))
+        perform(BotBrain.choose(game, actorId: owner, legalActions: legalActions, hard: false), automated: true)
         // If it's still this player's decision, the next step follows shortly.
         guard clockRuns, turnClock?.playerId == owner, self.prompt?.playerId == owner else { return }
         turnClock?.deadline = Date.now.addingTimeInterval(Self.timedOutStepSeconds)
@@ -396,7 +400,7 @@ final class LocalMatch: TableSession {
             }.value
             self?.thinkingPlayerId = nil
             if Task.isCancelled { return }
-            self?.perform(action)
+            self?.perform(action, automated: true)
         }
     }
 
@@ -412,7 +416,8 @@ final class LocalMatch: TableSession {
             onFeedback(.win)
             return
         }
-        winningPlay = WinningPlay(before: previous, after: state)
+        let botWon = state.players.first { $0.id == state.winnerId }?.controller == .bot
+        if !botWon { winningPlay = WinningPlay(before: previous, after: state) }
         let before = store.achievements().counters
         let record = store.record(StatsBuilder.matchRecord(state, mode: mode, surface: .local))
         summary = PostGame.summary(state, lifetime: record.lifetime)
@@ -427,7 +432,7 @@ final class LocalMatch: TableSession {
         store.clearActiveGame()
         saveTask?.cancel()
         turnSnapshots = []
-        onFeedback(.win)
+        if !botWon { onFeedback(.win) }
         #if DEBUG
         onFinished?()
         #endif

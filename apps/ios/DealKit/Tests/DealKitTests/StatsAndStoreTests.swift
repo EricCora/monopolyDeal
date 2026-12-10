@@ -132,6 +132,55 @@ final class StatsAndStoreTests: XCTestCase {
         XCTAssertFalse(store.achievements().isUnlocked(.first_win))
     }
 
+    func testOnlyManualActionsCreditAchievementAndHumanSeat() throws {
+        var state = Engine.createGame(GameConfig(players: [
+            PlayerConfig(id: "a", name: "Ann"),
+            PlayerConfig(id: "b", name: "Bo", controller: .bot, botDifficulty: .easy),
+        ], seed: 24))
+        state.recordAcceptedAction(Action(.draw_cards, playerId: "a"), automated: false, historyStart: state.history.count)
+        state.recordAcceptedAction(Action(.pass_turn, playerId: "a"), automated: true, historyStart: state.history.count)
+        for _ in 0..<120 {
+            state.recordAcceptedAction(Action(.play_to_bank, playerId: "b"), automated: true, historyStart: state.history.count)
+        }
+        let roundTrip = try JSONDecoder().decode(GameState.self, from: JSONEncoder().encode(state))
+        let match = StatsBuilder.matchRecord(roundTrip, mode: .practice, surface: .local, viewerId: "a")
+        XCTAssertEqual(match.viewerActionCount, 1)
+        XCTAssertEqual(match.playerActions?.first?.actionsByType, ["draw_cards": 1])
+        XCTAssertEqual(match.playerActions?.last?.actionsByType, ["play_to_bank": 120])
+        let result = store.record(match)
+        XCTAssertFalse(result.unlocked.contains(.action_century))
+        XCTAssertEqual(store.achievements().progress(.action_century), 1)
+        XCTAssertEqual(result.lifetime.players["Ann"]?.actionsByType, ["draw_cards": 1])
+    }
+
+    func testZeroDollarTransfersAndAutomationGetUnambiguousLogCopy() throws {
+        let fixture = Data(#"{"timestamp":0,"type":"pay","message":"Ann paid Bo $0 (Rent).","automatedForPlayerId":"a","paymentAssetCount":2}"#.utf8)
+        let event = try JSONDecoder().decode(GameEvent.self, from: fixture)
+        let log = GameLogModel.turns([event], playerNames: ["Ann", "Bo"], playerNamesByID: ["a":"Ann"])
+        XCTAssertEqual(log.first?.entries.first?.message, "Bot for Ann handed over 2 cards to Bo (Rent).")
+    }
+
+    func testDailyLossIsNotAFastestWinAndRepeatedRecordIsIdempotent() {
+        let target = store.dailyChallenge().targetTurns
+        var loss = StatsBuilder.matchRecord(finishedGame(), mode: .daily_challenge, surface: .local)
+        loss.viewerWon = false
+        loss.turnCount = target - 2
+        store.record(loss)
+        XCTAssertNil(store.dailyChallenge().bestWinTurnCount)
+
+        var win = loss
+        win.id += "-win"
+        win.viewerWon = true
+        win.turnCount = target - 1
+        store.record(win)
+        store.record(win)
+        let daily = store.dailyChallenge()
+        XCTAssertTrue(daily.completed)
+        XCTAssertEqual(daily.bestWinTurnCount, target - 1)
+        XCTAssertEqual(daily.attempts, 2)
+        XCTAssertEqual(store.matchHistory().count, 2)
+    }
+
     func testDailySeedMatchesTheWebApp() {
         // Computed by `seedFromDay` in src/stats/retention.ts.
         XCTAssertEqual(DailyChallenge.seed(forDay: "2026-11-01"), DailyChallenge.seed(forDay: "2026-11-01"))

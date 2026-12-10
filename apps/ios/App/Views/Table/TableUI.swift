@@ -107,21 +107,35 @@ struct TableActions {
         return orderingRent(options)
     }
 
-    /// What a rent charge would earn, or nil for anything else.
-    private func rentEarned(_ option: CardOption) -> Int? {
+    /// Use the same multiplier as applyAction: Classic arms the next ordinary rent;
+    /// in No Mercy the colored Double Rent card charges twice the amount directly.
+    private func rentQuote(_ option: CardOption) -> (amount: Int, multiplier: Int)? {
         let action = option.legal.action
         guard action.type == .play_action, let color = action.color, let cardId = action.cardId, let viewer = session.viewer,
-              let kind = Catalog.lookup(cardId, session.variant)?.actionKind, kind == .rent || kind == .rent_wild else { return nil }
-        return Engine.getRentAmount(viewer, color, session.variant)
+              let kind = Catalog.lookup(cardId, session.variant)?.actionKind else { return nil }
+        let multiplier: Int
+        switch kind {
+        case .rent, .rent_wild: multiplier = session.game?.turn.doubleRentMultiplier ?? 1
+        case .double_rent where session.variant == .no_mercy: multiplier = 2
+        default: return nil
+        }
+        return (Engine.getRentAmount(viewer, color, session.variant) * multiplier, multiplier)
     }
 
-    /// Puts a rent card's colors in order of what they'd earn, and says how much. Other options keep their place.
-    /// Only the colors that earn the most keep the "Big play" badge.
+    /// Puts rent colors in order of what they'd earn. Only the highest keeps its Big play badge.
     private func orderingRent(_ options: [CardOption]) -> [CardOption] {
-        RentChoiceOrder.arrange(options.map(rentEarned)).map { slot in
+        let quotes = options.map(rentQuote)
+        return RentChoiceOrder.arrange(quotes.map { $0?.amount }).map { slot in
             var placed = options[slot.index]
-            guard let rent = slot.rent else { return placed }
-            placed.detail = "Earns $\(rent). \(placed.detail ?? "")".trimmingCharacters(in: .whitespaces)
+            guard let rent = slot.rent, let quote = quotes[slot.index] else { return placed }
+            if quote.multiplier > 1 {
+                let color = placed.legal.action.color?.label ?? "property"
+                placed.label = "Charge $\(rent) (×\(quote.multiplier))"
+                placed.detail = "\(color) rent. \(placed.detail ?? "")".trimmingCharacters(in: .whitespaces)
+                placed.legal.previewText = "Charge $\(rent) for \(color) rent (×\(quote.multiplier))."
+            } else {
+                placed.detail = "Earns $\(rent). \(placed.detail ?? "")".trimmingCharacters(in: .whitespaces)
+            }
             placed.hidesRiskBadge = slot.hidesRiskBadge
             return placed
         }
@@ -226,7 +240,11 @@ struct TableActions {
     }
 
     func perform(_ action: Action) {
+        // Leave the submitted payment selected until the request actually changes.
+        // A server error can then be resolved without picking the same cards again.
+        let attemptedPayment = action.type == .pay_request ? ui.paymentCards : []
         ui.clearSelection()
+        ui.paymentCards = attemptedPayment
         ui.confirmation = nil
         if godMode, action.pick == nil, let game = session.game,
            let count = Engine.drawCount(for: action, in: game), count > 0,

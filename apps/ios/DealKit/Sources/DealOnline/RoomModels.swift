@@ -250,6 +250,8 @@ public struct RoomSession: Codable, Hashable, Sendable {
     public var sessionToken: String
     public var playerName: String
     public var reconnectDeadlineMs: Double
+    /// Client-only estimate captured when intentionally exiting a live room.
+    public var homeReturnUntil: Date?
 
     public init(roomCode: String, seatId: String?, resumeToken: String?, playerId: String, sessionToken: String, playerName: String, reconnectDeadlineMs: Double) {
         self.roomCode = roomCode

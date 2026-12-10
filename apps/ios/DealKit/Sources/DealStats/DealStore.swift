@@ -212,7 +212,17 @@ public final class DealStore: @unchecked Sendable {
     public func matchHistory() -> [MatchRecord] { load([MatchRecord].self, "matchHistory") ?? [] }
     public func lifetimeStats() -> LifetimeStats { load(LifetimeStats.self, "lifetimeStats") ?? LifetimeStats() }
     public func achievements() -> AchievementState { load(AchievementState.self, "achievements") ?? AchievementState() }
-    public func dailyChallenge() -> DailyChallenge { DailyChallenge.current(load(DailyChallenge.self, "dailyChallenge")) }
+    public func dailyChallenge() -> DailyChallenge {
+        var challenge = DailyChallenge.current(load(DailyChallenge.self, "dailyChallenge"))
+        if challenge.bestWinTurnCount == nil {
+            // The legacy best field includes losses. Recover only today's verifiable wins.
+            challenge.bestWinTurnCount = matchHistory().filter {
+                $0.mode == .daily_challenge && $0.viewerWon == true
+                    && DailyChallenge.dayString(Date(timeIntervalSince1970: $0.startedAt / 1000)) == challenge.day
+            }.map(\.turnCount).min()
+        }
+        return challenge
+    }
 
     public struct RecordedMatch: Sendable {
         public var lifetime: LifetimeStats
@@ -224,16 +234,22 @@ public final class DealStore: @unchecked Sendable {
     @discardableResult
     public func record(_ match: MatchRecord) -> RecordedMatch {
         var history = matchHistory()
-        if !history.contains(where: { $0.id == match.id }) {
-            history.insert(match, at: 0)
-            save(Array(history.prefix(Self.maxHistory)), "matchHistory")
+        guard !history.contains(where: { $0.id == match.id }) else {
+            return RecordedMatch(lifetime: lifetimeStats(), unlocked: [])
         }
+        history.insert(match, at: 0)
+        save(Array(history.prefix(Self.maxHistory)), "matchHistory")
         let lifetime = StatsBuilder.applying(match, to: lifetimeStats())
         save(lifetime, "lifetimeStats")
         let previous = achievements()
         let next = previous.applying(match)
         save(next, "achievements")
-        if match.mode == .daily_challenge { save(dailyChallenge().applying(match), "dailyChallenge") }
+        if match.mode == .daily_challenge {
+            let daily = dailyChallenge()
+            if DailyChallenge.dayString(Date(timeIntervalSince1970: match.startedAt / 1000)) == daily.day {
+                save(daily.applying(match), "dailyChallenge")
+            }
+        }
         return RecordedMatch(lifetime: lifetime, unlocked: next.newUnlocks(comparedTo: previous))
     }
 

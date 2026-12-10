@@ -224,6 +224,8 @@ public struct GameEvent: Codable, Hashable, Sendable {
     public var type: String
     public var message: String
     public var details: GameEventDetails?
+    public var automatedForPlayerId: PlayerId? = nil
+    public var paymentAssetCount: Int? = nil
 }
 
 public struct PaymentRequest: Codable, Hashable, Sendable {
@@ -398,6 +400,14 @@ extension PendingInteraction: Codable {
     }
 }
 
+/// Counts accepted commands rather than the possibly multiple events each command emits.
+public struct SeatActionCounts: Codable, Hashable, Sendable {
+    public var manual: [String: Int] = [:]
+    public var automated: [String: Int] = [:]
+
+    public init() {}
+}
+
 public struct GameState: Codable, Hashable, Sendable {
     public var version: Int
     public var createdAt: Double
@@ -414,10 +424,12 @@ public struct GameState: Codable, Hashable, Sendable {
     public var history: [GameEvent]
     public var winnerId: PlayerId?
     public var turnCount: Int
+    /// Populated by real match boundaries, not replay/simulation. Older saves omit it.
+    public var statsActions: [PlayerId: SeatActionCounts]?
 
     private enum CodingKeys: String, CodingKey {
         case version, createdAt, updatedAt, deckVersion, variant, ruleset, players, drawPile, discardPile
-        case currentPlayerIndex, turn, pending, history, winnerId, turnCount
+        case currentPlayerIndex, turn, pending, history, winnerId, turnCount, statsActions
     }
 
     public init(version: Int, createdAt: Double, updatedAt: Double, deckVersion: String, variant: GameVariant?, ruleset: Ruleset?, players: [PlayerState], drawPile: [String], discardPile: [String], currentPlayerIndex: Int, turn: TurnState, pending: PendingInteraction?, history: [GameEvent], winnerId: PlayerId?, turnCount: Int) {
@@ -456,6 +468,24 @@ public struct GameState: Codable, Hashable, Sendable {
         try container.encode(history, forKey: .history)
         try container.encodeIfPresent(winnerId, forKey: .winnerId)
         try container.encode(turnCount, forKey: .turnCount)
+        try container.encodeIfPresent(statsActions, forKey: .statsActions)
+    }
+
+    /// Called only after a real move succeeds. Keeping this in the snapshot also rolls back stats on Undo.
+    public mutating func recordAcceptedAction(_ action: Action, automated: Bool, historyStart: Int) {
+        var counts = statsActions ?? [:]
+        var seat = counts[action.playerId] ?? SeatActionCounts()
+        if automated { seat.automated[action.type.rawValue, default: 0] += 1 }
+        else { seat.manual[action.type.rawValue, default: 0] += 1 }
+        counts[action.playerId] = seat
+        statsActions = counts
+        let coveredHuman = automated && players.contains { $0.id == action.playerId && $0.controller != .bot }
+        let assets = Set(action.cards ?? []).count
+        guard historyStart < history.count else { return }
+        for index in max(0, historyStart)..<history.count {
+            if coveredHuman { history[index].automatedForPlayerId = action.playerId }
+            if action.type == .pay_request && history[index].type == "pay" && assets > 0 { history[index].paymentAssetCount = assets }
+        }
     }
 
     public var resolvedVariant: GameVariant { variant == .no_mercy ? .no_mercy : .classic }

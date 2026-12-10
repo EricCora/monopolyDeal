@@ -53,6 +53,22 @@ extension Engine {
 
     // MARK: Payment suggestions
 
+    /// Validate current play without retroactively rejecting legacy replay payments.
+    public static func applyLiveAction(_ state: GameState, _ action: Action) -> ApplyResult {
+        if action.type == .pay_request, case .payment(let request)? = state.pending,
+           request.targetPlayerId == action.playerId, let payer = player(state, action.playerId) {
+            let variant = gameVariant(state)
+            let assets = payableAssetIDs(payer, variant)
+            if assets.reduce(0, { $0 + cardMoneyValue($1, variant) }) < request.amount,
+               Set(action.cards ?? []) != Set(assets) {
+                return ApplyResult(state: state, events: [], error: RuleError(
+                    .invalid_action, "Pay with every available asset when you can't cover the full amount."
+                ))
+            }
+        }
+        return applyAction(state, action)
+    }
+
     public static func suggestedPaymentCards(_ state: GameState, playerId: PlayerId, amount: Int) -> [String] {
         guard let player = player(state, playerId) else { return [] }
         let variant = gameVariant(state)

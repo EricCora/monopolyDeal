@@ -52,6 +52,7 @@ struct TableScoreboard: View {
             }.enumerated().sorted { a, b in
                 let left = a.element
                 let right = b.element
+                if left.board.isComplete != right.board.isComplete { return left.board.isComplete }
                 let establishedLeft = established.contains(left.board.color)
                 let establishedRight = established.contains(right.board.color)
                 if establishedLeft != establishedRight { return !establishedLeft }

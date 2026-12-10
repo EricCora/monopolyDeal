@@ -24,6 +24,7 @@ struct HomeView: View {
                             HomeWordmark(accent: style.accent)
                                 .padding(.vertical, 5)
                             playButtons
+                            resumeRoomRow
                             preview(panel)
                         } else {
                             Spacer(minLength: 0)
@@ -104,6 +105,33 @@ struct HomeView: View {
             }
             .buttonStyle(HomePressStyle())
             .accessibilityIdentifier("home.newGame")
+        }
+    }
+
+    private var resumeRoomRow: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            if let room = app.roomToReturnTo(at: context.date) {
+                Button {
+                    Task { await app.resumeStoredRoom() }
+                } label: {
+                    HomeRow(title: "Back to Room", detail: room.roomCode, icon: "person.2.fill", accent: style.accent)
+                }
+                .buttonStyle(HomePressStyle())
+                .glassPanel(cornerRadius: 16)
+                .disabled(app.onlineBusy)
+                .accessibilityIdentifier("home.resumeRoom")
+                if let message = app.onlineError {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.danger)
+                        .accessibilityIdentifier("home.roomError")
+                }
+            } else if let message = app.onlineError {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.danger)
+                    .accessibilityIdentifier("home.roomError")
+            }
         }
     }
 
@@ -241,7 +269,7 @@ struct HomeView: View {
         } label: {
             HomeRow(
                 title: "Daily Challenge",
-                detail: daily.completed ? "Beaten in \(daily.bestTurnCount ?? 0) turns" : "Win within \(daily.targetTurns) turns",
+                detail: daily.completed ? daily.bestWinTurnCount.map { "Beaten in \($0) turns" } ?? "Completed today" : "Win within \(daily.targetTurns) turns",
                 icon: daily.completed ? "checkmark" : "calendar",
                 accent: style.accent,
                 badge: daily.completed ? nil : "Today"
@@ -255,8 +283,8 @@ struct HomeView: View {
 
     private var dailyDetail: String {
         let challenge = app.dailyChallenge
-        if challenge.completed { return "Beaten today in \(challenge.bestTurnCount ?? 0) turns." }
-        if let best = challenge.bestTurnCount { return "Win within \(challenge.targetTurns) turns. Best so far: \(best)." }
+        if challenge.completed { return challenge.bestWinTurnCount.map { "Beaten today in \($0) turns." } ?? "Completed today." }
+        if let best = challenge.bestWinTurnCount { return "Win within \(challenge.targetTurns) turns. Best win: \(best)." }
         return "Today's deal: win within \(challenge.targetTurns) turns."
     }
 

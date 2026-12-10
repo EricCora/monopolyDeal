@@ -413,13 +413,22 @@ public enum Engine {
         return picks.keys.filter { $0 >= amount }.min().flatMap { picks[$0] }
     }
 
+    /// Exact payable assets, including Classic's zero-value color Wilds.
+    static func payableAssetIDs(_ player: PlayerState, _ variant: GameVariant) -> [String] {
+        (player.bank + propertyColors.flatMap { player.properties[$0].map(\.cardId) })
+            .filter { !(variant == .no_mercy && Catalog.isEveryColorWild($0, variant)) }
+    }
+
     /// What a sensible player hands over: the bank first, since that money is spent either way,
     /// then cards outside complete sets, and a complete set only when nothing else covers it.
     public static func suggestPayment(_ player: PlayerState, _ amount: Int, _ variant: GameVariant) -> [String] {
-        func payable(_ cardId: String) -> Bool {
-            cardMoneyValue(cardId, variant) > 0 && !(variant == .no_mercy && Catalog.isEveryColorWild(cardId, variant))
+        func eligible(_ cardId: String) -> Bool {
+            !(variant == .no_mercy && Catalog.isEveryColorWild(cardId, variant))
         }
+        func payable(_ cardId: String) -> Bool { eligible(cardId) && cardMoneyValue(cardId, variant) > 0 }
         func worth(_ cards: [String]) -> Int { cards.reduce(0) { $0 + cardMoneyValue($1, variant) } }
+        let assets = payableAssetIDs(player, variant)
+        if worth(assets) < amount { return assets }
         let bank = player.bank.filter(payable)
         if let fromBank = cheapestCover(bank, amount, variant) { return fromBank }
         let remaining = amount - worth(bank)
