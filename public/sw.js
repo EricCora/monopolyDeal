@@ -33,7 +33,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && url.pathname !== '/final-play') {
             const copy = response.clone();
             void caches.open(CACHE_VERSION).then((cache) => cache.put('/', copy));
           }

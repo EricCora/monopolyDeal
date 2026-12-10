@@ -63,6 +63,18 @@ describe('multiplayer recovery storage', () => {
     expect(canResumeRecoveryEntry(entries[0])).toBe(true);
   });
 
+  it('keeps the last match reference during seat reconnect and replaces it on a new match', () => {
+    const seat = {
+      roomCode: 'ABCDE', playerName: 'Guest', seatId: 'p2', resumeToken: 'token-2',
+      recoveryState: 'resumable' as const, lastSeenAt: 1_700_000_000_000,
+    };
+    saveRecoveryEntry({ ...seat, lastKnownMatch: 1700 });
+    saveRecoveryEntry({ ...seat, recoveryState: 'reconnecting' });
+    expect(loadRecoveryEntries()[0].lastKnownMatch).toBe(1700);
+    saveRecoveryEntry({ ...seat, lastKnownMatch: 1800 });
+    expect(loadRecoveryEntries()[0].lastKnownMatch).toBe(1800);
+  });
+
   it('clears terminal entries after the retention window', () => {
     saveRecoveryEntry({
       roomCode: 'ABCDE',

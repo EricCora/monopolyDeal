@@ -23,6 +23,7 @@ interface PostGameScreenProps {
   onStartRematch: () => void;
   series?: { bestOf: number; wins: Record<string, number>; gameNumber: number; winnerId?: string } | null;
   newUnlocks?: string[];
+  finalPlayActions?: import('react').ReactNode;
   onWatchReplay?: () => void;
   onShareImage: () => void;
   onOpenSetup: () => void;
@@ -64,6 +65,7 @@ export function PostGameScreen({
   onStartRematch,
   series = null,
   newUnlocks = [],
+  finalPlayActions,
   onWatchReplay,
   onShareImage,
   onOpenSetup,
@@ -143,6 +145,7 @@ export function PostGameScreen({
 
       <div className="postgame-actions">
         <button type="button" className="primary-button postgame-primary-action" onClick={onStartRematch} disabled={!game}>{series && !series.winnerId ? 'Next Game' : 'Play Rematch'}</button>
+        {finalPlayActions}
         {onWatchReplay ? (
           <button type="button" className="secondary-button" onClick={onWatchReplay}><Icon name="pass_go" /> Watch Replay</button>
         ) : null}

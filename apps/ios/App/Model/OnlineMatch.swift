@@ -132,6 +132,9 @@ final class OnlineMatch: TableSession {
     /// Called when the room changes: counts unread chat, nudges on a new prompt, and records a finished match.
     func observeChange() {
         guard let view else { return }
+        if !view.isSpectator, let game = view.gameState {
+            SessionVault.rememberMatch(game.createdAt, for: view.roomCode)
+        }
         #if DEBUG
         autoplayIfNeeded(view)
         #endif
@@ -221,6 +224,16 @@ struct FlyingReaction: Identifiable, Equatable {
 enum SessionVault {
     private static let account = "active-room-session"
     private static let service = "com.ericcora.monopolydeal.room"
+    private static let matchKey = "monopolyDeal.onlineMatchReference"
+
+    static func rememberMatch(_ match: Double, for roomCode: String) {
+        guard !matchesReplay(match, in: roomCode) else { return }
+        UserDefaults.standard.set([roomCode: match], forKey: matchKey)
+    }
+
+    static func matchesReplay(_ match: Double, in roomCode: String) -> Bool {
+        UserDefaults.standard.dictionary(forKey: matchKey)?[roomCode] as? Double == match
+    }
 
     private static var query: [String: Any] {
         [

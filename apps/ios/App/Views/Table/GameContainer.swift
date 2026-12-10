@@ -1,4 +1,5 @@
 import DealEngine
+import DealOnline
 import DealStats
 import SwiftUI
 
@@ -130,11 +131,15 @@ struct PostGameView: View {
     var newUnlocks: [String] = []
     var series: MatchSeries?
     var onWatchReplay: (() -> Void)?
+    var onlineFinalPlay = false
+    var showFinalPlay = true
+    var onFinalPlayRematch: (() -> Void)?
     var closeTitle = "Done"
     var onPrimary: () -> Void
     var onClose: () -> Void
 
     @State private var shareImage: Image?
+    @State private var finalPlay: FinalPlay?
 
     private var showConfetti: Bool { !reduceMotion && !app.preferences.reducedEffects }
 
@@ -158,6 +163,14 @@ struct PostGameView: View {
             }
         }
         .task(id: summary.endedAt) { renderShareImage() }
+        .fullScreenCover(isPresented: Binding(
+            get: { finalPlay != nil },
+            set: { if !$0 { finalPlay = nil } }
+        )) {
+            if let finalPlay {
+                FinalPlayView(replay: finalPlay, onRematch: onFinalPlayRematch ?? (primaryTitle == nil ? nil : onPrimary))
+            }
+        }
         .accessibilityIdentifier("postgame")
     }
 
@@ -287,6 +300,12 @@ struct PostGameView: View {
                 Button(primaryTitle, action: onPrimary)
                     .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("postgame.primary")
+            }
+            if showFinalPlay, let replay = FinalPlay(game: game, online: onlineFinalPlay) {
+                Button("Watch final play") { finalPlay = replay }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .accessibilityIdentifier("postgame.finalPlay")
+                if let url = replay.shareURL { FinalPlayShareLink(url: url) }
             }
             if let onWatchReplay {
                 Button(action: onWatchReplay) {

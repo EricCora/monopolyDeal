@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/final-play",
+      "destination": "/final-play.html"
+    },
+    {
       "source": "/join/:roomCode",
       "destination": "/index.html"
     },

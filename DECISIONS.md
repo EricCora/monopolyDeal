@@ -424,3 +424,9 @@ Play with friends is the common entry for games on separate devices. Resumable r
 ## 2026-12-08: Readable hands and labels on small tables
 - The web and iPhone landscape tables reserve room for the whole fan's lower edges rather than letting the card names and rules text run beneath the screen. The arc and tilt stay bounded as the hand grows; existing tap, hold/inspect and drag behavior is unchanged. Draw and End Turn stay on the right.
 - The narrow portrait header can use a short win condition instead of an ellipsis. The centered web player badge sizes to its contents within the table so “You” doesn't collapse to “Y…”. No game rules or saved formats changed.
+
+## 2026-12-09: Share a winning Deal Breaker
+
+- Web and iOS derive the highlight from the final public game-log exchange. A canceled steal, a steal that doesn't win the game, and wins by other means keep the regular results.
+- The versioned URL fragment contains player names, public card faces, the counter count and the optional match timestamp. The hosting service receives the page path during navigation. Replays need no Blob writes, and the link carries neither an invite code nor seat credentials.
+- Online rematch uses the existing authenticated room and ready checks. A link opens the finished match's lobby for an original seat. The device uses its saved seat to find the room by the match timestamp.

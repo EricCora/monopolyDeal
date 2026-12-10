@@ -84,6 +84,10 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - **Turn-by-turn rooms** that last 60 days, with web push where the browser supports it. These need the setup under Deploying Online Multiplayer.
 - **Reactions fly across the table**, and a Just Say No stamps it.
 
+### Final play replays
+
+Win by stealing a complete set with Deal Breaker to unlock **Watch final play** and **Share replay** in the results. The short replay shows the attempt, any Just Say No responses, and the set changing hands. Anyone with the link can watch in a browser. Online players can use **Rematch** to return to the same room with their saved seats and ready up.
+
 ## Classic Rules
 
 - Two-color Rent charges every opponent through separate counter/payment windows; any-color Rent charges one chosen opponent.

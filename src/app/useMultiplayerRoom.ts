@@ -428,6 +428,7 @@ export function useMultiplayerRoom({
     upsertRecoveryFromSession(activeSession, {
       reconnectDeadlineMs: loaded.reconnectDeadlineMs ?? activeSession.reconnectDeadlineMs,
       lastKnownStatus: loaded.status,
+      lastKnownMatch: loaded.role === 'spectator' ? undefined : loaded.gameState?.createdAt,
       lastKnownRuntimeState: loaded.roomRuntimeState ?? null,
       recoveryState: 'resumable',
     });
@@ -1498,6 +1499,7 @@ export function useMultiplayerRoom({
   useEffect(() => {
     if (!enabled || autoReconnectAttemptedRef.current) return;
     autoReconnectAttemptedRef.current = true;
+    if (session) return;
     // On a join link, only a refresh of this tab's own table resumes by itself.
     // Otherwise the player chooses, since the link may be for a different room.
     const linkedRoomCode = typeof window !== 'undefined' && hasExplicitJoinPath(window.location.pathname)
@@ -1520,7 +1522,7 @@ export function useMultiplayerRoom({
     });
     setConnectionState('reconnecting');
     startReconnectLoop(stored);
-  }, [enabled, persistRecoveryEntry, startReconnectLoop]);
+  }, [enabled, persistRecoveryEntry, session, startReconnectLoop]);
 
   useEffect(() => {
     if (!enabled || !session || !pushEnabled) {
@@ -1687,14 +1689,16 @@ export function useMultiplayerRoom({
     session?.seatId,
   ]);
 
-  const resumeStoredRoom = useCallback(async (): Promise<boolean> => {
-    if (!primaryRecoveryEntry || !canResumeRecoveryEntry(primaryRecoveryEntry)) return false;
+  const resumeStoredRoom = useCallback(async (match?: number): Promise<boolean> => {
+    const entry = match === undefined ? primaryRecoveryEntry
+      : loadRecoveryEntries().find((stored) => stored.lastKnownMatch === match && canResumeRecoveryEntry(stored));
+    if (!entry || !canResumeRecoveryEntry(entry)) return false;
     setLoading(true);
     setConnectionState('connecting');
     setConnectionUiStateOverride(null);
     clearError();
     try {
-      return await resumeRecoveryEntry(primaryRecoveryEntry);
+      return await resumeRecoveryEntry(entry);
     } finally {
       setLoading(false);
     }
