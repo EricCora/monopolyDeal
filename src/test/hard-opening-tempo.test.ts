@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chooseMonteCarloAction } from '../ai/rollout';
 import { applyAction, createGame, getLegalActions, type Action, type GameState } from '../engine';
 
-function opening(seed: number): GameState {
+function opening(seed: number, matchReport = true): GameState {
   const move = (game: GameState, action: Action) => {
     const result = applyAction(game, action);
     if (result.error) throw new Error(result.error.message);
@@ -10,6 +10,7 @@ function opening(seed: number): GameState {
   };
   let game = createGame({ seed, players: [{ id: 'p1', name: 'You' }, { id: 'p2', name: 'House Bot', controller: 'bot' }] });
   game = move(move(move(game, { type: 'draw_cards', playerId: 'p1' }), { type: 'pass_turn', playerId: 'p1' }), { type: 'draw_cards', playerId: 'p2' });
+  if (!matchReport) return game;
   const cards = [...game.drawPile, ...game.players.flatMap((player) => player.hand)];
   const take = (id: string) => cards.splice(cards.findIndex((card) => card.startsWith(id + '#')), 1)[0];
   game.players[1].hand = ['deal_breaker', 'yellow_1', 'pass_go', 'wild_red_yellow', 'sly_deal', 'sly_deal', 'red_1'].map(take);
@@ -29,8 +30,9 @@ describe('Hard opening tempo', () => {
     expect(chooseMonteCarloAction(game, 'p2', legal, options)?.action.type).not.toBe('pass_turn');
   });
   it('leaves pass available if the player has no useful draw action', () => {
-    const game = opening(2);
-    const onlyPass = getLegalActions(game, 'p2').filter((item) => item.action.type === 'pass_turn');
-    expect(chooseMonteCarloAction(game, 'p2', onlyPass, options)?.action.type).toBe('pass_turn');
+    const game = opening(42, false);
+    const legal = getLegalActions(game, 'p2');
+    expect(legal.some((item) => item.action.type === 'play_property')).toBe(true);
+    expect(chooseMonteCarloAction(game, 'p2', legal, options)?.action.type).toBe('pass_turn');
   });
 });
