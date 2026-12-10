@@ -87,6 +87,20 @@ struct TableRentFlow {
     }
 }
 
+/// A dedicated line so supporting copy or a long player name cannot truncate the math.
+struct RentModifierLine: View {
+    let breakdown: String
+
+    var body: some View {
+        Text(breakdown)
+            .font(.caption2.weight(.heavy))
+            .foregroundStyle(Palette.gold)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .accessibilityIdentifier("rent.breakdown")
+    }
+}
+
 extension View {
     func rentSourceOutline(_ isSource: Bool) -> some View {
         overlay {

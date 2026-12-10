@@ -84,7 +84,7 @@ public struct GameLog: Codable, Hashable, Sendable {
         var result = [initial]
         var state = initial
         for action in actions {
-            let next = Engine.applyAction(state, action)
+            let next = Engine.applyPresentedAction(state, action)
             if next.error != nil { break }
             state = next.state
             result.append(state)

@@ -202,6 +202,7 @@ private struct PaymentPanel: View {
         let hasBoth = !groups.bank.isEmpty && !groups.properties.isEmpty
         VStack(spacing: compact ? 5 : 10) {
             PanelHeader(title: "Pay \(session.playerName(request.sourcePlayerId)) $\(request.amount)", subtitle: displayText(reasonText))
+            if let breakdown = request.rentCharge?.breakdown { RentModifierLine(breakdown: breakdown) }
 
             if payable.isEmpty {
                 Text("You have nothing to pay with.")
@@ -465,6 +466,9 @@ private struct CounterPanel: View {
 
     private var responseButtons: some View {
         VStack(spacing: 8) {
+            if case .payment(let payment) = request.effect, let breakdown = payment.rentCharge?.breakdown {
+                RentModifierLine(breakdown: breakdown)
+            }
             if let justSayNo {
                 Button {
                     actions.perform(justSayNo.action)
@@ -506,6 +510,7 @@ private struct RentTargetPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             PanelHeader(title: "Charge $\(request.amount) rent", subtitle: "Choose who pays for your \(request.color.label) set.")
+            if let breakdown = request.rentCharge?.breakdown { RentModifierLine(breakdown: breakdown) }
             ForEach(Array(session.legalActions.enumerated()), id: \.offset) { index, legal in
                 Button {
                     actions.perform(legal.action)

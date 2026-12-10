@@ -42,6 +42,11 @@ struct TableView: View {
         return TableRentFlow.result(game.history)
     }
 
+    private var rentBreakdown: String? {
+        guard let game = session.game else { return nil }
+        return (game.pending?.rentCharge ?? game.history.last?.rentCharge)?.breakdown
+    }
+
     private var isRetry: Bool { (session as? LocalMatch)?.isRetry == true }
 
     private var cardsAnimate: Bool { !reduceMotion && !app.preferences.reducedEffects }
@@ -343,7 +348,8 @@ struct TableView: View {
                     if let clock = session.turnClock { TurnClockPill(clock: clock) }
                     landscapeStatusLine
                 }
-                if let armedRentLabel { Text(armedRentLabel).font(.caption2.weight(.heavy)).foregroundStyle(Palette.gold) }
+                if let rentBreakdown { RentModifierLine(breakdown: rentBreakdown).accessibilityHidden(responseInFront) }
+                else if let armedRentLabel { Text(armedRentLabel).font(.caption2.weight(.heavy)).foregroundStyle(Palette.gold) }
                 if let dailyGoalLabel { Text(dailyGoalLabel).font(.caption2.weight(.heavy)).foregroundStyle(Palette.gold) }
             }
             .multilineTextAlignment(.leading)
@@ -575,7 +581,8 @@ struct TableView: View {
                         .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.leading)
                         .contentTransition(.opacity)
-                    if let armedRentLabel { Text(armedRentLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
+                    if let rentBreakdown { RentModifierLine(breakdown: rentBreakdown).accessibilityHidden(responseInFront) }
+                    else if let armedRentLabel { Text(armedRentLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
                     if let dailyGoalLabel { Text(dailyGoalLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
                     if let latest = latestEventText {
                         Text(latest.text)

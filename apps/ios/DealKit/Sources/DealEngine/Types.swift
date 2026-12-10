@@ -226,6 +226,25 @@ public struct GameEvent: Codable, Hashable, Sendable {
     public var details: GameEventDetails?
     public var automatedForPlayerId: PlayerId? = nil
     public var paymentAssetCount: Int? = nil
+    public var rentCharge: RentCharge? = nil
+}
+
+/// Presentation snapshot of the charge before any payer settles it. The payment result
+/// can be smaller if the payer cannot cover the bill.
+public struct RentCharge: Codable, Hashable, Sendable {
+    public var amount: Int
+    public var multiplier: Int
+
+    public init?(amount: Int, multiplier: Int) {
+        guard amount > 0, multiplier > 1, amount % multiplier == 0 else { return nil }
+        self.amount = amount
+        self.multiplier = multiplier
+    }
+
+    public var breakdown: String? {
+        guard multiplier > 1, amount > 0, amount % multiplier == 0 else { return nil }
+        return "$\(amount / multiplier) ×\(multiplier) = $\(amount) (Double Rent)"
+    }
 }
 
 public struct PaymentRequest: Codable, Hashable, Sendable {
@@ -235,6 +254,12 @@ public struct PaymentRequest: Codable, Hashable, Sendable {
     public var reason: String
     public var actionCardId: String
     public var remainingTargetPlayerIds: [PlayerId]?
+    public var rentMultiplier: Int? = nil
+
+    public var rentCharge: RentCharge? {
+        // Old No Mercy states already expose the standalone card in their reason.
+        RentCharge(amount: amount, multiplier: rentMultiplier ?? (reason.hasPrefix("Double Rent (") ? 2 : 1))
+    }
 }
 
 public struct PendingDeal: Codable, Hashable, Sendable {
@@ -248,6 +273,9 @@ public struct PendingRent: Codable, Hashable, Sendable {
     public var actionCardId: String
     public var color: PropertyColor
     public var amount: Int
+    public var rentMultiplier: Int? = nil
+
+    public var rentCharge: RentCharge? { RentCharge(amount: amount, multiplier: rentMultiplier ?? 1) }
 }
 
 public struct PendingDebtCard: Codable, Hashable, Sendable {
@@ -364,6 +392,18 @@ public enum PendingInteraction: Hashable, Sendable {
         case .dealBreaker(let payload): self = .dealBreaker(payload)
         case .rent(let payload): self = .rent(payload)
         case .noMercy(let payload): self = .noMercy(payload)
+        }
+    }
+}
+
+public extension PendingInteraction {
+    var rentCharge: RentCharge? {
+        switch self {
+        case .rent(let rent): rent.rentCharge
+        case .payment(let payment): payment.rentCharge
+        case .counter(let request):
+            if case .payment(let payment) = request.effect { payment.rentCharge } else { nil }
+        default: nil
         }
     }
 }
