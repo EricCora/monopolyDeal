@@ -144,12 +144,20 @@ final class GameplayUITests: XCTestCase {
         XCTAssertNotNil(previous)
         effects.tap()
         XCTAssertNotEqual(effects.value as? String, previous)
+        let settingsShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        settingsShot.name = "In-match Settings"
+        settingsShot.lifetime = .keepAlways
+        add(settingsShot)
         done.tap()
 
         // Closing settings keeps the current draw and lets the same player end their turn.
         XCTAssertTrue(pass.waitForExistence(timeout: 5))
         XCTAssertFalse(draw.exists)
         XCTAssertFalse(reveal.exists)
+        let resumedShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        resumedShot.name = "Same turn after closing Settings"
+        resumedShot.lifetime = .keepAlways
+        add(resumedShot)
         pass.tap()
         // The turn may require a discard first; either way the next player sees a shield.
         XCTAssertTrue(reveal.waitForExistence(timeout: 5) || app.buttons["chooser.0"].exists)
