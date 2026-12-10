@@ -4,6 +4,7 @@ import { randomBotName } from '../../../src/ai/botNames.ts';
 import { chooseMonteCarloAction } from '../../../src/ai/rollout.ts';
 import { actionRevealedDeckCards, appendTurnSnapshot } from '../../../src/engine/undoPolicy.ts';
 import { actionAsRecorded } from '../../../src/engine/drawPick.ts';
+import { recordMatchAction } from '../../../src/stats/matchActions.ts';
 import {
   applyAction,
   createGame,
@@ -74,6 +75,8 @@ const MAX_SPECTATORS = 8;
 const SPECTATOR_STALE_MS = 10 * 60_000;
 /** How long a bot seems to think before it moves for a dropped seat. */
 const BOT_SEAT_DELAY_MS = 1_500;
+/** Allow time for a reload or Wi-Fi switch before a bot takes a human move. */
+const BOT_FILL_GRACE_MS = 15_000;
 /** Long enough that a bot-played seat can always come back while the room is open. */
 const BOT_SEAT_RECLAIM_MS = 7 * 24 * 60 * 60_000;
 /** A turn-by-turn room has no presence to track, and lasts for weeks. */
@@ -103,6 +106,7 @@ interface RoomParticipant {
   connected: boolean;
   connectionState: 'connected' | 'disconnected' | 'reconnecting' | 'timed_out';
   disconnectedAt: number | null;
+  botActedSinceDisconnect?: boolean;
   lastSeenAt: number;
   reconnectDeadlineMs: number;
   ready: boolean;
@@ -394,6 +398,7 @@ function touchPlayer(player: RoomParticipant): void {
   player.connected = true;
   player.connectionState = 'connected';
   player.disconnectedAt = null;
+  player.botActedSinceDisconnect = false;
   player.lastSeenAt = now;
   player.reconnectDeadlineMs = now + RECONNECT_WINDOW_MS;
 }
@@ -609,13 +614,14 @@ function markDisconnected(room: MultiplayerRoom, player: RoomParticipant): void 
   player.connected = false;
   player.connectionState = 'disconnected';
   player.disconnectedAt = now;
+  player.botActedSinceDisconnect = false;
   player.lastSeenAt = now;
   player.reconnectDeadlineMs = now + (room.options?.botFill && room.status !== 'lobby' ? BOT_SEAT_RECLAIM_MS : RECONNECT_WINDOW_MS);
   delete room.typingByPlayerId[player.id];
   appendActivity(
     room,
     'connection',
-    room.options?.botFill && room.status === 'active' ? `${player.name} disconnected. A bot is playing their seat.` : `${player.name} disconnected.`,
+    `${player.name} disconnected.`,
     { playerId: player.id },
   );
   applyDisconnectPauseState(room, player.id);
@@ -1082,7 +1088,7 @@ function beginReplayLog(room: MultiplayerRoom, fromCheckpoint: boolean): void {
 }
 
 /** Applies a legal action to the game, for a player or for the bot acting in their place. */
-function applyGameAction(room: MultiplayerRoom, game: GameState, action: Action): void {
+function applyGameAction(room: MultiplayerRoom, game: GameState, action: Action, automated = false): void {
   const playerId = action.playerId;
   const shouldSnapshot = isReversibleActionType(action.type) && getNextPrompt(game).playerId === playerId;
   if (shouldSnapshot) {
@@ -1094,6 +1100,7 @@ function applyGameAction(room: MultiplayerRoom, game: GameState, action: Action)
   if (result.error) {
     throw new Error(result.error.code);
   }
+  recordMatchAction(result.state, action, result.events, automated);
   room.game = result.state;
   // Every draw is logged with the cards it took, so nobody can tell a chosen draw from a replay.
   room.replayLog?.actions.push(actionAsRecorded(game, result.state, action));
@@ -1126,8 +1133,12 @@ export function nextRoomAutomation(room: MultiplayerRoom): RoomAutomation | null
   if (!room.players.some((player) => player.connected && !player.isBot)) return null;
   const playerId = getNextPrompt(game).playerId;
   const seat = findPlayer(room, playerId);
-  if (seat?.isBot || (room.options?.botFill && seat && !seat.connected)) {
-    return { at: (room.turnClock?.playerId === playerId ? room.turnClock.startedAt : nowMs()) + BOT_SEAT_DELAY_MS, playerId, reason: 'bot_seat' };
+  const botPaceAt = (room.turnClock?.playerId === playerId ? room.turnClock.startedAt : game.updatedAt) + BOT_SEAT_DELAY_MS;
+  if (seat?.isBot) return { at: botPaceAt, playerId, reason: 'bot_seat' };
+  if (room.options?.botFill && seat && !seat.connected) {
+    // The turn may already be old when a player reloads. A speed deadline cannot skip rejoin grace.
+    const graceEndsAt = (seat.disconnectedAt ?? seat.lastSeenAt) + BOT_FILL_GRACE_MS;
+    return { at: Math.max(graceEndsAt, botPaceAt), playerId, reason: 'bot_seat' };
   }
   if (room.turnClock?.playerId === playerId && room.turnClock.deadlineMs) {
     return { at: room.turnClock.deadlineMs, playerId, reason: 'timer' };
@@ -1164,7 +1175,7 @@ export function playTurnRoomBots(room: MultiplayerRoom): void {
     if (legal.length === 0) return;
     // The function has a hard time limit, so a long run of hard moves finishes on easy ones.
     const difficulty = nowMs() - startedAt < 6_000 ? seatBotDifficulty(room, seat) : 'easy';
-    applyGameAction(room, game, chooseBotAction(game, playerId, legal, difficulty));
+    applyGameAction(room, game, chooseBotAction(game, playerId, legal, difficulty), true);
     commitMutation(room);
   }
 }
@@ -1181,10 +1192,14 @@ export function runRoomAutomation(room: MultiplayerRoom, now = nowMs()): boolean
   if (legal.length === 0) return false;
   const seat = findPlayer(room, next.playerId);
   const action = chooseBotAction(game, next.playerId, legal, next.reason === 'bot_seat' && seat ? seatBotDifficulty(room, seat) : 'easy');
+  applyGameAction(room, game, action, true);
+  if (next.reason === 'bot_seat' && seat && !seat.isBot && !seat.connected && !seat.botActedSinceDisconnect) {
+    seat.botActedSinceDisconnect = true;
+    appendActivity(room, 'system', `A bot played for ${seat.name}.`, { playerId: seat.id });
+  }
   if (next.reason === 'timer') {
     appendActivity(room, 'system', `Time ran out, so a bot moved for ${playerDisplayName(room, next.playerId)}.`, { playerId: next.playerId });
   }
-  applyGameAction(room, game, action);
   commitMutation(room);
   // Still the same player's decision: the next step of a timed-out turn comes straight after.
   if (next.reason === 'timer' && room.turnClock?.playerId === next.playerId && room.turnClock.deadlineMs) {
@@ -1504,6 +1519,7 @@ export function reconnectRoom(room: MultiplayerRoom, playerId: PlayerId, session
   const now = nowMs();
   assertReconnectWindowOpen(player, now);
   const wasConnected = player.connected;
+  const botPlayed = player.botActedSinceDisconnect === true;
   const previousHostId = room.hostPlayerId;
   touchRoomPlayer(room, player);
   if (!wasConnected) {
@@ -1520,7 +1536,7 @@ export function reconnectRoom(room: MultiplayerRoom, playerId: PlayerId, session
   }
   resolveDisconnectPauseStateAfterReconnect(room);
   if (!wasConnected && room.options?.botFill && room.status === 'active') {
-    appendActivity(room, 'connection', `${player.name} took their seat back from the bot.`, { playerId: player.id });
+    if (botPlayed) appendActivity(room, 'connection', `${player.name} took their seat back from the bot.`, { playerId: player.id });
     room.revision += 1;
     syncTurnClock(room, true);
   }
@@ -2169,7 +2185,7 @@ function roomViewExtras(room: MultiplayerRoom): Partial<MultiplayerRoomView> {
     turnClock: room.turnClock ?? undefined,
     series: room.series ?? undefined,
     botSeatIds: room.options?.botFill && room.status === 'active'
-      ? room.players.filter((player) => !player.connected && !player.isBot).map((player) => player.id)
+      ? room.players.filter((player) => !player.connected && !player.isBot && player.botActedSinceDisconnect).map((player) => player.id)
       : [],
     spectatorCount: room.spectators?.length ?? 0,
     turnBased: room.turnBased === true,

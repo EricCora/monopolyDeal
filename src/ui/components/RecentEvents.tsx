@@ -7,6 +7,7 @@ import { PlayerAvatar } from '../table/tablePieces';
 interface RecentEventsProps {
   events: GameEvent[];
   playerNames: string[];
+  playerNamesById?: Readonly<Record<string, string>>;
   /** The game is over, so no turn is still being played. */
   finished?: boolean;
 }
@@ -20,13 +21,16 @@ const FILTERS: { id: LogFilter; label: string }[] = [
 
 const TURNS_PER_PAGE = 8;
 
-function EntryText({ entry }: { entry: LogEntry }) {
-  if (!entry.actor) return <>{entry.message}</>;
-  return <><strong>{entry.actor}</strong>{entry.message.slice(entry.actor.length)}</>;
+function EntryText({ entry, playerNamesById }: { entry: LogEntry; playerNamesById?: Readonly<Record<string, string>> }) {
+  const automatedFor = entry.automatedForPlayerId && playerNamesById?.[entry.automatedForPlayerId];
+  return <>
+    {entry.automatedForPlayerId ? <strong>{automatedFor ? `Bot for ${automatedFor}` : 'Bot move'}: </strong> : null}
+    {entry.actor ? <><strong>{entry.actor}</strong>{entry.message.slice(entry.actor.length)}</> : entry.message}
+  </>;
 }
 
 /** The game so far, one card per turn, newest first. */
-export function RecentEvents({ events, playerNames, finished = false }: RecentEventsProps) {
+export function RecentEvents({ events, playerNames, playerNamesById, finished = false }: RecentEventsProps) {
   const [filter, setFilter] = useState<LogFilter>('all');
   const [visibleTurns, setVisibleTurns] = useState(TURNS_PER_PAGE);
   const turns = useMemo(() => filterLogTurns(buildLogTurns(events, playerNames, finished), filter), [events, filter, finished, playerNames]);
@@ -58,7 +62,7 @@ export function RecentEvents({ events, playerNames, finished = false }: RecentEv
             {turn.entries.map((entry) => (
               <li key={entry.id} className={`tone-${entry.tone}`}>
                 <span className="game-log-icon" aria-hidden="true"><Icon name={entry.icon} /></span>
-                <p><EntryText entry={entry} /></p>
+                <p><EntryText entry={entry} playerNamesById={playerNamesById} /></p>
               </li>
             ))}
           </ol>

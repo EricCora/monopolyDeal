@@ -13,6 +13,7 @@ export interface LogEntry {
   /** Whoever the entry starts with, so the name can stand out. */
   actor: string | null;
   timestamp: number;
+  automatedForPlayerId?: string;
 }
 
 export interface LogTurn {
@@ -104,6 +105,7 @@ export function buildLogTurns(events: GameEvent[], playerNames: string[], finish
       message,
       actor,
       timestamp: event.timestamp,
+      ...(event.automatedForPlayerId ? { automatedForPlayerId: event.automatedForPlayerId } : {}),
       ...describe(event.type),
     });
     if (event.type === 'turn_passed') current = null;

@@ -134,7 +134,8 @@ describe('a bot covering a dropped player', () => {
     expect(seat()?.botDifficulty).toBe('hard');
     setSeatBotDifficulty(target, host.playerId, host.sessionToken, guest.playerId, 'easy');
     expect(seat()?.botDifficulty).toBe('easy');
-    expect(roomView(target, host.playerId, host.sessionToken).botSeatIds).toEqual([guest.playerId]);
+    // An offline seat can have a replacement difficulty while still in reconnect grace.
+    expect(roomView(target, host.playerId, host.sessionToken).botSeatIds).toEqual([]);
   });
 });
 

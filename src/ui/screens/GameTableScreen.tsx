@@ -1814,7 +1814,11 @@ export function GameTableScreen({
             <button type="button" className="icon-button" aria-label="Close game log" onClick={() => setLogOpen(false)}><Icon name="close" /></button>
           </header>
           <div className="table-details-body">
-            <RecentEvents events={game.history} playerNames={game.players.map((player) => player.name)} />
+            <RecentEvents
+              events={game.history}
+              playerNames={game.players.map((player) => player.name)}
+              playerNamesById={Object.fromEntries(game.players.map((player) => [player.id, player.name]))}
+            />
             <details className="table-details-more">
             <summary>Turn Details</summary>
             {turnPriorityNotice ? (
