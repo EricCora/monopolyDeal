@@ -408,6 +408,8 @@ export function loadDailyChallenge(): DailyChallengeV1 {
       completed: Boolean(parsed.completed),
       attempts: parseNonNegative(parsed.attempts),
       bestTurnCount: parsed.bestTurnCount == null ? null : Math.max(1, parseNonNegative(parsed.bestTurnCount)),
+      ...(typeof parsed.bestWinTurnCount === 'number' && Number.isSafeInteger(parsed.bestWinTurnCount) && parsed.bestWinTurnCount > 0
+        ? { bestWinTurnCount: parsed.bestWinTurnCount } : {}),
     });
   } catch {
     return defaultDailyChallenge();

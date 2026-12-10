@@ -1,4 +1,5 @@
 import type { Action, GameState } from '../engine/types';
+import type { MatchMode } from '../ui/experience';
 
 // Finished games, kept so they can be watched again. Each is an opening state and its moves,
 // which rebuild the game exactly because the engine is deterministic.
@@ -16,6 +17,8 @@ export interface StoredReplay extends GameReplayLog {
   id: string;
   endedAt: number;
   title: string;
+  mode?: MatchMode;
+  turnBased?: boolean;
 }
 
 export function loadReplays(): StoredReplay[] {

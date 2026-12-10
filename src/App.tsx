@@ -50,13 +50,15 @@ import {
   type SavedGameV1,
   type UiPreferencesV1,
 } from './persistence/storage';
-import { findAutoResumeEntry, loadRecoveryEntries } from './persistence/multiplayerRecovery';
+import { canResumeFromHome, findAutoResumeEntry, loadRecoveryEntries } from './persistence/multiplayerRecovery';
 import {
   achievementLabel,
   applyMatchToAchievementState,
   applyMatchToDailyChallenge,
   applyMatchToLifetime,
   buildMatchRecord,
+  bestDailyWin,
+  todayDay,
   createDevStatsFixture,
   defaultAchievementState,
   defaultDailyChallenge,
@@ -93,6 +95,7 @@ import { orderRentChoices } from './ui/table/rentChoices';
 import { paymentCardValue, paymentSelection } from './ui/paymentSelection';
 import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameReplayLog } from './persistence/replays';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
+import { isTurnRoomCode } from './network/roomRouting';
 import { HomeScreen } from './ui/screens/HomeScreen';
 import { WinningPlayReveal } from './ui/components/WinningPlayReveal';
 import { FinalPlayActions, FinalPlayView } from './features/finalPlay/FinalPlayView';
@@ -357,7 +360,7 @@ function App() {
   const [localMatch, setLocalMatch] = useState<LocalMatchOptions>(NO_MATCH_OPTIONS);
   const [localClock, setLocalClock] = useState<{ playerId: string; startedAt: number; deadlineMs: number | null } | null>(null);
   const [newUnlocks, setNewUnlocks] = useState<string[]>([]);
-  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; local?: boolean; resumeIndex?: number } | null>(null);
+  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; local?: boolean; resumeIndex?: number } | null>(null);
   const replayLogRef = useRef<GameReplayLog | null>(null);
   /** Log length when each undo snapshot was taken, so undo can rewind the log too. */
   const replayMarksRef = useRef<number[]>([]);
@@ -492,6 +495,8 @@ function App() {
   const homePanel = useMemo(() => (screen === 'home'
     ? selectHomePanel({ activeGame: homeActiveGame?.state ?? null, history, daily: dailyChallenge, dailyEnabled: uiPreferences.experimental.dailyChallenges })
     : null), [screen, homeActiveGame, history, dailyChallenge, uiPreferences.experimental.dailyChallenges]);
+  const dailyBestWin = useMemo(() => bestDailyWin(dailyChallenge, history), [dailyChallenge, history]);
+  const displayedDaily = { ...dailyChallenge, bestWinTurnCount: dailyBestWin };
   const currentGameId = game ? gameIdentity(game) : null;
   const isPaused = isRetry ? retryPaused : Boolean(game && uiPreferences.gamePaused && uiPreferences.pausedGameId === currentGameId);
   const reduceCelebrationEffects = uiPreferences.reducedEffects;
@@ -1064,6 +1069,8 @@ function App() {
           id: onlineRecord.id,
           endedAt: onlineRecord.endedAt,
           title: `${winnerName} won in ${onlineRecord.turnCount} turns`,
+          mode: 'live_online',
+          turnBased: multiplayerRoomView.turnBased,
         }))
         .catch(() => undefined);
     }
@@ -1360,12 +1367,23 @@ function App() {
     ? ensureTodayDailyChallenge(dailyChallenge, game.createdAt).targetTurns
     : undefined;
 
+  const isCurrentDaily = game && localDailyGoal !== undefined && todayDay(game.createdAt) === todayDay();
+  const postGameDailyOutcome = postGameSummary && localDailyGoal !== undefined ? {
+    reachedGoal: Boolean(game?.players.some((player) => player.id === postGameSummary.winnerId && player.controller !== 'bot'))
+      && postGameSummary.turnCount <= localDailyGoal,
+    targetTurns: localDailyGoal,
+    attempts: isCurrentDaily ? dailyChallenge.attempts : undefined,
+    bestWinTurnCount: isCurrentDaily ? dailyBestWin : undefined,
+    isToday: Boolean(isCurrentDaily),
+  } : undefined;
+
   const resumeGame = () => {
     const saved = loadActiveGame();
     if (!saved) {
       setError('No active saved game found.');
       return;
     }
+    setLocalMatchMode(saved.matchMode ?? 'hot_seat');
     if (isGameOver(saved.gameState).done) {
       const loadedLifetime = loadLifetimeStats();
       setLifetime(loadedLifetime);
@@ -1376,7 +1394,6 @@ function App() {
       clearActiveGame();
       return;
     }
-    setLocalMatchMode(saved.matchMode ?? 'hot_seat');
     openGame(saved.gameState);
   };
 
@@ -1386,6 +1403,7 @@ function App() {
       setError('Saved slot no longer exists.');
       return;
     }
+    setLocalMatchMode(slot.matchMode ?? 'hot_seat');
     if (isGameOver(slot.gameState).done) {
       const loadedLifetime = loadLifetimeStats();
       setLifetime(loadedLifetime);
@@ -1395,7 +1413,6 @@ function App() {
       setError(null);
       return;
     }
-    setLocalMatchMode(slot.matchMode ?? 'hot_seat');
     openGame(slot.gameState);
   };
 
@@ -1512,7 +1529,8 @@ function App() {
         ...replayLogRef.current,
         id: matchId,
         endedAt: nextState.updatedAt,
-        title: `${winnerName === 'You' ? 'You' : winnerName} won in ${nextState.turnCount} turns`,
+        title: `${winnerName} won in ${nextState.turnCount} turns`,
+        mode: localMatchMode,
       });
     }
     saveActiveReplay(null);
@@ -2373,12 +2391,22 @@ function App() {
         <HomeScreen
           error={error}
           showDailyChallenge={uiPreferences.experimental.dailyChallenges}
-          dailyChallenge={dailyChallenge}
+          dailyChallenge={displayedDaily}
           showAchievements={uiPreferences.experimental.achievements}
           achievementSummary={{ unlocked: unlockedAchievements.length, total: 4 }}
           showMultiplayer={true}
           activeGame={homeActiveGame}
           panel={homePanel}
+          roomResume={canResumeFromHome(multiplayerRecoveryEntry) ? {
+            code: multiplayerRecoveryEntry.roomCode,
+            mode: isTurnRoomCode(multiplayerRecoveryEntry.roomCode) ? 'Turn-by-turn' : 'Live',
+            deadlineMs: multiplayerRecoveryEntry.reconnectDeadlineMs,
+            onResume: () => {
+              if (!canResumeFromHome(multiplayerRecoveryEntry)) return;
+              setScreen('multiplayer');
+              void resumeStoredMultiplayerRoom();
+            },
+          } : undefined}
           reducedEffects={uiPreferences.reducedEffects || prefersReducedMotion}
           onOpenRules={() => setShowRulesDrawer(true)}
           onNewGame={openHotSeatSetup}
@@ -2559,7 +2587,7 @@ function App() {
                     : 'Gameplay is paused by the host.'
           }
           disconnectDeadlineMs={multiplayerDisconnectDeadlineMs}
-          connectionStatusLabel={multiplayerConnectionLabel(multiplayerConnectionState, multiplayerPushState)}
+          connectionStatusLabel={multiplayerConnectionLabel(multiplayerConnectionState, multiplayerRoomView.turnBased ? 'disabled' : multiplayerPushState)}
           multiplayerConnectionState={multiplayerConnectionState}
           multiplayerConnectionUiState={multiplayerConnectionUiState}
           multiplayerPushState={multiplayerPushState}
@@ -2618,7 +2646,7 @@ function App() {
           onWatchReplay={multiplayerRoomView.replayAvailable && multiplayerSession ? () => {
             void fetchMultiplayerReplay(multiplayerSession, multiplayerApiBase)
               .then((log) => {
-                setReplayView({ log, returnTo: 'multiplayer' });
+                setReplayView({ log, returnTo: 'multiplayer', mode: 'live_online', turnBased: multiplayerRoomView.turnBased });
                 setScreen('replay');
               })
               .catch(() => setMultiplayerError('Could not load the replay. Please try again.'));
@@ -2779,6 +2807,8 @@ function App() {
         <ReplayScreen
           log={replayView.log}
           resumeIndex={replayView.resumeIndex}
+          matchMode={replayView.mode}
+          turnBased={replayView.turnBased}
           onRetry={replayView.local ? startRetry : undefined}
           reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
           onClose={() => {
@@ -2794,10 +2824,17 @@ function App() {
           lifetime={lifetime}
           growthMetrics={growthMetrics}
           unlockedAchievements={unlockedAchievements}
-          dailyChallenge={dailyChallenge}
+          dailyChallenge={displayedDaily}
           replays={loadReplays()}
           onWatchReplay={(replay) => {
-            setReplayView({ log: replay, returnTo: 'stats', local: history.some((match) => match.id === replay.id && match.surface === 'local') });
+            const match = history.find((entry) => entry.id === replay.id);
+            setReplayView({
+              log: replay,
+              returnTo: 'stats',
+              mode: replay.mode ?? match?.mode,
+              turnBased: replay.turnBased ?? (match?.roomCode ? isTurnRoomCode(match.roomCode) : undefined),
+              local: match?.surface === 'local',
+            });
             setScreen('replay');
           }}
           onBack={() => setScreen('home')}
@@ -2873,14 +2910,20 @@ function App() {
           titleRef={postGameTitleRef}
           formatDuration={formatDuration}
           onToggleReduceEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
-          onStartRematch={startRematch}
+          dailyOutcome={postGameDailyOutcome}
+          onStartRematch={postGameDailyOutcome ? () => {
+            startDailyChallengeMatch();
+            setIsSharing(false);
+            setShareStatus(null);
+            recordGrowthMetric('rematch_started');
+          } : startRematch}
           finalPlayActions={localFinalPlay ? (
             <FinalPlayActions replay={localFinalPlay} onWatch={() => setFinalPlay(localFinalPlay)} />
           ) : undefined}
           series={localMatch.series}
           newUnlocks={newUnlocks}
           onWatchReplay={replayLogRef.current ? () => {
-            setReplayView({ log: replayLogRef.current as GameReplayLog, returnTo: 'game_over', local: true });
+            setReplayView({ log: replayLogRef.current as GameReplayLog, returnTo: 'game_over', mode: localMatchMode, local: true });
             setScreen('replay');
           } : undefined}
           onShareImage={() => void sharePostGameImage()}

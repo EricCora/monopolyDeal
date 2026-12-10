@@ -175,6 +175,7 @@ interface GameTableScreenProps {
   flightKey?: number;
   /** Replays swap the action bar and hand controls for these. */
   replayBar?: (openLog: () => void) => ReactNode;
+  replayLabel?: string;
   onPauseToggle: () => void;
   /** Leaves the results for the room, where chat and the next game's setup are. */
   onBackToLobby?: () => void;
@@ -526,6 +527,7 @@ export function GameTableScreen({
   onWatchReplay,
   flightKey,
   replayBar,
+  replayLabel,
   onPauseToggle,
   onBackToLobby,
   onSetBotDifficulty,
@@ -759,7 +761,7 @@ export function GameTableScreen({
     return { title: 'Main Step Active', detail: `${activePlayerName} can make ${playsRemaining} more ${playsRemaining === 1 ? 'play' : 'plays'} this turn.`, tone: 'info' };
   }, [disconnectCountdownText, activePlayerName, discardOverLimitCount, game.players, isPaused, mainPhaseExhausted, maxPlaysPerTurn, over.done, pauseReasonText, pendingPayment, playsRemaining, prompt.kind, winnerName]);
   const dailyGoalText = dailyGoal === undefined ? null : `Daily goal: win by turn ${dailyGoal}`;
-  const matchModeLabel = isRetry ? 'Retry Practice' : getMatchModeDefinition(matchMode).tableKicker;
+  const matchModeLabel = isRetry ? 'Retry Practice' : isTurnBased ? 'Turn-by-turn' : getMatchModeDefinition(matchMode).tableKicker;
   const leaveLabel = isRetry ? 'Back to Replay' : 'Back to Menu';
   const shieldPlayerName = game.players.find((player) => player.id === prompt.playerId)?.name ?? prompt.playerId;
 
@@ -1028,15 +1030,16 @@ export function GameTableScreen({
   const rejoinWindowLabel = hasDisconnectDeadline ? `${disconnectSecondsRemaining}s left` : reconnectBlockingState ? 'Recovering' : 'Standing by';
   const roomWatchSummaryItems = isMultiplayer && isMultiplayerChatOpen
     ? [
-        { id: 'connection', label: 'Connection', value: connectionStatusLabel ?? 'Connected' },
+        { id: 'connection', label: 'Connection', value: isTurnBased ? 'Turn-by-turn' : connectionStatusLabel ?? 'Connected' },
         { id: 'remote-seats', label: 'Remote Seats', value: String(multiplayerRemoteSeatCount) },
-        { id: 'rejoin-window', label: 'Rejoin Window', value: rejoinWindowLabel },
+        { id: 'rejoin-window', label: 'Rejoin Window', value: isTurnBased ? 'Seat held between turns' : rejoinWindowLabel },
       ]
     : [];
 
   // Top bar text
   const currentPlayer = game.players[game.currentPlayerIndex];
-  const turnTitle = currentPlayer.id === viewerId && !replayBar ? 'Your turn' : `${currentPlayer.name}'s turn`;
+  const yourTurn = replayBar ? currentPlayer.name === 'You' : currentPlayer.id === viewerId;
+  const turnTitle = yourTurn ? 'Your turn' : `${currentPlayer.name}'s turn`;
   const variantLabel = variant === 'no_mercy' ? 'No Mercy' : 'Classic';
   const seriesScore = series
     ? ` · Game ${series.gameNumber} · ${game.players.map((player) => series.wins[player.id] ?? 0).join('–')}`
@@ -1045,7 +1048,8 @@ export function GameTableScreen({
   const compactTurnSubtitle = isRetry ? 'Retry Practice' : series ? `Game ${series.gameNumber}` : `${winCompleteSets} to win`;
 
   const statusText = (() => {
-    if (over.done) return winnerName ? `${winnerName} won the match.` : 'Match complete.';
+    if (over.done) return winnerName ? (winnerName === 'You' ? 'You won the match.' : `${winnerName} won the match.`) : 'Match complete.';
+    if (replayBar) return promptKindLabel(prompt.kind);
     if (rentContext) {
       const label = rentContextLabel(rentContext);
       if (!isViewersPrompt) return `${label} · Waiting for ${activePlayerName}`;
@@ -1495,7 +1499,7 @@ export function GameTableScreen({
       className={`game-table-screen state-${prompt.kind} ${isPaused ? 'is-paused' : ''} ${isMultiplayer ? 'is-live-room' : 'is-local-table'} ${isViewersPrompt ? 'is-your-move' : ''} ${landscape ? 'is-landscape' : ''} ${replayBar ? 'is-replay' : ''}`}
     >
       <h2 className="sr-only">{isMultiplayer ? 'Multiplayer Table' : 'Game Table'}</h2>
-      <p className="sr-only">{matchModeLabel}</p>
+      {replayLabel ? null : <p className="sr-only">{matchModeLabel}</p>}
 
       <header className="table-topbar">
         <div className="table-menu-wrap">
@@ -1576,7 +1580,7 @@ export function GameTableScreen({
           <span className={`connection-pill ${CONNECTION_TONE[multiplayerConnectionState ?? 'connected'] ?? 'is-good'}`}>
             <span className="connection-dot" aria-hidden="true" />
             <span className="sr-only">{`Connection: ${connectionStatusLabel ?? 'Connected'}`}</span>
-            <span aria-hidden="true">{isTurnBased ? 'Turn-by-Turn' : (connectionStatusLabel ?? 'Connected').replace(/^Connected \(Live\)$/, 'Live')}</span>
+            <span aria-hidden="true">{isTurnBased ? 'Turn-by-turn' : (connectionStatusLabel ?? 'Connected').replace(/^Connected \(Live\)$/, 'Live')}</span>
           </span>
           {multiplayerRoomCode ? <span className="room-bar-code">Room {multiplayerRoomCode}</span> : null}
           {isSpectator ? <span className="room-bar-tag">Watching</span> : null}
@@ -1600,7 +1604,7 @@ export function GameTableScreen({
           onClick={() => setLogOpen(true)}
           aria-label={`${statusText}${rentResult ? ` ${rentResult}` : ''}${dailyGoalText ? ` ${dailyGoalText}.` : ''} Open game log`}
         >
-          <span className="table-status-icon"><Icon name={statusIcon(prompt.kind, isViewersPrompt)} /></span>
+          <span className="table-status-icon"><Icon name={statusIcon(prompt.kind, Boolean(replayBar) || isViewersPrompt)} /></span>
           {landscape ? (
             <span className="table-status-turn">
               <TurnBadge turn={game.turnCount} />
@@ -1885,14 +1889,14 @@ export function GameTableScreen({
             />
 
             {isMultiplayer ? (
-              <section className="table-live-pulse" aria-label="Live room pulse">
-                <p className="section-title">Live Room Pulse</p>
+              <section className="table-live-pulse" aria-label={isTurnBased ? 'Turn-by-turn room status' : 'Live room pulse'}>
+                <p className="section-title">{isTurnBased ? 'Turn-by-turn room' : 'Live Room Pulse'}</p>
                 <div className="table-match-meta">
                   {multiplayerRoomCode ? <article className="table-match-chip"><p>Room</p><p>{multiplayerRoomCode}</p></article> : null}
                   {multiplayerSeatPlayer ? <article className="table-match-chip"><p>Seat</p><p>{multiplayerSeatPlayer.name}</p></article> : null}
                   <article className="table-match-chip"><p>Connection</p><p>{connectionStatusLabel ?? 'Connected'}</p></article>
-                  <article className="table-match-chip"><p>Rejoin Window</p><p>{rejoinWindowLabel}</p></article>
-                  <article className="table-match-chip"><p>Updates</p><p>{multiplayerUpdatesLabel(multiplayerPushState)}</p></article>
+                  {isTurnBased ? null : <article className="table-match-chip"><p>Rejoin Window</p><p>{rejoinWindowLabel}</p></article>}
+                  <article className="table-match-chip"><p>Updates</p><p>{isTurnBased ? 'Every 30 seconds while open' : multiplayerUpdatesLabel(multiplayerPushState)}</p></article>
                   <article className="table-match-chip"><p>Remote Seats</p><p>{multiplayerRemoteSeatCount}</p></article>
                 </div>
               </section>

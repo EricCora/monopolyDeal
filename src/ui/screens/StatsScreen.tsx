@@ -77,7 +77,7 @@ export function StatsScreen({ history, lifetime, growthMetrics, unlockedAchievem
           <p className="section-title">Today&apos;s Challenge</p>
           <strong>Win within {dailyChallenge.targetTurns} turns</strong>
           <small>
-            {dailyChallenge.attempts} attempts · Best: {dailyChallenge.bestTurnCount != null ? `${dailyChallenge.bestTurnCount} turns` : 'none yet'} · {dailyChallenge.completed ? 'Done' : 'Not done yet'}
+            {dailyChallenge.attempts} {dailyChallenge.attempts === 1 ? 'attempt' : 'attempts'} · Best win: {dailyChallenge.bestWinTurnCount != null ? `${dailyChallenge.bestWinTurnCount} turns` : 'none recorded'} · {dailyChallenge.completed ? 'Goal completed' : 'Goal not completed'}
           </small>
         </section>
       ) : null}

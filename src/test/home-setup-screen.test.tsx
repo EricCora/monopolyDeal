@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HomeScreen } from '../ui/screens/HomeScreen';
 import { SetupScreen } from '../ui/screens/SetupScreen';
@@ -113,6 +113,25 @@ describe('The home screen', () => {
     fireEvent.click(resume);
     expect(onResumeGame).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: /new game/i })).toBeInTheDocument();
+  });
+
+  it('shows a room shortcut above the past-game recap and hides it when the seat deadline passes', () => {
+    vi.useFakeTimers();
+    try {
+      const onResume = vi.fn();
+      render(<HomeScreen {...props}
+        roomResume={{ code: 'ABCD7', mode: 'Live', deadlineMs: Date.now() + 1_000, onResume }}
+        panel={{ kind: 'recap', recap: { headline: 'Ava wins!', beat: 'Beat you', meta: 'Classic · 11 turns', when: 'Today', sets: ['dark_blue'] } }}
+      />);
+      const shortcut = screen.getByRole('button', { name: /Back to Room.*ABCD7/i });
+      expect(shortcut.compareDocumentPosition(screen.getByRole('region', { name: 'Last game' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.click(shortcut);
+      expect(onResume).toHaveBeenCalledOnce();
+      act(() => vi.advanceTimersByTime(1_001));
+      expect(screen.queryByRole('button', { name: /Back to Room/i })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('recaps the last game and opens the stats', () => {

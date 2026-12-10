@@ -193,6 +193,16 @@ function deadlineLabel(deadlineMs: number): string {
   if (!Number.isFinite(deadlineMs) || deadlineMs <= Date.now()) return 'expired';
   const seconds = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
   if (seconds < 60) return `${seconds}s`;
+  if (seconds >= 86_400) {
+    const days = Math.floor(seconds / 86_400);
+    const hours = Math.floor((seconds % 86_400) / 3_600);
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  }
+  if (seconds >= 3_600) {
+    const hours = Math.floor(seconds / 3_600);
+    const minutes = Math.floor((seconds % 3_600) / 60);
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  }
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
   return `${minutes}m ${remainder}s`;
@@ -823,7 +833,7 @@ export function MultiplayerScreen({
             <div className="multiplayer-room-hero-main">
               <div className="multiplayer-room-heading">
                 <h3>Room {session.roomCode}</h3>
-                {roomView?.turnBased ? <p className="room-kind-note">Turn-by-turn room. It stays open for days, and everyone plays when they&apos;re free.</p> : null}
+                {roomView?.turnBased ? <p className="room-kind-note">Play when you’re free. The room checks for moves every 30 seconds while open; you can also refresh manually.</p> : null}
                 {roomView?.role === 'spectator' ? <p className="room-kind-note">You&apos;re watching. Every hand stays hidden.</p> : null}
                 <div className="multiplayer-status-strip" aria-label="Room connection status">
                   <span className={`multiplayer-status-pill ${connectionTone(connectionState)}`}>
@@ -832,8 +842,8 @@ export function MultiplayerScreen({
                   <span className={`multiplayer-status-pill ${connectionUiTone(connectionUiState)}`}>
                     {connectionUiLabel(connectionUiState)}
                   </span>
-                  <span className={`multiplayer-status-pill ${pushTone(pushState)}`}>
-                    {pushLabel(pushState)}
+                  <span className={`multiplayer-status-pill ${roomIsTurnBased ? 'is-neutral' : pushTone(pushState)}`}>
+                    {roomIsTurnBased ? 'Turn-by-turn' : pushLabel(pushState)}
                   </span>
                 </div>
               </div>
@@ -858,11 +868,11 @@ export function MultiplayerScreen({
               <div className="multiplayer-room-summary">
                 <article className="multiplayer-room-summary-item">
                   <p className="multiplayer-room-summary-label">Session</p>
-                  <p className="multiplayer-room-summary-value">Session: {friendsHub && roomIsTurnBased ? 'Turn-by-turn' : 'Live Online'}{selectedPreset ? ` · ${selectedPreset.label}` : ''}</p>
+                  <p className="multiplayer-room-summary-value">Session: {roomIsTurnBased ? 'Turn-by-turn' : 'Live Online'}{selectedPreset ? ` · ${selectedPreset.label}` : ''}</p>
                 </article>
                 <article className="multiplayer-room-summary-item">
-                  <p className="multiplayer-room-summary-label">Rejoin window</p>
-                  <p className="multiplayer-room-summary-value">Rejoin window: {deadlineLabel(roomView?.reconnectDeadlineMs ?? session.reconnectDeadlineMs)}</p>
+                  <p className="multiplayer-room-summary-label">{roomIsTurnBased ? 'Seat held for' : 'Rejoin window'}</p>
+                  <p className="multiplayer-room-summary-value">{roomIsTurnBased ? 'Seat held for' : 'Rejoin window'}: {deadlineLabel(roomView?.reconnectDeadlineMs ?? session.reconnectDeadlineMs)}</p>
                 </article>
                 <article className="multiplayer-room-summary-item">
                   <p className="multiplayer-room-summary-label">Seat</p>

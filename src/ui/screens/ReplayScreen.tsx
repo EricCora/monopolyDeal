@@ -3,6 +3,7 @@ import { getNextPrompt, type GameState, type TurnPrompt } from '../../engine';
 import { replayPositions, retryTurnStart } from '../../replay/positions';
 import { Icon } from '../components/icons';
 import type { GameReplayLog } from '../../persistence/replays';
+import { getMatchModeDefinition, type MatchMode } from '../experience';
 import { GameTableScreen } from './GameTableScreen';
 
 const SPEEDS = [1, 2, 4];
@@ -10,6 +11,8 @@ const STEP_MS = 1100;
 
 interface ReplayScreenProps {
   log: GameReplayLog;
+  matchMode?: MatchMode;
+  turnBased?: boolean;
   reducedMotion: boolean;
   onClose: () => void;
   resumeIndex?: number;
@@ -19,7 +22,7 @@ interface ReplayScreenProps {
 const noop = () => undefined;
 
 /** Plays a finished game back on the real table, following whoever is deciding at each step. */
-export function ReplayScreen({ log, reducedMotion, onClose, resumeIndex, onRetry }: ReplayScreenProps) {
+export function ReplayScreen({ log, matchMode, turnBased, reducedMotion, onClose, resumeIndex, onRetry }: ReplayScreenProps) {
   const positions = useMemo(() => replayPositions(log), [log]);
   const [index, setIndex] = useState(resumeIndex ?? 0);
   const [playing, setPlaying] = useState(resumeIndex == null);
@@ -39,13 +42,18 @@ export function ReplayScreen({ log, reducedMotion, onClose, resumeIndex, onRetry
   const isPlaying = playing && index < last;
   const retryStart = onRetry && !isPlaying ? retryTurnStart(positions, log.actions.length, index) : null;
 
+  const replaySource = matchMode ? getMatchModeDefinition(matchMode)?.tableKicker : undefined;
+  const replayLabel = turnBased ? 'Turn-by-turn Replay' : `${replaySource ?? 'Match'} Replay`;
+
   return (
     <GameTableScreen
       game={game}
       prompt={prompt}
       flightKey={index}
+      replayLabel={replayLabel}
       replayBar={(openLog) => (
         <div className="replay-bar glass-panel" role="group" aria-label="Replay controls">
+          <strong className="replay-mode">{replayLabel}</strong>
           <div className="replay-buttons">
             <button type="button" className="icon-button" aria-label="Close replay" onClick={onClose}><Icon name="close" /></button>
             <button type="button" className="icon-button" aria-label="Previous move" disabled={index === 0} onClick={() => { setPlaying(false); setIndex((current) => Math.max(current - 1, 0)); }}><Icon name="back" /></button>

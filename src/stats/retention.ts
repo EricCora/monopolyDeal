@@ -95,6 +95,14 @@ export function applyMatchToAchievementState(current: AchievementStateV1, match:
   return next;
 }
 
+/** Older clients could save a loss as their best, so recover only wins verified in history. */
+export function bestDailyWin(challenge: DailyChallengeV1, history: MatchRecordV1[]): number | undefined {
+  const wins = history.filter((match) => match.mode === 'daily_challenge'
+    && match.viewerWon === true && todayDay(match.startedAt) === challenge.day).map((match) => match.turnCount);
+  if (challenge.bestWinTurnCount !== undefined) wins.push(challenge.bestWinTurnCount);
+  return wins.length > 0 ? Math.min(...wins) : undefined;
+}
+
 export function applyMatchToDailyChallenge(current: DailyChallengeV1, match: MatchRecordV1): DailyChallengeV1 {
   // Only the game started as today's daily counts toward it, as on iOS.
   if (match.mode !== 'daily_challenge' || todayDay(match.startedAt) !== current.day) return current;
@@ -103,8 +111,9 @@ export function applyMatchToDailyChallenge(current: DailyChallengeV1, match: Mat
   if (next.bestTurnCount == null || match.turnCount < next.bestTurnCount) {
     next.bestTurnCount = match.turnCount;
   }
-  if (match.turnCount <= next.targetTurns && didViewerWin(match)) {
-    next.completed = true;
+  if (match.viewerWon === true) {
+    next.bestWinTurnCount = Math.min(next.bestWinTurnCount ?? Infinity, match.turnCount);
+    if (match.turnCount <= next.targetTurns) next.completed = true;
   }
   return next;
 }

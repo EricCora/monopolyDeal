@@ -64,6 +64,8 @@ export interface DailyChallengeV1 {
   completed: boolean;
   attempts: number;
   bestTurnCount: number | null;
+  /** Unlike the legacy bestTurnCount, this only records confirmed wins. */
+  bestWinTurnCount?: number;
 }
 
 export type GrowthMetricEvent =

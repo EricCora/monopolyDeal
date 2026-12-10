@@ -21,6 +21,7 @@ interface PostGameScreenProps {
   formatDuration: (seconds: number) => string;
   onToggleReduceEffects: (enabled: boolean) => void;
   onStartRematch: () => void;
+  dailyOutcome?: { reachedGoal: boolean; targetTurns: number; attempts?: number; bestWinTurnCount?: number; isToday: boolean };
   series?: { bestOf: number; wins: Record<string, number>; gameNumber: number; winnerId?: string } | null;
   newUnlocks?: string[];
   finalPlayActions?: import('react').ReactNode;
@@ -63,6 +64,7 @@ export function PostGameScreen({
   formatDuration,
   onToggleReduceEffects,
   onStartRematch,
+  dailyOutcome,
   series = null,
   newUnlocks = [],
   finalPlayActions,
@@ -77,18 +79,30 @@ export function PostGameScreen({
   const [timelineIndex, setTimelineIndex] = useState(() => Math.max(0, timelineEvents.length - 1));
   const timelineEvent = timelineEvents[timelineIndex] ?? null;
   const winner = postGameSummary.winnerName;
+  const defeat = !!game?.players.some((player) => player.id === postGameSummary.winnerId && player.controller === 'bot');
+  const celebrate = celebrationEnabled && !defeat;
 
   return (
-    <section className={`menu-screen postgame-panel card-enter ${celebrationEnabled ? 'has-celebration' : ''}`} aria-labelledby="postgame-title">
-      {celebrationEnabled ? <Confetti /> : null}
+    <section className={`menu-screen postgame-panel card-enter ${celebrate ? 'has-celebration' : ''} ${defeat ? 'is-defeat' : ''}`} aria-labelledby="postgame-title">
+      {celebrate ? <Confetti /> : null}
 
       <header className="postgame-hero">
-        <span className="postgame-trophy" aria-hidden="true"><Icon name="trophy" /></span>
+        {defeat ? <span className="postgame-defeat-icon" aria-hidden="true"><Icon name="flag" /></span>
+          : <span className="postgame-trophy" aria-hidden="true"><Icon name="trophy" /></span>}
         <h2 id="postgame-title" ref={titleRef} tabIndex={-1}>
-          {winner === 'You' ? 'You win!' : `${winner ?? 'Unknown Player'} Wins!`}
+          {defeat ? 'Defeat' : winner === 'You' ? 'You win!' : `${winner ?? 'Unknown Player'} Wins!`}
         </h2>
+        {defeat && winner ? <p className="postgame-meta">{winner} won the match.</p> : null}
         <p className="postgame-meta">{plural(postGameSummary.turnCount, 'turn')} · {formatDuration(postGameSummary.durationSec)}</p>
       </header>
+
+      {dailyOutcome ? (
+        <section className="glass-panel postgame-daily-goal" aria-label="Daily Deal outcome">
+          <h3>{dailyOutcome.reachedGoal ? 'Daily goal completed' : 'Daily goal missed'}</h3>
+          <p>{plural(postGameSummary.turnCount, 'turn')} played · Goal: win by turn {dailyOutcome.targetTurns}</p>
+          {dailyOutcome.attempts !== undefined ? <p>{plural(dailyOutcome.attempts, 'attempt')} today · Best win: {dailyOutcome.bestWinTurnCount === undefined ? 'none recorded' : plural(dailyOutcome.bestWinTurnCount, 'turn')}</p> : null}
+        </section>
+      ) : null}
 
       {series ? (
         <p className="series-score postgame-series">
@@ -144,7 +158,7 @@ export function PostGameScreen({
       </section>
 
       <div className="postgame-actions">
-        <button type="button" className="primary-button postgame-primary-action" onClick={onStartRematch} disabled={!game}>{series && !series.winnerId ? 'Next Game' : 'Play Rematch'}</button>
+        <button type="button" className="primary-button postgame-primary-action" onClick={onStartRematch} disabled={!game}>{dailyOutcome ? (!dailyOutcome.isToday ? 'Play Today’s Deal' : dailyOutcome.reachedGoal ? 'Play Again' : 'Try Again') : series && !series.winnerId ? 'Next Game' : 'Play Rematch'}</button>
         {finalPlayActions}
         {onWatchReplay ? (
           <button type="button" className="secondary-button" onClick={onWatchReplay}><Icon name="pass_go" /> Watch Replay</button>
