@@ -2,6 +2,10 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-10: Keep iOS in-match Settings to device preferences
+
+Open Settings from the game menu without leaving the table, changing the match's rules, pausing a room, or bypassing Pass & Play handoff. Match setup, developer and data controls remain in Home Settings.
+
 ## 2026-12-08: Verify shuts down only its own simulators, and keeps one with an AgentRunner lease
 Other sessions share this Mac's simulators (other agents, Claude's simulator panel, Xcode). Before this, `shutdownOtherSimulators` stopped every booted simulator on the Mac, and `keepSimulatorBriefly` left a detached timer that shut the kept device down 10 minutes later even if another session had started using it. Now verify shuts a device down only if it booted it (in this run, or in an earlier run whose keep hasn't ended, recorded in `simulators-owned.json`) and no other session holds a keep lease on it. The keep is an `ar sims keep` lease. When the lease ends, AgentRunner's simulator reaper shuts the idle device down after about 10 more minutes, once nothing is using it. That is slower than the old timer, but the reaper can tell when another session is using the device. `MD_SIM_KEEP_MINUTES=0` still shuts verify's own device down at once. Without AgentRunner there is no reaper, so verify shuts it down at once. Tests: `src/test/verify-sim-ownership.test.ts`.
 

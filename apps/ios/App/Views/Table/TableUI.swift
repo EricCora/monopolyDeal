@@ -50,6 +50,7 @@ final class TableUI {
     var inspectedOpponent: PlayerId?
     var showLog = false
     var showRules = false
+    var showSettings = false
     var showSaves = false
     var showMenu = false
     var showDiscards = false

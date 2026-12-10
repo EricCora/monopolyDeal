@@ -181,6 +181,18 @@ struct TableView: View {
                 .presentationDetents([.large])
                 .presentationBackground(.ultraThinMaterial)
         }
+        .sheet(isPresented: $ui.showSettings) {
+            NavigationStack {
+                SettingsView(duringGame: true)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { ui.showSettings = false }
+                                .accessibilityIdentifier("table.settings.done")
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+        }
         .sheet(isPresented: $ui.showRules) {
             RulesView()
         }
@@ -477,6 +489,10 @@ struct TableView: View {
                 Button(session.isPaused ? "Resume" : "Pause", systemImage: session.isPaused ? "play.fill" : "pause.fill") {
                     session.togglePause()
                 }
+            }
+            if !session.isReplay {
+                Button("Settings", systemImage: "gear") { ui.showSettings = true }
+                    .accessibilityIdentifier("table.settings")
             }
             Button("Rules", systemImage: "book") { ui.showRules = true }
             Button("Game Log", systemImage: "list.bullet") { ui.showLog = true }

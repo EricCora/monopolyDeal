@@ -125,8 +125,32 @@ final class GameplayUITests: XCTestCase {
         reveal.tap()
         let draw = app.buttons["action.draw"]
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
+        waitForPhoneTableToTurn(app)
         draw.tap()
-        app.buttons["action.pass"].tap()
+        let pass = app.buttons["action.pass"]
+        XCTAssertTrue(pass.waitForExistence(timeout: 5))
+
+        app.buttons["table.menu"].tap()
+        let settings = app.buttons["table.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let done = app.buttons["table.settings.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+
+        let effects = app.switches["settings.reducedEffects"]
+        for _ in 0..<6 where !effects.isHittable { app.swipeUp() }
+        XCTAssertTrue(effects.isHittable)
+        let previous = effects.value as? String
+        XCTAssertNotNil(previous)
+        effects.tap()
+        XCTAssertNotEqual(effects.value as? String, previous)
+        done.tap()
+
+        // Closing settings keeps the current draw and lets the same player end their turn.
+        XCTAssertTrue(pass.waitForExistence(timeout: 5))
+        XCTAssertFalse(draw.exists)
+        XCTAssertFalse(reveal.exists)
+        pass.tap()
         // The turn may require a discard first; either way the next player sees a shield.
         XCTAssertTrue(reveal.waitForExistence(timeout: 5) || app.buttons["chooser.0"].exists)
     }

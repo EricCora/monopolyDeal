@@ -729,10 +729,16 @@ struct SavedGamesView: View {
 // MARK: Settings
 
 struct SettingsView: View {
+    // A match can change device preferences, but not game setup or saved data.
+    private let duringGame: Bool
     @Environment(AppModel.self) private var app
     @State private var confirmClear = false
     @State private var feedback = ""
     @Environment(\.openURL) private var openURL
+
+    init(duringGame: Bool = false) {
+        self.duringGame = duringGame
+    }
 
     private var counters: AchievementState.Counters { app.achievements.counters }
 
@@ -786,6 +792,7 @@ struct SettingsView: View {
             }
             Section("Table") {
                 Toggle("Reduce Effects", isOn: $app.preferences.reducedEffects)
+                    .accessibilityIdentifier("settings.reducedEffects")
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
                         .accessibilityIdentifier("settings.landscape")
@@ -802,29 +809,35 @@ struct SettingsView: View {
                 if app.preferences.coachEnabled {
                     Toggle("Thorough Coach", isOn: $app.preferences.hardCoach)
                 }
-                Toggle("Custom Classic Rules", isOn: $app.preferences.customRulesEnabled)
+                if !duringGame {
+                    Toggle("Custom Classic Rules", isOn: $app.preferences.customRulesEnabled)
+                }
             } header: {
                 Text("Gameplay")
             } footer: {
-                Text("Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.")
+                if !duringGame {
+                    Text("Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.")
+                }
             }
-            Section {
-                TextField("Bugs, ideas, anything", text: $feedback, axis: .vertical)
-                    .lineLimit(3...8)
-                    .accessibilityIdentifier("settings.feedback")
-                Button("Email the Developer") { sendFeedback() }
-                    .disabled(feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } header: {
-                Text("Send Feedback")
-            } footer: {
-                Text("Opens your email app with the message ready to send.")
-            }
-            ReportSettingsSection()
-            Section("Data") {
-                Button("Clear Stats and History", role: .destructive) { confirmClear = true }
-            }
-            Section("About") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            if !duringGame {
+                Section {
+                    TextField("Bugs, ideas, anything", text: $feedback, axis: .vertical)
+                        .lineLimit(3...8)
+                        .accessibilityIdentifier("settings.feedback")
+                    Button("Email the Developer") { sendFeedback() }
+                        .disabled(feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } header: {
+                    Text("Send Feedback")
+                } footer: {
+                    Text("Opens your email app with the message ready to send.")
+                }
+                ReportSettingsSection()
+                Section("Data") {
+                    Button("Clear Stats and History", role: .destructive) { confirmClear = true }
+                }
+                Section("About") {
+                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                }
             }
         }
         .scrollContentBackground(.hidden)

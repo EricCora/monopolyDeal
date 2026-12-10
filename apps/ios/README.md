@@ -17,6 +17,7 @@ Automated tests can't cover touch and feel, so try these on the phone:
 - [ ] **Hand:** tapping, and dragging a card upward to play it, both feel right. Holding spreads the hand, and sliding along it lifts each card so you can read it.
 - [ ] **Bank:** after banking a card, tap your Bank to inspect the full pile. Tap Done to return to the turn in portrait and landscape.
 - [ ] **Haptics and sound:** they fire when you play a card, and the toggles in Settings turn them off.
+- [ ] **In-match Settings:** open Game menu → Settings on the table; change a device preference and tap Done. The same match stays open. Online play is not paused, and Pass & Play still hides the next hand at handoff. Custom rules and data controls stay on Home.
 - [ ] **Hard bot:** the table stays responsive while it thinks, and each move takes no more than a few seconds.
 - [ ] **Pass-and-play:** the next player's hand stays hidden until they tap Show My Hand.
 - [ ] **Interrupted game:** force-quit mid-game. Continue Game brings it back.
