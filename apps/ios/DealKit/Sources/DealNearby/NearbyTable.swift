@@ -196,6 +196,7 @@ public struct NearbyTable: Codable, Hashable, Sendable {
         guard !isPaused else { return .paused }
         guard action.playerId == seatId else { return .notYourMove }
         if let expected, expected != revision { return .stale }
+        let action = automated ? Engine.liveAutomationAction(game, action) : action
         let takeSnapshot = Engine.reversibleActionTypes.contains(action.type) && Engine.nextPrompt(game).playerId == seatId
         let result = Engine.applyLiveAction(game, action)
         if let error = result.error { return .rule(error.message) }

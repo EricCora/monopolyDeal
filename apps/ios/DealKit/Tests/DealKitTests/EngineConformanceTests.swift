@@ -8,6 +8,10 @@ import XCTest
 ///   DEAL_DUMP_GAME=<game> DEAL_DUMP_PATH=/tmp/swift.txt swift test --filter EngineConformanceTests
 ///   diff /tmp/ts.txt /tmp/swift.txt
 final class EngineConformanceTests: XCTestCase {
+    private struct ReplayChoiceError: Error, CustomStringConvertible {
+        var description: String
+    }
+
     private struct TraceFile: Decodable {
         var version: Int
         var games: [TraceGame]
@@ -86,6 +90,11 @@ final class EngineConformanceTests: XCTestCase {
                 let prompt = Engine.nextPrompt(state)
                 let options = Engine.getLegalActions(state, prompt.playerId)
                 let pick = try XCTUnwrap(game.picks?[steps], "game \(index) ran past its recorded picks")
+                guard options.indices.contains(pick) else {
+                    throw ReplayChoiceError(
+                        description: "game \(index) (\(game.variant.rawValue), seed \(game.seed)) step \(steps): recorded pick \(pick), but only \(options.count) legal options for \(prompt.kind.rawValue)"
+                    )
+                }
                 choice = options[pick]
                 if botMismatch == nil {
                     let top = Heuristic.rank(state, actorId: prompt.playerId, legalActions: options)[0]

@@ -427,8 +427,6 @@ public enum Engine {
         }
         func payable(_ cardId: String) -> Bool { eligible(cardId) && cardMoneyValue(cardId, variant) > 0 }
         func worth(_ cards: [String]) -> Int { cards.reduce(0) { $0 + cardMoneyValue($1, variant) } }
-        let assets = payableAssetIDs(player, variant)
-        if worth(assets) < amount { return assets }
         let bank = player.bank.filter(payable)
         if let fromBank = cheapestCover(bank, amount, variant) { return fromBank }
         let remaining = amount - worth(bank)

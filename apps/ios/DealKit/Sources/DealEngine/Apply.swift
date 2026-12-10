@@ -53,18 +53,29 @@ extension Engine {
 
     // MARK: Payment suggestions
 
+    private static func shortfallAssets(_ state: GameState, for action: Action) -> [String]? {
+        guard action.type == .pay_request, case .payment(let request)? = state.pending,
+              request.targetPlayerId == action.playerId, let payer = player(state, action.playerId) else { return nil }
+        let variant = gameVariant(state)
+        let assets = payableAssetIDs(payer, variant)
+        return assets.reduce(0, { $0 + cardMoneyValue($1, variant) }) < request.amount ? assets : nil
+    }
+
+    /// Upgrade an automated live payment to the exact required assets. Do not change the
+    /// historic ordering/scoring of actions in the deterministic engine or replay trace.
+    public static func liveAutomationAction(_ state: GameState, _ proposed: Action) -> Action {
+        guard let assets = shortfallAssets(state, for: proposed) else { return proposed }
+        var action = proposed
+        action.cards = assets.sorted(by: cardIdPrecedes)
+        return action
+    }
+
     /// Validate current play without retroactively rejecting legacy replay payments.
     public static func applyLiveAction(_ state: GameState, _ action: Action) -> ApplyResult {
-        if action.type == .pay_request, case .payment(let request)? = state.pending,
-           request.targetPlayerId == action.playerId, let payer = player(state, action.playerId) {
-            let variant = gameVariant(state)
-            let assets = payableAssetIDs(payer, variant)
-            if assets.reduce(0, { $0 + cardMoneyValue($1, variant) }) < request.amount,
-               Set(action.cards ?? []) != Set(assets) {
-                return ApplyResult(state: state, events: [], error: RuleError(
-                    .invalid_action, "Pay with every available asset when you can't cover the full amount."
-                ))
-            }
+        if let assets = shortfallAssets(state, for: action), Set(action.cards ?? []) != Set(assets) {
+            return ApplyResult(state: state, events: [], error: RuleError(
+                .invalid_action, "Pay with every available asset when you can't cover the full amount."
+            ))
         }
         return applyAction(state, action)
     }

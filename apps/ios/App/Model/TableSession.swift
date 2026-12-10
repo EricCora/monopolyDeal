@@ -259,6 +259,7 @@ final class LocalMatch: TableSession {
 
     private func perform(_ action: Action, automated: Bool) {
         guard let game, !isPaused, !Engine.isGameOver(game).done else { return }
+        let action = automated ? Engine.liveAutomationAction(game, action) : action
         let takeSnapshot = Engine.reversibleActionTypes.contains(action.type) && prompt?.playerId == action.playerId
         let result = Engine.applyLiveAction(game, action)
         DevLog.add("local \(action.playerId) \(action.type)\(result.error.map { " rejected: \($0.message)" } ?? "")")
