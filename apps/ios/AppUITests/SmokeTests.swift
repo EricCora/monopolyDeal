@@ -140,10 +140,14 @@ final class GameplayUITests: XCTestCase {
         let effects = app.switches["settings.reducedEffects"]
         XCTAssertTrue(effects.waitForExistence(timeout: 5))
         XCTAssertTrue(effects.isHittable, "Reduce Effects should be visible without scrolling in match Settings.")
-        let previous = effects.value as? String
-        XCTAssertNotNil(previous)
-        effects.tap()
-        XCTAssertNotEqual(effects.value as? String, previous)
+        let previous = try XCTUnwrap(effects.value as? String)
+        // SwiftUI exposes the whole Form row as the switch's frame. Tap the
+        // actual trailing control, not the center of a wide iPad row.
+        let switchControl = effects.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -24, dy: 0))
+        switchControl.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", previous), object: effects)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 3), .completed)
         let settingsShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         settingsShot.name = "In-match Settings"
         settingsShot.lifetime = .keepAlways
