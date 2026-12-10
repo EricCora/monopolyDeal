@@ -316,6 +316,16 @@ export function loadMatchHistory(): MatchRecordV1[] {
         turnCount: Number.isFinite(turnCount) ? turnCount : 0,
         durationSec: Number.isFinite(durationSec) ? durationSec : 0,
         actionsByType,
+        ...(typeof candidate.viewerActionCount === 'number' && Number.isFinite(candidate.viewerActionCount) && candidate.viewerActionCount >= 0
+          ? { viewerActionCount: Math.floor(candidate.viewerActionCount) }
+          : {}),
+        ...(Array.isArray(candidate.playerActions) ? { playerActions: candidate.playerActions.flatMap((player) => (
+          player && typeof player.id === 'string' && typeof player.name === 'string' && player.actionsByType && typeof player.actionsByType === 'object'
+            ? [{ id: player.id, name: player.name, actionsByType: Object.fromEntries(Object.entries(player.actionsByType)
+              .filter(([, count]) => typeof count === 'number' && Number.isFinite(count) && count >= 0)
+              .map(([type, count]) => [type, Math.floor(count)])) }]
+            : []
+        )) } : {}),
         mode: normalizeMatchMode(candidate.mode),
         surface: surface as MatchSurface,
         presetId,

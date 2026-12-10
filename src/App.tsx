@@ -74,6 +74,7 @@ import {
   type GrowthMetricsV1,
 } from './stats';
 import { selectHomePanel } from './stats/homePanel';
+import { recordMatchAction } from './stats/matchActions';
 import type { ActionVariantView } from './ui/components/PlayChooser';
 import { GameShell } from './ui/layout/GameShell';
 import { ActionConfirmDialog } from './ui/components/ActionConfirmDialog';
@@ -1539,7 +1540,7 @@ function App() {
     recordGrowthMetric('game_completed');
   }, [appendMatchRecord, localMatchMode, recordGrowthMetric]);
 
-  const runAction = useCallback((action: Action) => {
+  const runAction = useCallback((action: Action, automated = false) => {
     if (!game || isPaused || isGameOver(game).done) return;
     const shouldSnapshot = isReversibleActionType(action.type) && prompt?.playerId === action.playerId;
     const snapshotBeforeAction = shouldSnapshot ? structuredClone(game) : null;
@@ -1549,6 +1550,7 @@ function App() {
       emitFeedback('error');
       return;
     }
+    recordMatchAction(result.state, action, result.events, automated);
     emitFeedback(cardFeedbackPolished && action.type === 'play_to_bank' ? 'tap' : 'success');
     setError(null);
     const previousPromptPlayerId = prompt?.playerId ?? null;
@@ -1757,7 +1759,7 @@ function App() {
         && legalActions.some((item) => actionsEqualForLegality(item.action, selectedAction))
         ? selectedAction
         : legalActions[0].action;
-      runAction(nextAction);
+      runAction(nextAction, true);
     }, 480);
 
     return () => window.clearTimeout(handle);
@@ -1802,7 +1804,7 @@ function App() {
       const action = choice?.action && legalActions.some((item) => actionsEqualForLegality(item.action, choice.action))
         ? choice.action
         : legalActions[0].action;
-      runAction(action);
+      runAction(action, true);
       // If it's still this player's decision, the next step follows shortly.
       setLocalClock((current) => (current ? { ...current, deadlineMs: Date.now() + TIMED_OUT_STEP_MS } : current));
     }, Math.max(0, deadlineMs - Date.now()));

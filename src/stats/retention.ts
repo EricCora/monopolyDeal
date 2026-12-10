@@ -14,10 +14,6 @@ const ACHIEVEMENT_LABELS: Record<AchievementId, string> = {
   quick_win: 'Quick Win',
 };
 
-function sumActions(match: MatchRecordV1): number {
-  return Object.values(match.actionsByType).reduce((sum, count) => sum + count, 0);
-}
-
 /** The local calendar day, which names a daily challenge. */
 export function todayDay(now = Date.now()): string {
   const date = new Date(now);
@@ -87,7 +83,7 @@ export function applyMatchToAchievementState(current: AchievementStateV1, match:
   const next = structuredClone(current);
 
   next.counters.gamesPlayed += 1;
-  next.counters.actions += sumActions(match);
+  next.counters.actions += match.viewerActionCount ?? 0;
   if (didViewerWin(match)) next.counters.wins += 1;
   if (match.turnCount <= 12 && didViewerWin(match)) next.counters.quickWins += 1;
 

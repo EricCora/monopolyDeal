@@ -1,5 +1,6 @@
 import { completeSetColors } from '../engine/core';
 import type { GameState } from '../engine';
+import { sumActionCounts } from './matchActions';
 import type { LifetimePlayerStats, LifetimeStatsV1, MatchRecordV1, MatchSurface } from './types';
 import type { MatchMode, MultiplayerSessionPresetId } from '../ui/experience';
 
@@ -19,6 +20,16 @@ export function buildMatchRecord(state: GameState, metadata: MatchRecordMetadata
   }
 
   const winner = state.players.find((player) => player.id === state.winnerId);
+  const viewerActionCount = state.players
+    .filter((player) => player.controller !== 'bot' && (metadata.viewerId == null || metadata.viewerId === player.id))
+    .reduce((count, player) => count + sumActionCounts(state.statsActions?.[player.id]?.manual), 0);
+  const playerActions = state.players.map((player) => ({
+    id: player.id,
+    name: player.name,
+    actionsByType: { ...(player.controller === 'bot'
+      ? state.statsActions?.[player.id]?.automated
+      : state.statsActions?.[player.id]?.manual) },
+  }));
 
   return {
     id: `${state.createdAt}-${state.updatedAt}`,
@@ -31,6 +42,8 @@ export function buildMatchRecord(state: GameState, metadata: MatchRecordMetadata
     turnCount: state.turnCount,
     durationSec: Math.max(1, Math.floor((state.updatedAt - state.createdAt) / 1000)),
     actionsByType,
+    viewerActionCount,
+    playerActions,
     mode: metadata.mode,
     surface: metadata.surface,
     presetId: metadata.presetId,
@@ -59,12 +72,12 @@ function ensurePlayer(stats: LifetimeStatsV1, name: string): LifetimePlayerStats
 export function applyMatchToLifetime(stats: LifetimeStatsV1, match: MatchRecordV1): LifetimeStatsV1 {
   const next = structuredClone(stats);
 
-  for (const playerName of match.players) {
+  for (const [index, playerName] of match.players.entries()) {
     const playerStats = ensurePlayer(next, playerName);
     playerStats.gamesPlayed += 1;
     playerStats.totalTurns += match.turnCount;
     playerStats.totalDurationSec += match.durationSec;
-    for (const [eventType, count] of Object.entries(match.actionsByType)) {
+    for (const [eventType, count] of Object.entries(match.playerActions?.[index]?.actionsByType ?? {})) {
       playerStats.actionsByType[eventType] = (playerStats.actionsByType[eventType] ?? 0) + count;
     }
   }
