@@ -40,6 +40,7 @@ export function normalizeReplayState(state: GameState): GameState {
     history: state.history.map((event) => ({
       ...event,
       automatedForPlayerId: undefined,
+      paymentAssetCount: undefined,
       timestamp: 0,
     })),
   };

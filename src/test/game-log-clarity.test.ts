@@ -31,6 +31,14 @@ describe('the game log shows what happened', () => {
     expect(resolved?.icon).toBe('just_say_no');
   });
 
+  it('reports a zero-dollar transfer when assets moved, and keeps the bot attribution', () => {
+    const [pay] = events([['pay', 'Bob paid Ann $0 (Rent).']]);
+    const event = { ...pay, paymentAssetCount: 2, automatedForPlayerId: 'p2' };
+    const entry = buildLogTurns([event], ['Ann', 'Bob'])[0].entries[0];
+    expect(entry.message).toBe('Bob handed over 2 cards worth $0 to Ann (Rent).');
+    expect(entry.automatedForPlayerId).toBe('p2');
+  });
+
   it('opens no turn for lines it hides', () => {
     const turns = buildLogTurns(events([
       ['turn_passed', 'Ann ended the turn.'],

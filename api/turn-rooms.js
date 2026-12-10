@@ -3036,6 +3036,28 @@ function randomBotName(taken, random = Math.random) {
   return pool[Math.floor(random() * pool.length) % pool.length];
 }
 
+// src/engine/drawPick.ts
+function drawCountForAction(state, action) {
+  const player = state.players.find((entry) => entry.id === action.playerId);
+  if (!player) return null;
+  if (action.type === "draw_cards") return player.hand.length === 0 ? 5 : 2;
+  if (action.type !== "play_action") return null;
+  const variant = state.variant === "no_mercy" ? "no_mercy" : "classic";
+  const card = getCardDefinition(action.cardId, variant);
+  if (card.kind !== "action" || card.actionKind !== "pass_go") return null;
+  if (variant === "no_mercy" && card.id === "pass_go_go_go") return Math.max(0, 7 - (player.hand.length - 1));
+  return 2;
+}
+function actionAsRecorded(before, after, action) {
+  if (action.type !== "draw_cards" && action.type !== "play_action") return action;
+  if (action.pick !== void 0 || drawCountForAction(before, action) == null) return action;
+  const had = new Set(before.players.find((player) => player.id === action.playerId)?.hand ?? []);
+  const drawn = (after.players.find((player) => player.id === action.playerId)?.hand ?? []).filter((cardId) => !had.has(cardId));
+  const pile = new Set(before.drawPile);
+  if (drawn.length === 0 || drawn.length > 7 || !drawn.every((cardId) => pile.has(cardId))) return action;
+  return { ...action, pick: drawn };
+}
+
 // src/ai/rollout.ts
 function makeRand(seed) {
   let value = seed % 2147483647;
@@ -3118,6 +3140,12 @@ function bestPlacements(state, actorId, legalActions) {
   }
   return legalActions.filter((item) => item.action.type !== "play_property" || score(item) === best.get(item.action.cardId));
 }
+function openingPassGo(state, actorId, legal) {
+  if (state.variant === "no_mercy" || state.turnCount > 2 || state.turn.phase !== "action" || state.turn.playsUsed !== 0 || state.pending || state.drawPile.length < 2 || !legal.some((option) => option.action.type === "play_property")) return void 0;
+  const actor = state.players.find((player) => player.id === actorId);
+  if (!actor || actor.bank.length > 0 || Object.values(actor.properties).some((cards) => cards.length > 0)) return void 0;
+  return legal.find((option) => option.action.type === "play_action" && drawCountForAction(state, option.action) === 2);
+}
 function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   if (legalActions.length === 0) return null;
   const startedAt = Date.now();
@@ -3126,6 +3154,8 @@ function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   const depth = options.depth ?? 10;
   const rand = makeRand(options.seed ?? state.turnCount + state.history.length + 17);
   let best = null;
+  const openingDraw = openingPassGo(state, actorId, legalActions);
+  let openingDrawDecision = null;
   let candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions));
   if (options.timeBudgetMs != null) {
     const byAction = new Map(candidates.map((item) => [JSON.stringify(item.action), item]));
@@ -3150,9 +3180,19 @@ function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
       simulationScore: average,
       simulations
     };
+    if (legal === openingDraw) openingDrawDecision = candidate;
     if (!best || candidate.score > best.score) {
       best = candidate;
     }
+  }
+  if (best?.action.type === "pass_turn" && openingDraw) {
+    const draw = openingDrawDecision ?? chooseHeuristicAction(state, actorId, [openingDraw]);
+    if (draw) return {
+      simulationScore: draw.score,
+      simulations: 0,
+      ...draw,
+      reason: "Draw before giving up an untouched opening turn."
+    };
   }
   if (best) return best;
   const fallback = chooseHeuristicAction(state, actorId, legalActions);
@@ -3176,28 +3216,6 @@ function appendTurnSnapshot(snapshots, snapshot) {
   return next;
 }
 
-// src/engine/drawPick.ts
-function drawCountForAction(state, action) {
-  const player = state.players.find((entry) => entry.id === action.playerId);
-  if (!player) return null;
-  if (action.type === "draw_cards") return player.hand.length === 0 ? 5 : 2;
-  if (action.type !== "play_action") return null;
-  const variant = state.variant === "no_mercy" ? "no_mercy" : "classic";
-  const card = getCardDefinition(action.cardId, variant);
-  if (card.kind !== "action" || card.actionKind !== "pass_go") return null;
-  if (variant === "no_mercy" && card.id === "pass_go_go_go") return Math.max(0, 7 - (player.hand.length - 1));
-  return 2;
-}
-function actionAsRecorded(before, after, action) {
-  if (action.type !== "draw_cards" && action.type !== "play_action") return action;
-  if (action.pick !== void 0 || drawCountForAction(before, action) == null) return action;
-  const had = new Set(before.players.find((player) => player.id === action.playerId)?.hand ?? []);
-  const drawn = (after.players.find((player) => player.id === action.playerId)?.hand ?? []).filter((cardId) => !had.has(cardId));
-  const pile = new Set(before.drawPile);
-  if (drawn.length === 0 || drawn.length > 7 || !drawn.every((cardId) => pile.has(cardId))) return action;
-  return { ...action, pick: drawn };
-}
-
 // src/stats/matchActions.ts
 function recordMatchAction(state, action, events, automated = false) {
   const player = state.players.find((p) => p.id === action.playerId);
@@ -3206,6 +3224,10 @@ function recordMatchAction(state, action, events, automated = false) {
   const counts = byPlayer[player.id] ??= { manual: {}, automated: {} };
   const moves = automated || player.controller === "bot" ? counts.automated : counts.manual;
   moves[action.type] = (moves[action.type] ?? 0) + 1;
+  if (action.type === "pay_request") {
+    const count = new Set(action.cards).size;
+    for (const event of events) if (event.type === "pay") event.paymentAssetCount = count;
+  }
   if (automated && player.controller !== "bot") {
     for (const event of events) event.automatedForPlayerId = player.id;
   }

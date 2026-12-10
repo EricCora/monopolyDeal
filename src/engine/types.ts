@@ -82,6 +82,8 @@ export interface GameEvent {
   details?: GameEventDetails;
   /** Present when an automated move was made for a human seat. */
   automatedForPlayerId?: PlayerId;
+  /** Number of assets transferred even when their dollar value is zero. */
+  paymentAssetCount?: number;
 }
 
 export interface PropertyStealEventDetails {

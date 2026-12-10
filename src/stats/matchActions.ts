@@ -15,6 +15,10 @@ export function recordMatchAction(
   const counts = byPlayer[player.id] ??= { manual: {}, automated: {} };
   const moves = automated || player.controller === 'bot' ? counts.automated : counts.manual;
   moves[action.type] = (moves[action.type] ?? 0) + 1;
+  if (action.type === 'pay_request') {
+    const count = new Set(action.cards).size;
+    for (const event of events) if (event.type === 'pay') event.paymentAssetCount = count;
+  }
   if (automated && player.controller !== 'bot') {
     for (const event of events) event.automatedForPlayerId = player.id;
   }

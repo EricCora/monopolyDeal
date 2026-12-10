@@ -72,6 +72,10 @@ function displayMessages(events: GameEvent[], playerNames: string[]): (string | 
     const rest = message.slice(actor.length);
     if (event.type === 'pay') {
       const nothing = /^ paid (.+?) \$0 \((.*)\)\.$/.exec(rest);
+      if (nothing && (event.paymentAssetCount ?? 0) > 0) {
+        const count = event.paymentAssetCount!;
+        return `${actor} handed over ${count} card${count === 1 ? '' : 's'} worth $0 to ${nothing[1]} (${nothing[2]}).`;
+      }
       if (nothing) return `${actor} had nothing to pay ${nothing[1]} (${nothing[2]}).`;
     }
     if (event.type === 'debt_card_resolved' && rest === ' resolved a received debt card.') {
