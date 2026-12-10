@@ -85,6 +85,7 @@ export function continuePaymentChain(
     reason: string;
     actionCardId: string;
     remainingTargetPlayerIds?: PlayerId[];
+    rentMultiplier?: number;
   },
   events: GameEvent[],
 ): void {
@@ -100,6 +101,7 @@ export function continuePaymentChain(
         targetPlayerId: nextTargetPlayerId,
         amount: request.amount,
         reason: request.reason,
+        ...(request.rentMultiplier ? { rentMultiplier: request.rentMultiplier } : {}),
         actionCardId: request.actionCardId,
         remainingTargetPlayerIds: remaining.length > 0 ? [...remaining] : undefined,
       },

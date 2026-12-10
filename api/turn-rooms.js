@@ -894,6 +894,7 @@ function continuePaymentChain(state, request, events) {
         targetPlayerId: nextTargetPlayerId,
         amount: request.amount,
         reason: request.reason,
+        ...request.rentMultiplier ? { rentMultiplier: request.rentMultiplier } : {},
         actionCardId: request.actionCardId,
         remainingTargetPlayerIds: remaining.length > 0 ? [...remaining] : void 0
       }
@@ -1928,6 +1929,7 @@ function applyAction(currentState, action) {
           sourcePlayerId: player.id,
           targetPlayerId: target.id,
           amount: pending.amount,
+          ...pending.rentMultiplier ? { rentMultiplier: pending.rentMultiplier } : {},
           reason: `Rent (${pending.color})`,
           actionCardId: pending.actionCardId
         }
@@ -2030,6 +2032,7 @@ function applyAction(currentState, action) {
               targetPlayerId: firstTarget,
               amount,
               reason: `Double Rent (${color})`,
+              rentMultiplier: 2,
               actionCardId: action.cardId,
               remainingTargetPlayerIds: targets.slice(1)
             }
@@ -2129,7 +2132,9 @@ function applyAction(currentState, action) {
       }
       if (actionKind === "rent" || actionKind === "rent_wild") {
         if (!action.color) return setErr(error("invalid_target", "Rent color required."));
-        const amount = getRentAmount(player, action.color, gameVariant(state)) * state.turn.doubleRentMultiplier;
+        const multiplier = state.turn.doubleRentMultiplier;
+        const amount = getRentAmount(player, action.color, gameVariant(state)) * multiplier;
+        const rentModifier = multiplier > 1 ? { rentMultiplier: multiplier } : {};
         state.turn.doubleRentMultiplier = 1;
         if (actionKind === "rent" && gameVariant(state) === "classic") {
           state.pending = {
@@ -2138,7 +2143,8 @@ function applyAction(currentState, action) {
               sourcePlayerId: player.id,
               actionCardId: action.cardId,
               color: action.color,
-              amount
+              amount,
+              ...rentModifier
             }
           };
         } else {
@@ -2152,6 +2158,7 @@ function applyAction(currentState, action) {
                 targetPlayerId: firstTarget,
                 amount,
                 reason: `Rent (${action.color})`,
+                ...rentModifier,
                 actionCardId: action.cardId,
                 remainingTargetPlayerIds: targets.slice(1)
               }
@@ -2325,6 +2332,9 @@ function applyAction(currentState, action) {
     state.pending = null;
     if (variant === "no_mercy" && total < req.amount) issueDebt(state, payer, collector, req.amount - total);
     pushEvent(events, "pay", `${payer.name} paid ${collector.name} $${Math.min(total, req.amount)} (${req.reason}).`);
+    if (req.rentMultiplier && req.rentMultiplier > 1) {
+      events[events.length - 1].rentCharge = { amount: req.amount, multiplier: req.rentMultiplier };
+    }
     continuePaymentChain(state, req, events);
   }
   if (action.type === "sly_deal_pick") {

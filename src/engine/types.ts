@@ -84,6 +84,8 @@ export interface GameEvent {
   automatedForPlayerId?: PlayerId;
   /** Number of assets transferred even when their dollar value is zero. */
   paymentAssetCount?: number;
+  /** Double Rent breakdown for a resolved rent payment. Omitted for ordinary payments. */
+  rentCharge?: { amount: number; multiplier: number };
 }
 
 export interface PropertyStealEventDetails {
@@ -110,6 +112,7 @@ export interface PaymentRequest {
   reason: string;
   actionCardId: string;
   remainingTargetPlayerIds?: PlayerId[];
+  rentMultiplier?: number;
 }
 
 export interface CounterRequest {
@@ -144,6 +147,7 @@ export interface PendingRent {
   actionCardId: string;
   color: PropertyColor;
   amount: number;
+  rentMultiplier?: number;
 }
 
 export interface PendingDebtCard {

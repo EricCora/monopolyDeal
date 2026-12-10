@@ -1055,6 +1055,7 @@ export function applyAction(currentState: GameState, action: Action): ApplyResul
           sourcePlayerId: player.id,
           targetPlayerId: target.id,
           amount: pending.amount,
+          ...(pending.rentMultiplier ? { rentMultiplier: pending.rentMultiplier } : {}),
           reason: `Rent (${pending.color})`,
           actionCardId: pending.actionCardId,
         },
@@ -1172,6 +1173,7 @@ export function applyAction(currentState: GameState, action: Action): ApplyResul
               targetPlayerId: firstTarget,
               amount,
               reason: `Double Rent (${color})`,
+              rentMultiplier: 2,
               actionCardId: action.cardId,
               remainingTargetPlayerIds: targets.slice(1),
             },
@@ -1284,7 +1286,9 @@ export function applyAction(currentState: GameState, action: Action): ApplyResul
 
       if (actionKind === 'rent' || actionKind === 'rent_wild') {
         if (!action.color) return setErr(error('invalid_target', 'Rent color required.'));
-        const amount = getRentAmount(player, action.color, gameVariant(state)) * state.turn.doubleRentMultiplier;
+        const multiplier = state.turn.doubleRentMultiplier;
+        const amount = getRentAmount(player, action.color, gameVariant(state)) * multiplier;
+        const rentModifier = multiplier > 1 ? { rentMultiplier: multiplier } : {};
         state.turn.doubleRentMultiplier = 1;
         if (actionKind === 'rent' && gameVariant(state) === 'classic') {
           state.pending = {
@@ -1294,6 +1298,7 @@ export function applyAction(currentState: GameState, action: Action): ApplyResul
               actionCardId: action.cardId,
               color: action.color,
               amount,
+              ...rentModifier,
             },
           };
         } else {
@@ -1307,6 +1312,7 @@ export function applyAction(currentState: GameState, action: Action): ApplyResul
                 targetPlayerId: firstTarget,
                 amount,
                 reason: `Rent (${action.color})`,
+                ...rentModifier,
                 actionCardId: action.cardId,
                 remainingTargetPlayerIds: targets.slice(1),
               },
@@ -1502,6 +1508,9 @@ export function applyAction(currentState: GameState, action: Action): ApplyResul
     state.pending = null;
     if (variant === 'no_mercy' && total < req.amount) issueDebt(state, payer, collector, req.amount - total);
     pushEvent(events, 'pay', `${payer.name} paid ${collector.name} $${Math.min(total, req.amount)} (${req.reason}).`);
+    if (req.rentMultiplier && req.rentMultiplier > 1) {
+      events[events.length - 1].rentCharge = { amount: req.amount, multiplier: req.rentMultiplier };
+    }
     continuePaymentChain(state, req, events);
   }
 
