@@ -407,8 +407,8 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
-    expect(screen.getByText(/no payable cards available/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /confirm shortfall payment/i }));
+    expect(screen.getByText(/you have no cards you can pay with/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^pay nothing$/i }));
 
     expect(mockedApplyAction).toHaveBeenCalledWith(expect.anything(), {
       type: 'pay_request',
