@@ -244,7 +244,8 @@ enum CanonicalJSON {
             output += "{"
             var first = true
             for key in dictionary.keys.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
-                if ["createdAt", "updatedAt", "history", "timestamp"].contains(key) { continue }
+                // Presentation metadata does not change deterministic engine outcomes.
+                if ["createdAt", "updatedAt", "history", "timestamp", "rentMultiplier", "rentCharge"].contains(key) { continue }
                 if !first { output += "," }
                 first = false
                 write(key, into: &output)

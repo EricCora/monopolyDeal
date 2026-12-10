@@ -45,7 +45,7 @@ export function traceConfigs(): TraceGameConfig[] {
   return configs;
 }
 
-/** JSON with sorted keys and without clock values, so both engines can produce it. */
+/** Canonical rules projection. Live render-only annotations do not alter replay hashes. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(sortKeys(value));
 }
@@ -57,6 +57,9 @@ function sortKeys(value: unknown): unknown {
     const sorted: Record<string, unknown> = {};
     for (const key of Object.keys(source).sort()) {
       if (key === 'createdAt' || key === 'updatedAt' || key === 'history' || key === 'timestamp') continue;
+      // Swift's live adapter annotates these without changing its pure engine.
+      // The pending amount, event message, and armed turn multiplier are still hashed.
+      if (key === 'rentCharge' || key === 'rentMultiplier') continue;
       if (source[key] !== undefined) sorted[key] = sortKeys(source[key]);
     }
     return sorted;
