@@ -75,16 +75,24 @@ describe('bot seats', () => {
     applyRoomAction(room, host.playerId, host.sessionToken, pass.action);
     expect(getNextPrompt(room.game!).playerId).toBe(other.playerId);
 
+    // The user was already partway through a turn when their connection dropped.
+    room.turnClock!.startedAt -= 30_000;
     disconnectRoomSeat(room, other.playerId, other.sessionToken);
+    const disconnectedAt = room.players.find((player) => player.id === other.playerId)!.disconnectedAt!;
     expect(room.paused).toBe(false);
-    expect(hostView().botSeatIds).toEqual([other.playerId]);
+    expect(hostView().botSeatIds).toEqual([]);
 
     const next = nextRoomAutomation(room);
     expect(next?.reason).toBe('bot_seat');
     expect(next?.playerId).toBe(other.playerId);
+    expect(next?.at).toBe(disconnectedAt + 15_000);
+    expect(runRoomAutomation(room, disconnectedAt + 2_000)).toBe(false);
     const before = room.game!.history.length;
     expect(runRoomAutomation(room, next!.at)).toBe(true);
     expect(room.game!.history.length).toBeGreaterThan(before);
+    expect(hostView().botSeatIds).toEqual([other.playerId]);
+    expect(room.game!.history.slice(before).every((event) => event.automatedForPlayerId === other.playerId)).toBe(true);
+    expect(hostView().activityFeed.some((entry) => entry.message === 'A bot played for Bob.')).toBe(true);
 
     // It can't move before it's due.
     const due = nextRoomAutomation(room);
@@ -93,6 +101,25 @@ describe('bot seats', () => {
     reconnectRoom(room, other.playerId, other.sessionToken);
     expect(hostView().botSeatIds).toEqual([]);
     expect(nextRoomAutomation(room)).toBeNull();
+  });
+
+  it('rejoins during disconnect grace without any bot claiming the turn', () => {
+    const { room, host, other } = twoPlayerRoom({ botFill: true, turnTimerSeconds: 30 });
+    const hostAction = (type: Action['type']) => getLegalActions(room.game!, host.playerId).find(({ action }) => action.type === type)!.action;
+    applyRoomAction(room, host.playerId, host.sessionToken, hostAction('draw_cards'));
+    applyRoomAction(room, host.playerId, host.sessionToken, hostAction('pass_turn'));
+    const draw = getLegalActions(room.game!, other.playerId)[0].action;
+    applyRoomAction(room, other.playerId, other.sessionToken, draw);
+    room.turnClock!.startedAt -= 30_000;
+    room.turnClock!.deadlineMs = Date.now() + 500;
+    disconnectRoomSeat(room, other.playerId, other.sessionToken);
+    const disconnectedAt = room.players.find((player) => player.id === other.playerId)!.disconnectedAt!;
+    expect(runRoomAutomation(room, disconnectedAt + 2_000)).toBe(false);
+    reconnectRoom(room, other.playerId, other.sessionToken);
+    expect(roomView(room, host.playerId, host.sessionToken).activityFeed
+      .some((entry) => entry.message.includes('bot played') || entry.message.includes('took their seat back'))).toBe(false);
+    expect(room.game!.statsActions?.[other.playerId].manual).toEqual({ draw_cards: 1 });
+    expect(room.game!.statsActions?.[other.playerId].automated).toEqual({});
   });
 
   it('finishes a whole game with bots playing the dropped seat', () => {
