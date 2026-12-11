@@ -1,0 +1,155 @@
+/* Night Exchange. The same original print plate is in the iOS asset catalog.
+   Keep all the signal colors (turn, risk, set) independent of the surface. */
+.game-shell {
+  --mint: #86e8d4;
+  --press: 0 3px 0 #081429, 0 9px 18px #04102742;
+}
+.home-screen.has-play-hierarchy {
+  justify-content: center;
+  gap: clamp(10px, 1.8dvh, 18px);
+  max-width: 100%;
+}
+.home-screen.has-play-hierarchy .home-utility {
+  margin-top: 0;
+}
+.home-wordmark {
+  position: relative;
+  justify-content: center;
+  min-height: clamp(78px, 12dvh, 122px);
+  isolation: isolate;
+}
+.home-wordmark::before,
+.postgame-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('../../../apps/ios/App/Assets.xcassets/ExchangeSkyline.imageset/ExchangeSkyline.svg') center bottom / contain no-repeat;
+  pointer-events: none;
+}
+.home-wordmark strong {
+  font: italic 1000 clamp(2.6rem, min(13vw, 6dvh), 4.5rem)/0.98 var(--font-rounded);
+  letter-spacing: -.065em;
+  text-shadow: 0 3px 0 #2c9499, 0 5px 0 var(--ink), 0 8px 18px #051227aa;
+  transform: skewX(-7deg);
+  padding: 0 .08em .1em 0;
+}
+.home-wordmark span {
+  font-size: clamp(.65rem, 1.3dvh, .9rem);
+  letter-spacing: .33em;
+  text-shadow: 0 2px 4px #081429;
+}
+.home-screen .home-primary,
+.game-shell .primary-button.is-accent {
+  border-radius: 14px;
+  background: linear-gradient(#ffe5a4 0 2px, var(--gold) 2px 94%, #d9953f 94%);
+  box-shadow: var(--press);
+  color: var(--ink);
+  font-weight: 900;
+}
+.home-screen .home-primary:active, .game-shell .primary-button.is-accent:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.home-screen .home-list {
+  background: var(--glass-bg);
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--press);
+}
+.home-row-icon {
+  background: #82e4db22;
+  color: var(--mint);
+  border: 1px solid #82e4db44;
+  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+}
+.home-copy strong { font-family: var(--font-rounded); font-weight: 900; }
+.home-copy small { color: var(--soft-85); }
+.home-primary .home-copy small { color: var(--ink); }
+.home-row > .icon:last-child { color: var(--soft-85); }
+.home-utility .icon { color: var(--mint); }
+.home-screen .home-utility button { font-weight: 700; }
+.home-felt {
+  border-radius: 18px;
+  background:
+    repeating-linear-gradient(120deg, #ffffff05 0 1px, transparent 1px 7px),
+    radial-gradient(ellipse at 50% 53%, var(--felt-0), var(--felt-1) 56%, var(--felt-2));
+  box-shadow: inset 0 0 0 1px #8ad6d37a, inset 0 0 0 5px #08142945, var(--press);
+  padding: 16px;
+}
+.home-felt-title { font-weight: 950; letter-spacing: -.03em; }
+.home-eyebrow { font-family: var(--font-rounded); letter-spacing: .12em; }
+.home-felt-foot { border-color: #b5ffef44; padding-top: 5px; }
+.home-felt-foot button {
+  padding-inline: 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--mint);
+  font-weight: 850;
+}
+.home-felt-foot button .icon { color: inherit; }
+.home-screen .home-achievements { color: var(--soft-75); }
+@media (min-width: 700px), (min-width: 600px) and (orientation: landscape) {
+  /* Do not let the daily preview push Practice or Friends below the fold. */
+  .home-screen.has-play-hierarchy:has(.home-felt) {
+    display: grid;
+    width: min(100%, 1040px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto auto auto auto;
+    column-gap: clamp(16px, 4vw, 52px);
+    row-gap: 12px;
+    align-content: center;
+    align-items: center;
+  }
+  .home-screen.has-play-hierarchy .home-hero { display: contents; }
+  .home-screen.has-play-hierarchy:has(.home-felt) > *,
+  .home-screen.has-play-hierarchy .home-hero > * { grid-column: 1; }
+  .home-screen.has-play-hierarchy .home-hero .home-felt {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+    margin-bottom: 26px;
+  }
+  .home-screen.has-play-hierarchy .home-felt .home-dealt > span {
+    --hand-spread: clamp(22px, calc(12vw - 51px), 56px);
+  }
+  .home-screen.has-play-hierarchy .home-achievements {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: end;
+  }
+  .home-hero .home-wordmark { min-height: clamp(68px, 10vw, 116px); }
+}
+@media (min-width: 700px) and (min-height: 610px) {
+  .home-screen .home-primary { min-height: 68px; }
+  .home-screen .home-row { min-height: 72px; }
+  .home-felt { padding: 24px; }
+  .home-dealt { margin-block: 32px; }
+  .home-felt-title { font-size: 1.75rem; }
+  .home-wordmark strong { font-size: clamp(2.75rem, 5vw, 4rem); }
+  .home-felt-foot { padding-top: 14px; }
+}
+@media (min-width: 940px) and (min-height: 610px) {
+  .home-dealt { transform: scale(1.13); }
+}
+@media (max-height: 609px) and (orientation: landscape) {
+  .home-screen.has-play-hierarchy:has(.home-felt) {
+    row-gap: 8px;
+    padding-block: max(8px, var(--safe-top)) max(10px, var(--safe-bottom));
+  }
+  .home-screen .home-primary, .home-screen .home-primary.is-resume { min-height: 50px; }
+  .home-screen .home-row { min-height: 50px; padding-block: 6px; }
+  .home-screen .home-row-icon { width: 34px; height: 34px; }
+  .home-screen .home-hero .home-wordmark { min-height: clamp(60px, 20dvh, 84px); }
+  .home-screen .home-wordmark strong { font-size: clamp(2rem, 10dvh, 2.75rem); }
+  .home-screen .home-achievements { align-self: end; }
+  .home-felt { padding: 12px; }
+  .home-felt-foot button { padding-inline: 6px; }
+  .home-felt-foot { gap: 4px; padding-top: 4px; }
+  .home-screen .home-utility button { min-height: 46px; }
+}
+@media (max-width: 730px) {
+  .home-felt-foot { font-size: .75rem; gap: 4px; }
+  .home-felt-foot button { padding-inline: 5px; font-size: .8rem; }
+}

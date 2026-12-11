@@ -19,28 +19,40 @@ struct HomeView: View {
             TableBackground(style: style)
             GeometryReader { geometry in
                 ScrollView {
-                    VStack(spacing: 10) {
-                        if polishHome {
-                            HomeWordmark(accent: style.accent)
-                                .padding(.vertical, 5)
-                            playButtons
-                            resumeRoomRow
-                            preview(panel)
+                    let wide = polishHome && geometry.size.width >= 660 && !typeSize.isAccessibilitySize
+                    Group {
+                        if wide {
+                            HStack(spacing: 24) {
+                                VStack(spacing: 10) {
+                                    HomeWordmark(accent: style.accent, compact: geometry.size.height < 550)
+                                    playButtons
+                                    resumeRoomRow
+                                    modeList(panel)
+                                    utilityRow
+                                }
+                                .frame(maxWidth: .infinity)
+                                preview(panel)
+                                    .frame(maxWidth: .infinity)
+                            }
                         } else {
-                            Spacer(minLength: 0)
-                            hero(panel)
-                            Spacer(minLength: 0)
-                            playButtons
+                            VStack(spacing: 12) {
+                                if polishHome {
+                                    HomeWordmark(accent: style.accent, compact: geometry.size.height < 740)
+                                    playButtons
+                                    resumeRoomRow
+                                    preview(panel)
+                                } else {
+                                    hero(panel)
+                                    playButtons
+                                }
+                                modeList(panel)
+                                utilityRow.padding(.top, 4)
+                            }
                         }
-                        modeList(panel)
-                        if polishHome { Spacer(minLength: 0) }
-                        utilityRow
-                            .padding(.top, 8)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
-                    .frame(maxWidth: 560)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: wide ? 1020 : 560)
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -177,7 +189,8 @@ struct HomeView: View {
             .foregroundStyle(Palette.ink)
             .background(
                 shape
-                    .fill(LinearGradient(colors: [Palette.gold, Palette.gold.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                    .fill(Palette.gold)
+                    .shadow(color: Palette.goldDeep, radius: 0, y: 3)
                     .shadow(color: .black.opacity(0.3), radius: 11, y: 8)
             )
             .overlay(shape.strokeBorder(.white.opacity(0.35), lineWidth: 1))
