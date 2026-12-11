@@ -70,6 +70,8 @@ final class TableSchoolUITests: XCTestCase {
         XCTAssertTrue(counter.waitForExistence(timeout: 5))
         shot("School Just Say No retried")
         app.buttons["counter.allow"].tap()
+        let stamp = app.descendants(matching: .any)["table.justSayNo"]
+        XCTAssertTrue(stamp.label.contains("You"), "The saved counter should credit the player")
         XCTAssertTrue(why.waitForExistence(timeout: 5))
         XCTAssertTrue(why.label.contains("It stopped Deal Breaker"))
         shot("School Just Say No saved")

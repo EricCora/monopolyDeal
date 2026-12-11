@@ -50,4 +50,5 @@ it('spends or saves Just Say No through the regular counter panel and restores b
   expect(screen.getByRole('button', { name: 'Just Say No', exact: true })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Accept', exact: true }));
   expect(screen.getByText(/it stopped deal breaker/i)).toBeInTheDocument();
+  expect(screen.getByText('Just Say No!', { exact: true }).closest('[role="status"]')).toHaveTextContent('You');
 });
