@@ -848,12 +848,13 @@ struct TableView: View {
     private func showSpotlightIfNeeded(previousTop: String?, newTop: String?) {
         guard let newTop, newTop != previousTop,
               let game = session.game, let card = Catalog.lookup(newTop, session.variant),
-              card.kind == .action, let actor = actorOfLatestPlay(in: game) else { return }
+              card.kind == .action else { return }
         if card.actionKind == .just_say_no {
+            guard let actor = school?.counterActor(for: newTop) ?? actorOfLatestPlay(in: game) else { return }
             stampJustSayNo(by: session.playerName(actor))
             return
         }
-        guard actor != session.viewerId else { return }
+        guard let actor = actorOfLatestPlay(in: game), actor != session.viewerId else { return }
         // A card played on you already comes up large, waiting for your answer.
         if case .counter(let request) = game.pending, request.awaitingPlayerId == session.viewerId { return }
         let spotlight = PlaySpotlight(cardId: newTop, playerName: session.playerName(actor))

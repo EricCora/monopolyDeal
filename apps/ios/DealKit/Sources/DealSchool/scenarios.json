@@ -1,6 +1,7 @@
 {
   "rent": {
     "title": "Pay rent, keep your set",
+    "tableTitle": "Rent",
     "instruction": "Pay $1 rent and keep your complete Brown set.",
     "rivalHand": [
       "rent_brown_light_blue#1"
@@ -11,6 +12,7 @@
   },
   "justSayNo": {
     "title": "Spend or save Just Say No",
+    "tableTitle": "Just Say No",
     "instruction": "You can pay $1 from your bank. Would you use your only Just Say No here?",
     "rivalHand": [
       "rent_brown_light_blue#1",

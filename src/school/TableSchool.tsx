@@ -44,6 +44,9 @@ function SchoolTable({ puzzle, onLeave, onOpenRules, reducedMotion }: {
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const prompt = getNextPrompt(game);
+  // School resolves the whole counter chain before the table renders the result.
+  const discardTop = game.discardPile.at(-1);
+  const counterActor = discardTop ? initial.players.find((player) => player.hand.includes(discardTop))?.id : undefined;
   const legal = why ? [] : getLegalActions(game, schoolPlayer);
   const request = game.pending?.kind === 'payment' ? game.pending.payload : null;
   const payable = schoolPayableCards(game);
@@ -74,7 +77,8 @@ function SchoolTable({ puzzle, onLeave, onOpenRules, reducedMotion }: {
     <GameTableScreen
       key={attempt}
       school={{
-        title: schoolScenarios[puzzle].title,
+        title: schoolScenarios[puzzle].tableTitle,
+        counterActor,
         instruction: why ? 'Puzzle complete' : schoolScenarios[puzzle].instruction,
         result: why && (
           <section className="prompt-panel glass-panel school-result" aria-label="Puzzle result">

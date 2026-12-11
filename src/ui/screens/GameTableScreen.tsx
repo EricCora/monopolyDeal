@@ -95,7 +95,7 @@ interface GameTableScreenProps {
   matchMode?: MatchMode;
   dailyGoal?: number;
   isRetry?: boolean;
-  school?: { title: string; instruction: string; result?: ReactNode };
+  school?: { title: string; instruction: string; counterActor?: string; result?: ReactNode };
   game: GameState;
   prompt: TurnPrompt;
   tableActionHint?: TableActionHint | null;
@@ -905,6 +905,7 @@ export function GameTableScreen({
   // Shows the card someone else just played, large enough to read across the table.
   const discardTop = game.discardPile[game.discardPile.length - 1] ?? null;
   const previousDiscardTopRef = useRef(discardTop);
+  const schoolCounterActor = school?.counterActor;
   useEffect(() => {
     const previous = previousDiscardTopRef.current;
     previousDiscardTopRef.current = discardTop;
@@ -914,7 +915,8 @@ export function GameTableScreen({
     const actorId = lastLink?.playerId ?? game.players[game.currentPlayerIndex].id;
     if (getCardDefinition(discardTop, variant).actionKind === 'just_say_no') {
       // Anyone's Just Say No lands on the whole table, including your own.
-      const name = lastLink ? game.players.find((player) => player.id === lastLink.playerId)?.name ?? '' : '';
+      const counterActor = schoolCounterActor ?? lastLink?.playerId;
+      const name = counterActor ? game.players.find((player) => player.id === counterActor)?.name ?? '' : '';
       setNoStamp({ id: Date.now(), playerName: name });
       return undefined;
     }
@@ -922,7 +924,7 @@ export function GameTableScreen({
     const name = game.players.find((player) => player.id === actorId)?.name ?? actorId;
     setSpotlight({ id: Date.now(), cardId: discardTop, playerName: name });
     return undefined;
-  }, [discardTop, game.currentPlayerIndex, game.pending, game.players, reducedMotion, variant, viewerId]);
+  }, [discardTop, game.currentPlayerIndex, game.pending, game.players, reducedMotion, schoolCounterActor, variant, viewerId]);
 
   useEffect(() => {
     if (!noStamp) return undefined;

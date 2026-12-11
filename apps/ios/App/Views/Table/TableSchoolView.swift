@@ -94,7 +94,7 @@ final class SchoolSession: TableSession {
         guard why == nil, let game else { return [] }
         return Engine.getLegalActions(game, SchoolPuzzle.viewerId)
     }
-    var title: String { puzzle.title }
+    var title: String { puzzle.tableTitle }
     var instruction: String { why == nil ? puzzle.instruction : "Puzzle complete" }
     var isPaused: Bool { false }
     var canPause: Bool { false }
@@ -114,6 +114,11 @@ final class SchoolSession: TableSession {
         case .rejected(let message):
             errorMessage = message
         }
+    }
+
+    /// The script closes the counter chain before the table redraws. Neither puzzle gives out new hand cards.
+    func counterActor(for cardId: String) -> PlayerId? {
+        initial.players.first { $0.hand.contains(cardId) }?.id
     }
 
     func retry() {

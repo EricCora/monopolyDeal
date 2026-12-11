@@ -6,6 +6,7 @@ public enum SchoolPuzzle: String, CaseIterable, Identifiable, Decodable, Sendabl
 
     public var id: String { rawValue }
     public var title: String { scenario.title }
+    public var tableTitle: String { scenario.tableTitle }
     public var instruction: String { scenario.instruction }
     public static let viewerId = "you"
     private static let rivalId = "rival"
@@ -14,6 +15,7 @@ public enum SchoolPuzzle: String, CaseIterable, Identifiable, Decodable, Sendabl
 
     private struct Scenario: Decodable, Sendable {
         let title: String
+        let tableTitle: String
         let instruction: String
         let rivalHand: [String]
         let yourHand: [String]
