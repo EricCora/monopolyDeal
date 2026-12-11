@@ -1,4 +1,6 @@
 import { useMemo, useState, type RefObject } from 'react';
+import { formatPropertyColor } from '../../cards/catalog';
+import { boardLanes, cssColor } from '../table/boardModel';
 import type { GameState } from '../../engine';
 import type { PostGameSummary } from '../../stats';
 import type { ShareStatus } from '../types';
@@ -79,7 +81,9 @@ export function PostGameScreen({
   const [timelineIndex, setTimelineIndex] = useState(() => Math.max(0, timelineEvents.length - 1));
   const timelineEvent = timelineEvents[timelineIndex] ?? null;
   const winner = postGameSummary.winnerName;
-  const defeat = !!game?.players.some((player) => player.id === postGameSummary.winnerId && player.controller === 'bot');
+  const winningPlayer = game?.players.find((player) => player.id === postGameSummary.winnerId);
+  const winningSets = winningPlayer ? boardLanes(winningPlayer, game?.variant ?? 'classic').filter((lane) => lane.isComplete) : [];
+  const defeat = winningPlayer?.controller === 'bot';
   const celebrate = celebrationEnabled && !defeat;
 
   return (
@@ -92,6 +96,11 @@ export function PostGameScreen({
         <h2 id="postgame-title" ref={titleRef} tabIndex={-1}>
           {defeat ? 'Defeat' : winner === 'You' ? 'You win!' : `${winner ?? 'Unknown Player'} Wins!`}
         </h2>
+        {winningSets.length > 0 ? (
+          <div className="victory-sets" role="img" aria-label={`Winning sets: ${winningSets.map(lane => formatPropertyColor(lane.color)).join(', ')}`}>
+            {winningSets.map(lane => <span key={lane.id} style={{ backgroundColor: cssColor(lane.color) }} />)}
+          </div>
+        ) : null}
         {defeat && winner ? <p className="postgame-meta">{winner} won the match.</p> : null}
         <p className="postgame-meta">{plural(postGameSummary.turnCount, 'turn')} · {formatDuration(postGameSummary.durationSec)}</p>
       </header>
@@ -113,6 +122,24 @@ export function PostGameScreen({
         </p>
       ) : null}
 
+      <div className="postgame-actions">
+        <button type="button" className="primary-button postgame-primary-action" onClick={onStartRematch} disabled={!game}>{dailyOutcome ? (!dailyOutcome.isToday ? 'Play Today’s Deal' : dailyOutcome.reachedGoal ? 'Play Again' : 'Try Again') : series && !series.winnerId ? 'Next Game' : 'Play Rematch'}</button>
+        {finalPlayActions}
+        {onWatchReplay ? (
+          <button type="button" className="secondary-button" onClick={onWatchReplay}><Icon name="pass_go" /> Watch Replay</button>
+        ) : null}
+        <div className="postgame-action-row">
+          <button type="button" className="secondary-button" onClick={onShareImage} disabled={isSharing} aria-label={isSharing ? 'Preparing...' : 'Share Brag Image'}>
+            <Icon name="share" /> {isSharing ? 'Preparing...' : 'Share'}
+          </button>
+          <button type="button" className="secondary-button" onClick={onGoHome}>Home</button>
+        </div>
+        <div className="postgame-action-row">
+          <button type="button" className="secondary-button" onClick={onOpenSetup}>New Match Setup</button>
+          <button type="button" className="secondary-button" onClick={onOpenStats}>View Stats</button>
+        </div>
+      </div>
+
       {newUnlocks.length > 0 ? (
         <section className="postgame-achievements" aria-label="New unlocks">
           <ul>
@@ -132,7 +159,9 @@ export function PostGameScreen({
 
       <section className="glass-panel postgame-recap" aria-label="Recap highlights">
         <RecapRow icon="flag" title="Winning Move"><p>{readable(postGameSummary.winningMove)}</p></RecapRow>
-        <RecapRow icon="trend" title="Momentum Shift"><p>{readable(postGameSummary.momentumShift)}</p></RecapRow>
+        {readable(postGameSummary.momentumShift) !== readable(postGameSummary.winningMove) ? (
+          <RecapRow icon="trend" title="Momentum Shift"><p>{readable(postGameSummary.momentumShift)}</p></RecapRow>
+        ) : null}
         {postGameSummary.highlightCards.length > 0 ? (
           <RecapRow icon="sparkles" title="Highlight Cards"><p>{postGameSummary.highlightCards.join(', ')}</p></RecapRow>
         ) : null}
@@ -156,24 +185,6 @@ export function PostGameScreen({
           ))}
         </ul>
       </section>
-
-      <div className="postgame-actions">
-        <button type="button" className="primary-button postgame-primary-action" onClick={onStartRematch} disabled={!game}>{dailyOutcome ? (!dailyOutcome.isToday ? 'Play Today’s Deal' : dailyOutcome.reachedGoal ? 'Play Again' : 'Try Again') : series && !series.winnerId ? 'Next Game' : 'Play Rematch'}</button>
-        {finalPlayActions}
-        {onWatchReplay ? (
-          <button type="button" className="secondary-button" onClick={onWatchReplay}><Icon name="pass_go" /> Watch Replay</button>
-        ) : null}
-        <div className="postgame-action-row">
-          <button type="button" className="secondary-button" onClick={onShareImage} disabled={isSharing} aria-label={isSharing ? 'Preparing...' : 'Share Brag Image'}>
-            <Icon name="share" /> {isSharing ? 'Preparing...' : 'Share'}
-          </button>
-          <button type="button" className="secondary-button" onClick={onGoHome}>Home</button>
-        </div>
-        <div className="postgame-action-row">
-          <button type="button" className="secondary-button" onClick={onOpenSetup}>New Match Setup</button>
-          <button type="button" className="secondary-button" onClick={onOpenStats}>View Stats</button>
-        </div>
-      </div>
 
       {shareStatus ? (
         <p className={`postgame-share-status ${shareStatus.tone === 'error' ? 'is-error' : 'is-success'}`}>{shareStatus.message}</p>

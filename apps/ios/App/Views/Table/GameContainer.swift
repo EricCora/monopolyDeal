@@ -170,6 +170,11 @@ struct PostGameView: View {
     @State private var shareImage: Image?
     @State private var finalPlay: FinalPlay?
 
+    private var winningSets: [BoardLane] {
+        guard let winner = game.players.first(where: { $0.id == game.winnerId }) else { return [] }
+        return BoardLane.lanes(for: winner, variant: game.variant ?? .classic).filter(\.isComplete)
+    }
+
     private var botWon: Bool { game.players.first { $0.id == game.winnerId }?.controller == .bot }
     private var showConfetti: Bool { !botWon && summary.winnerName != nil && !reduceMotion && !app.preferences.reducedEffects }
 
@@ -179,17 +184,20 @@ struct PostGameView: View {
             if showConfetti { ConfettiView().ignoresSafeArea() }
             ScrollView {
                 VStack(spacing: 16) {
-                    hero
-                    if let dailyResult { dailyOutcome(dailyResult) }
-                    if let series, series.bestOf > 1 { seriesScore(series) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 20) {
+                            resultHeader.frame(minWidth: 290, maxWidth: .infinity)
+                            buttons.frame(minWidth: 300, maxWidth: .infinity)
+                        }
+                        VStack(spacing: 14) { resultHeader; buttons }
+                    }
                     if !unlocked.isEmpty { achievementsRow }
                     if !newUnlocks.isEmpty { unlocksRow }
                     recap
                     standings
-                    buttons
                 }
                 .padding(18)
-                .frame(maxWidth: 620)
+                .frame(maxWidth: 840)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -203,6 +211,14 @@ struct PostGameView: View {
             }
         }
         .accessibilityIdentifier("postgame")
+    }
+
+    private var resultHeader: some View {
+        VStack(spacing: 10) {
+            hero
+            if let dailyResult { dailyOutcome(dailyResult) }
+            if let series, series.bestOf > 1 { seriesScore(series) }
+        }
     }
 
     private var hero: some View {
@@ -219,15 +235,32 @@ struct PostGameView: View {
                     .symbolEffect(.bounce, options: .nonRepeating, value: summary.endedAt)
             }
             Text(winnerHeadline(summary.winnerName))
-                .font(.largeTitle.weight(.black))
+                .font(.system(.largeTitle, design: .rounded, weight: .black))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("postgame.winner")
+            if !winningSets.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(winningSets) { lane in
+                        Capsule().fill(lane.color.tint)
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.62)))
+                            .frame(width: 32, height: 10)
+                            .accessibilityLabel(lane.color.label)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
             Text("\(summary.turnCount) turns · \(formatDuration(summary.durationSec))")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(SoftWhite(0.75))
         }
-        .padding(.top, 20)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+        .background(alignment: .top) {
+            Image("ExchangeSkyline").resizable().scaledToFit().frame(height: 68)
+                .opacity(0.46)
+                .accessibilityHidden(true)
+        }
     }
 
     private func dailyOutcome(_ result: DailyResultPresentation) -> some View {
@@ -303,7 +336,9 @@ struct PostGameView: View {
     private var recap: some View {
         VStack(alignment: .leading, spacing: 10) {
             recapRow("Winning move", displayText(summary.winningMove), icon: "flag.checkered")
-            recapRow("Momentum shift", displayText(summary.momentumShift), icon: "chart.line.uptrend.xyaxis")
+            if displayText(summary.momentumShift) != displayText(summary.winningMove) {
+                recapRow("Momentum shift", displayText(summary.momentumShift), icon: "chart.line.uptrend.xyaxis")
+            }
             if !summary.highlightCards.isEmpty {
                 recapRow("Standout cards", summary.highlightCards.joined(separator: ", "), icon: "sparkles")
             }

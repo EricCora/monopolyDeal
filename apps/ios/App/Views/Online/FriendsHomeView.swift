@@ -204,8 +204,10 @@ struct FriendsHomeView: View {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.headline)
-                    .foregroundStyle(accent)
-                    .frame(width: 34)
+                    .foregroundStyle(Palette.mint)
+                    .frame(width: 38, height: 38)
+                    .background(Palette.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.mint.opacity(0.35)))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.headline).foregroundStyle(.white)

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { UiPreferencesV1 } from '../../persistence/storage';
+import { CardView } from '../components/CardView';
 import { Icon } from '../components/icons';
 import { feedbackMailtoUrl } from '../feedbackMail';
 import { ReportSettingsSection } from '../report/ReportButton';
@@ -96,7 +97,7 @@ export function SettingsScreen({
         <h3>Table</h3>
         <div className="settings-select-grid">
           <label className="settings-field">
-            <span>Table Style</span>
+            <span className="settings-preview">Table Style <span className="felt-sample" aria-hidden="true" /></span>
             <select value={uiPreferences.tableStyle} onChange={(event) => onChangeTableStyle(event.target.value as UiPreferencesV1['tableStyle'])}>
               {tableStyleOptions(unlockProgress).map((option) => (
                 <option key={option.value} value={option.value} disabled={!option.unlocked}>
@@ -107,7 +108,7 @@ export function SettingsScreen({
           </label>
           {onChangeCardBack ? (
             <label className="settings-field">
-              <span>Card Back</span>
+              <span className="settings-preview">Card Back <CardView cardId="" faceUp={false} decorative width={24} /></span>
               <select value={uiPreferences.cardBack ?? 'classic_red'} onChange={(event) => onChangeCardBack(event.target.value)}>
                 {cardBackOptions(unlockProgress).map((option) => (
                   <option key={option.value} value={option.value} disabled={!option.unlocked}>
