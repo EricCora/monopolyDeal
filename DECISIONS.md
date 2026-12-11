@@ -2,6 +2,10 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-11 Table School uses fixed positions and the regular table
+
+School starts with a fresh in-memory snapshot so Retry can restore the exact same decision and practice cannot affect saves or stats. Rent and Just Say No use the existing payment and counter controls. The scripted rival uses ordinary legal moves so the explanation reflects what happened on the board.
+
 ## 2026-12-10: Keep iOS in-match Settings to device preferences
 
 Open Settings from the game menu without leaving the table, changing the match's rules, pausing a room, or bypassing Pass & Play handoff. Match setup, developer and data controls remain in Home Settings.

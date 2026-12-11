@@ -38,3 +38,16 @@ it('opens Table School from Home, pays rent both ways, and leaves the active sav
   expect(screen.getByRole('button', { name: /resume saved game/i })).toBeInTheDocument();
   expect({ ...localStorage }).toEqual(saved);
 });
+
+it('spends or saves Just Say No through the regular counter panel and restores both choices on retry', () => {
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: /table school/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Spend or save Just Say No' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Just Say No', exact: true }));
+  expect(screen.getByText(/deal breaker took your complete brown set/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(screen.getByRole('button', { name: 'Just Say No', exact: true })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Accept', exact: true }));
+  expect(screen.getByText(/it stopped deal breaker/i)).toBeInTheDocument();
+});

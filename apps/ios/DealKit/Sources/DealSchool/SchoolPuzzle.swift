@@ -2,13 +2,15 @@ import DealEngine
 import Foundation
 
 public enum SchoolPuzzle: String, CaseIterable, Identifiable, Decodable, Sendable {
-    case rent
+    case rent, justSayNo
 
     public var id: String { rawValue }
     public var title: String { scenario.title }
     public var instruction: String { scenario.instruction }
     public static let viewerId = "you"
     private static let rivalId = "rival"
+    private static let bankCard = "money_1#1"
+    private static let rentCard = "rent_brown_light_blue#1"
 
     private struct Scenario: Decodable, Sendable {
         let title: String
@@ -41,7 +43,7 @@ public enum SchoolPuzzle: String, CaseIterable, Identifiable, Decodable, Sendabl
         let allCards = board.drawPile + board.players.flatMap(\.hand)
         let brown = ["brown_1#1", "brown_1#2"]
         let lightBlue = "light_blue_1#1"
-        let bank = ["money_1#1"]
+        let bank = [Self.bankCard]
         board.players[0].hand = scenario.rivalHand
         board.players[0].properties[.light_blue] = [PropertyCardPlacement(cardId: lightBlue, assignedColor: .light_blue)]
         board.players[1].hand = scenario.yourHand
@@ -51,16 +53,8 @@ public enum SchoolPuzzle: String, CaseIterable, Identifiable, Decodable, Sendabl
         board.drawPile = allCards.filter { !used.contains($0) }.sorted()
         board.turn = .actionWindow
 
-        var rent = Action(.play_action, playerId: Self.rivalId)
-        rent.cardId = "rent_brown_light_blue#1"
-        rent.color = .light_blue
-        let requested = Engine.applyAction(board, rent)
-        precondition(requested.error == nil, "Invalid Table School rent play")
-        var allow = Action(.counter_response, playerId: Self.viewerId)
-        allow.useJustSayNo = false
-        let opened = Engine.applyAction(requested.state, allow)
-        precondition(opened.error == nil, "Invalid Table School opening")
-        var game = opened.state
+        let rent = Self.scriptedMove(in: board) { $0.type == .play_action && $0.cardId == Self.rentCard && $0.color == .light_blue }
+        var game = self == .rent ? Self.scriptedMove(in: rent, matching: Self.accept) : rent
         game.createdAt = 0
         game.updatedAt = 0
         for index in game.history.indices { game.history[index].timestamp = 0 }
@@ -73,10 +67,48 @@ public enum SchoolPuzzle: String, CaseIterable, Identifiable, Decodable, Sendabl
     }
 
     public func choose(_ action: Action, in game: GameState) -> Choice? {
-        guard action.playerId == Self.viewerId, action.type == .pay_request, case .payment? = game.pending else { return nil }
+        guard action.playerId == Self.viewerId else { return nil }
+        switch self {
+        case .rent:
+            guard action.type == .pay_request, case .payment? = game.pending else { return nil }
+        case .justSayNo:
+            guard action.type == .counter_response, case .counter(let request)? = game.pending,
+                  request.actionCardId == Self.rentCard,
+                  Engine.getLegalActions(game, Self.viewerId).contains(where: { $0.action == action }) else { return nil }
+        }
         let result = Engine.applyAction(game, action)
         if let error = result.error { return .rejected(error.message) }
-        let keptSet = Engine.countCompleteSets(result.state.players[1], .classic) > 0
-        return .resolved(result.state, why: keptSet ? scenario.keptSet : scenario.lostSet)
+        let resolved = self == .justSayNo ? Self.finishCounterPuzzle(result.state, spentCounter: action.useJustSayNo == true) : result.state
+        let keptSet = Engine.countCompleteSets(resolved.players[1], .classic) > 0
+        return .resolved(resolved, why: keptSet ? scenario.keptSet : scenario.lostSet)
+    }
+
+    private static func finishCounterPuzzle(_ game: GameState, spentCounter: Bool) -> GameState {
+        let afterRent = spentCounter
+            ? scriptedMove(in: game, matching: accept)
+            : scriptedMove(in: game) { $0.type == .pay_request && $0.cards == [bankCard] }
+        let attack = scriptedMove(in: afterRent) {
+            $0.type == .play_action && $0.cardId == "deal_breaker#1" && $0.targetPlayerId == viewerId
+        }
+        if spentCounter {
+            let allowed = scriptedMove(in: attack, matching: accept)
+            return scriptedMove(in: allowed) { $0.type == .deal_breaker_pick && $0.color == .brown }
+        }
+        let countered = scriptedMove(in: attack) { $0.type == .counter_response && $0.useJustSayNo == true }
+        return scriptedMove(in: countered, matching: accept)
+    }
+
+    private static func accept(_ action: Action) -> Bool {
+        action.type == .counter_response && action.useJustSayNo != true
+    }
+
+    private static func scriptedMove(in game: GameState, matching matches: (Action) -> Bool) -> GameState {
+        let player = Engine.nextPrompt(game).playerId
+        guard let move = Engine.getLegalActions(game, player).first(where: { matches($0.action) }) else {
+            preconditionFailure("Missing Table School scripted move")
+        }
+        let result = Engine.applyAction(game, move.action)
+        precondition(result.error == nil, "Invalid Table School scripted move")
+        return result.state
     }
 }

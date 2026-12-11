@@ -45,4 +45,24 @@ final class TableSchoolUITests: XCTestCase {
         XCTAssertTrue(why.label.contains("Your bank covered the rent"))
         shot("School rent result")
     }
+
+    func testSpendOrSaveJustSayNo() {
+        let app = openSchool()
+        app.buttons["school.justSayNo"].tap()
+        let counter = app.buttons["counter.jsn"]
+        XCTAssertTrue(counter.waitForExistence(timeout: 10))
+        shot("School Just Say No decision")
+        counter.tap()
+
+        let why = app.staticTexts["school.why"]
+        XCTAssertTrue(why.waitForExistence(timeout: 5))
+        XCTAssertTrue(why.label.contains("Deal Breaker took your complete Brown set"))
+
+        app.buttons["school.retry"].tap()
+        XCTAssertTrue(counter.waitForExistence(timeout: 5))
+        app.buttons["counter.allow"].tap()
+        XCTAssertTrue(why.waitForExistence(timeout: 5))
+        XCTAssertTrue(why.label.contains("It stopped Deal Breaker"))
+        shot("School Just Say No result")
+    }
 }

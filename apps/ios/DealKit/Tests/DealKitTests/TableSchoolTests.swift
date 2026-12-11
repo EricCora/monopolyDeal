@@ -7,6 +7,7 @@ final class TableSchoolTests: XCTestCase {
     private struct Fixture: Decodable {
         let puzzle: SchoolPuzzle
         let prompt: String
+        let amount: Int
         let choices: [Choice]
 
         struct Choice: Decodable {
@@ -22,13 +23,23 @@ final class TableSchoolTests: XCTestCase {
     }
 
     func testSharedChoicesAndRetry() throws {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "table-school", withExtension: "json", subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "outcomes", withExtension: "json", subdirectory: "Fixtures/TableSchool"))
         let fixtures = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: url))
         XCTAssertEqual(fixtures.map(\.puzzle), SchoolPuzzle.allCases)
         for fixture in fixtures {
             let initial = fixture.puzzle.opening()
             XCTAssertEqual(Engine.nextPrompt(initial).kind.rawValue, fixture.prompt)
             XCTAssertEqual(Engine.nextPrompt(initial).playerId, SchoolPuzzle.viewerId)
+            let rent: PaymentRequest?
+            switch initial.pending {
+            case .payment(let request): rent = request
+            case .counter(let counter):
+                if case .payment(let request) = counter.effect { rent = request }
+                else { rent = nil }
+            default: rent = nil
+            }
+            XCTAssertEqual(rent?.amount, fixture.amount)
+            XCTAssertEqual(rent?.targetPlayerId, SchoolPuzzle.viewerId)
             for choice in fixture.choices {
                 let action = choice.action
                 XCTAssertTrue(Engine.getLegalActions(initial, SchoolPuzzle.viewerId).contains { $0.action == action })

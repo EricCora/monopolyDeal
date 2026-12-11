@@ -19,7 +19,7 @@ export function TableSchool({ onHome, onOpenRules, reducedMotion }: {
   return (
     <section className="home-screen">
       <h1>Table School</h1>
-      <div className="home-mode-list">
+      <div className="home-list">
         {Object.entries(schoolScenarios).map(([id, scenario]) => (
           <button className="home-row" key={id} type="button" onClick={() => setPuzzle(id as SchoolPuzzle)}>
             {scenario.title}
@@ -46,7 +46,8 @@ function SchoolTable({ puzzle, onLeave, onOpenRules, reducedMotion }: {
   const prompt = getNextPrompt(game);
   const legal = why ? [] : getLegalActions(game, schoolPlayer);
   const request = game.pending?.kind === 'payment' ? game.pending.payload : null;
-  const payment = paymentSelection(schoolPayableCards(game), selected, request?.amount ?? null, 'classic');
+  const payable = schoolPayableCards(game);
+  const payment = paymentSelection(payable, selected, request?.amount ?? null, 'classic');
 
   function choose(action: Action) {
     if (why) return;
@@ -122,7 +123,7 @@ function SchoolTable({ puzzle, onLeave, onOpenRules, reducedMotion }: {
       onAutoSelectPayment={() => { if (request) setSelected(getSuggestedPaymentCards(game, schoolPlayer, request.amount)); }}
       onClearPayment={() => setSelected([])}
       onSubmitSelectedPayment={() => {
-        if (payment.canSubmit) choose({ type: 'pay_request', playerId: schoolPlayer, cards: schoolPayableCards(game).filter((id) => payment.cards.includes(id)) });
+        if (payment.canSubmit) choose({ type: 'pay_request', playerId: schoolPlayer, cards: payable.filter((id) => payment.cards.includes(id)) });
       }}
       onUndoLastPlay={noAction}
       onResetTurnPlays={noAction}
