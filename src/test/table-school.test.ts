@@ -18,7 +18,7 @@ describe('Table School shared parity fixture', () => {
         const action = choice.action as Action;
         expect(getLegalActions(initial, schoolPlayer).map((item) => item.action)).toContainEqual(action);
         const result = playSchoolChoice(puzzle, initial, action);
-        if (!result || !('game' in result)) throw new Error('Expected a resolved choice');
+        if (!result?.game) throw new Error('Expected a resolved choice');
         const [rival, you] = result.game.players;
         expect(you.bank).toEqual(choice.bank);
         expect(you.properties.brown.map((card) => card.cardId)).toEqual(choice.brownCards);

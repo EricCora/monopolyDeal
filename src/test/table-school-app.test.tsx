@@ -33,7 +33,7 @@ it('opens Table School from Home, pays rent both ways, and leaves the active sav
   fireEvent.click(screen.getByRole('button', { name: 'Confirm Payment of $1' }));
   expect(screen.getByText(/bank covered the rent/i)).toBeInTheDocument();
   fireEvent.click(within(screen.getByRole('region', { name: 'Puzzle result' })).getByRole('button', { name: 'Back to Table School' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Home', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Home$/ }));
 
   expect(screen.getByRole('button', { name: /resume saved game/i })).toBeInTheDocument();
   expect({ ...localStorage }).toEqual(saved);
@@ -43,12 +43,12 @@ it('spends or saves Just Say No through the regular counter panel and restores b
   render(<App />);
   fireEvent.click(screen.getByRole('button', { name: /table school/i }));
   fireEvent.click(screen.getByRole('button', { name: 'Spend or save Just Say No' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Just Say No', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Just Say No$/ }));
   expect(screen.getByText(/deal breaker took your complete brown set/i)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(screen.getByRole('button', { name: 'Just Say No', exact: true })).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Accept', exact: true }));
+  expect(screen.getByRole('button', { name: /^Just Say No$/ })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: /^Accept$/ }));
   expect(screen.getByText(/it stopped deal breaker/i)).toBeInTheDocument();
   expect(screen.getByText('Just Say No!', { exact: true }).closest('[role="status"]')).toHaveTextContent('You');
 });
