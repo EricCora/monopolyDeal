@@ -195,6 +195,29 @@
   box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 0 5px #07142533;
 }
 .landscape-board-head { color: var(--paper); }
+/* On a short phone a second property can push the count below the felt.
+   Keep it next to the pile and allow tall stacks to scroll into view. */
+.game-table-screen.is-landscape .viewer-board .player-board-scroll { overflow-y: auto; }
+.game-table-screen.is-landscape .viewer-board .property-lane {
+  grid-template-columns: auto auto;
+  align-items: start;
+  --reveal: calc(var(--lane-w) * .32);
+}
+.game-table-screen.is-landscape .viewer-board .property-lane-status {
+  margin-top: 4px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  white-space: normal;
+  max-width: 72px;
+  text-align: center;
+  color: var(--paper);
+  background: var(--navy);
+  font: 800 .75rem var(--font-rounded);
+}
+.game-table-screen.is-landscape .viewer-board .is-complete .property-lane-status {
+  color: var(--navy);
+  background: var(--accent);
+}
 .game-table-screen .primary-button.is-quiet {
   background: #173650;
   box-shadow: inset 0 0 0 1px #82dcda8a;
