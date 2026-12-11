@@ -94,6 +94,22 @@ export function HandFan({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    const hand = containerRef.current;
+    if (!hand) return;
+    // Pointer-up owns the tap. Some touch browsers then synthesize a click at
+    // the same spot, targeting the newly opened chooser or even its buttons.
+    // Suppress that compatibility click at its source, not keyboard clicks.
+    const ownCardTouch = (event: TouchEvent) => {
+      const gesture = gestureRef.current;
+      if (gesture?.isTouch && gesture.card && event.touches.length === 1 && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    hand.addEventListener('touchstart', ownCardTouch, { passive: false });
+    return () => hand.removeEventListener('touchstart', ownCardTouch);
+  }, []);
+
   useEffect(() => () => {
     if (holdTimerRef.current != null) window.clearTimeout(holdTimerRef.current);
   }, []);
