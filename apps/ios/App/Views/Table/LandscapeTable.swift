@@ -164,10 +164,9 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                         Text("Your Bank and properties go here.")
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(.white)
-                            // The glass lightens what's behind it, so a dark pill keeps the hint readable.
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(.black.opacity(0.45)))
+                            .multilineTextAlignment(.center)
+                            .padding(.leading, cardWidth + 12)
+                            .padding(.trailing, 8)
                             .allowsHitTesting(false)
                     }
                 }
@@ -175,7 +174,18 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .glassPanel(cornerRadius: 18)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            shape.fill(LinearGradient(colors: app.preferences.tableStyle.feltColors, startPoint: .bottomLeading, endPoint: .topTrailing))
+                .overlay(alignment: .bottomTrailing) {
+                    Image("ExchangeSkyline").resizable().scaledToFit()
+                        .frame(maxWidth: 320, maxHeight: 80)
+                        .opacity(0.13)
+                        .accessibilityHidden(true)
+                }
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(isViewer && session.isViewersPrompt ? accent : Palette.mint.opacity(0.45), lineWidth: 1))
+        }
         .accessibilityIdentifier("table.board")
     }
 }

@@ -108,7 +108,7 @@ export function HandFan({
     const width = containerWidth || 400;
     // The outer cards tilt, so they need some margin to stay on screen.
     const available = width - cardWidth - (isFanned ? 12 : 34);
-    const spacing = count > 1 ? Math.min(cardWidth * (isFanned ? 0.95 : 0.8), available / (count - 1)) : 0;
+    const spacing = count > 1 ? Math.min(cardWidth * (isFanned ? 1.0 : 0.93), available / (count - 1)) : 0;
     const total = spacing * (count - 1);
     const centers = cards.map((_, index) => (width - total) / 2 + index * spacing);
     const tight = fitMode === 'rail' || (fitMode === 'auto' && (count > 7 || spacing < cardWidth * 0.25));

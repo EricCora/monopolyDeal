@@ -8,6 +8,8 @@ export interface ActionVariantView {
   id: string;
   label: string;
   description?: string;
+  /** Card effect vs. banking; never changes the displayed order or number keys. */
+  effect?: string;
   requiresConfirmation?: boolean;
   riskLevel?: 'low' | 'medium' | 'high';
   previewText?: string;
@@ -120,10 +122,10 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRi
         <div className="play-options">
           {options.map((option, index) => {
             const showRisk = confirmRisky && option.requiresConfirmation && !option.hideRiskBadge;
-            const detail = option.description ?? (showRisk ? option.previewText : undefined);
+            const detail = option.description || (showRisk && option.previewText) || option.effect;
             const riskTone = option.riskLevel === 'high' ? 'is-high' : 'is-medium';
             return (
-              <button key={option.id} type="button" className={`play-option ${showRisk ? `has-risk ${riskTone}` : ''}`} onClick={() => onChoose(option.id)}>
+              <button key={option.id} type="button" className={`play-option ${option.effect ? 'is-effect' : ''} ${showRisk ? `has-risk ${riskTone}` : ''}`} onClick={() => onChoose(option.id)}>
                 <span className="play-option-label-row">
                   <span className={index < 9 ? 'play-option-index' : 'play-option-index sr-only'}>{index + 1}.</span>
                   <ActionLabelText text={option.label} />

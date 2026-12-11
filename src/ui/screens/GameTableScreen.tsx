@@ -1328,6 +1328,9 @@ export function GameTableScreen({
     );
   };
 
+  // A wide monitor has room for a face-up ledger per seat. Keep the intimate
+  // portrait oval and the phone's thumb-oriented landscape layout intact.
+  const desk = !landscape && pokerTableSize.width >= 760 && pokerTableSize.height >= 302;
   const renderViewerBoard = (style: CSSProperties, head?: ReactNode) => (
     <div
       className={`player-board viewer-board ${viewer && currentPlayer.id === viewer.id ? 'active' : ''} ${pendingPayment?.targetPlayerId === bottomPlayer.id ? 'is-payment-requested' : ''}`}
@@ -1347,6 +1350,9 @@ export function GameTableScreen({
             onInspect={() => (viewer ? setBankOpen(true) : setInspectedOpponentId(bottomPlayer.id))}
           />
           {renderLanes(bottomPlayer, false)}
+          {!bottomPlayer.bank.length && boardLanes(bottomPlayer, variant).length === 0 && (desk || landscape) ? (
+            <span className="board-empty">{viewer ? 'Your bank and properties go here.' : 'No cards on the table yet.'}</span>
+          ) : null}
         </div>
       </div>
     </div>
@@ -1405,13 +1411,17 @@ export function GameTableScreen({
       return { left: at.x, top: at.y };
     };
     const rail = 16 * frame.scale;
-    const pileWidth = Math.round(54 * frame.scale);
+    const pileWidth = desk ? Math.min(94, Math.round(pokerTableSize.height * 0.19)) : Math.round(54 * frame.scale);
     // A growing bank should not push the second property lane below the visible board.
     const viewerArea = showScoreboard
       ? { ...VIEWER_AREA, x: VIEWER_AREA.x - 18, width: VIEWER_AREA.width + 36 }
       : VIEWER_AREA;
     const viewerTopLeft = frame.point(viewerArea);
-    const viewerCardWidth = Math.round(Math.min(72, Math.max(36, 50 * frame.scale)));
+    const viewerHeight = Math.floor(pokerTableSize.height / 2) - 60;
+    const depth = Math.max(1, ...boardLanes(bottomPlayer, variant).map(lane => lane.entries.length));
+    const viewerCardWidth = desk
+      ? Math.min(94, Math.max(30, Math.floor(viewerHeight / (1.4 + 0.46 * (depth - 1)))))
+      : Math.round(Math.min(72, Math.max(36, 50 * frame.scale)));
     return (
       <>
         <div
@@ -1421,7 +1431,7 @@ export function GameTableScreen({
         />
         <div className="poker-felt" aria-hidden="true" style={{ left: frame.felt.x, top: frame.felt.y, width: frame.felt.width, height: frame.felt.height }} />
 
-        <div className="table-centre" style={{ ...place({ x: CENTRE.x + CENTRE.width / 2, y: CENTRE.y + CENTRE.height / 2 }), ['--pile-w' as string]: `${pileWidth}px` }}>
+        <div className="table-centre" style={{ ...(desk ? {} : place({ x: CENTRE.x + CENTRE.width / 2, y: CENTRE.y + CENTRE.height / 2 })), ['--pile-w' as string]: `${pileWidth}px` }}>
           {renderCentrePiles(pileWidth)}
         </div>
 
@@ -1433,26 +1443,31 @@ export function GameTableScreen({
             const piles = lanes.length + (player.bank.length > 0 ? 1 : 0);
             const tallest = Math.min(4, Math.max(1, ...lanes.map((lane) => lane.entries.length), Math.min(player.bank.length, 4)));
             const area = { width: seat.area.width * frame.scale, height: seat.area.height * frame.scale };
-            const grid = pileGrid(piles, tallest, area, 46 * frame.scale);
+            const grid = desk
+              ? { columns: piles, cardWidth: Math.min(88, Math.max(30, Math.floor((viewerHeight - (seatedOpponents.length > 2 ? 38 : 0)) / (1.4 + 0.3 * (tallest - 1))))) }
+              : pileGrid(piles, tallest, area, 46 * frame.scale);
             const rowWidth = grid.columns * grid.cardWidth + (grid.columns - 1) * PILE_GAP;
             const small = grid.cardWidth < 40 && grid.cardWidth >= 28;
             return (
               <article key={player.id} className="table-seat">
-                {renderSeatPill(player, showScoreboard && seat.pill.y < 0
+                {renderSeatPill(player, desk ? {} : showScoreboard && seat.pill.y < 0
                   // Anchor the top rail inside the table; a two-line score never grows into the status above it.
                   ? { ...place(seat.pill), top: 4, transform: 'translateX(-50%)' }
                   : place(seat.pill))}
                 <div
                   className="seat-piles"
                   style={{
-                    ...place(seat.center),
-                    width: area.width,
-                    height: area.height,
-                    transform: `translate(-50%, -50%) rotate(${seat.rotation}deg)`,
+                    ...(desk ? {} : {
+                      ...place(seat.center),
+                      width: area.width,
+                      height: area.height,
+                      transform: `translate(-50%, -50%) rotate(${seat.rotation}deg)`,
+                    }),
                     ['--board-card-w' as string]: `${grid.cardWidth}px`,
                   }}
                 >
-                  <div className="seat-piles-rows" style={{ width: Math.min(area.width, rowWidth + 1) }}>
+                  <div className="seat-piles-rows" style={desk ? undefined : { width: Math.min(area.width, rowWidth + 1) }}>
+                    {desk && !piles ? <span className="board-empty">No cards on the table yet.</span> : null}
                     {renderLanes(player, false, seatPileLabel(player, small))}
                     {player.bank.length > 0 ? (
                       <BankStack
@@ -1474,14 +1489,16 @@ export function GameTableScreen({
 
         <article className="table-seat is-bottom-seat">
         {renderViewerBoard({
-          left: viewerTopLeft.x,
-          top: viewerTopLeft.y,
-          width: viewerArea.width * frame.sx,
-          height: viewerArea.height * frame.sy,
+          ...(desk ? {} : {
+            left: viewerTopLeft.x,
+            top: viewerTopLeft.y,
+            width: viewerArea.width * frame.sx,
+            height: viewerArea.height * frame.sy,
+          }),
           ['--board-card-w' as string]: `${viewerCardWidth}px`,
         })}
 
-        <header className={`player-board-head viewer-pill ${currentPlayer.id === bottomPlayer.id ? 'is-current' : ''}`} style={place(VIEWER_PILL)} data-feedback-source={cardFeedbackPolished && cardFeedback?.fromId === bottomPlayer.id ? true : undefined}>
+        <header className={`player-board-head viewer-pill ${currentPlayer.id === bottomPlayer.id ? 'is-current' : ''}`} style={desk ? undefined : place(VIEWER_PILL)} data-feedback-source={cardFeedbackPolished && cardFeedback?.fromId === bottomPlayer.id ? true : undefined}>
           <h3>{bottomPlayer.name}</h3>
           {showScoreboard
             ? <TableScoreboard player={bottomPlayer} variant={variant} goal={winCompleteSets} finished={over.done} showLanes={false} />
@@ -1656,7 +1673,7 @@ export function GameTableScreen({
           </span>
         </button>
 
-        <div className="poker-table" ref={pokerTableRef}>
+        <div className={`poker-table${desk ? ' is-desk' : ''}`} ref={pokerTableRef}>
           {renderPokerTable()}
         </div>
 
@@ -2189,7 +2206,12 @@ export function GameTableScreen({
         <PlayChooser
           cardId={chooser.cardId}
           cardLabel={chooser.cardLabel}
-          options={chooser.variants}
+          options={chooser.variants.map((option) => ({
+            ...option,
+            effect: option.action.type === 'play_action' || option.action.type === 'play_property'
+              ? cardSummary(getCardDefinition(chooser.cardId, variant))
+              : undefined,
+          }))}
           note={chooserNote}
           confirmRisky={confirmRiskyActions}
           gameVariant={variant}
@@ -2290,10 +2312,12 @@ export function GameTableScreen({
                     <span className="recap-icon"><Icon name="flag" /></span>
                     <div><p className="recap-title">Winning Move</p><p className="recap-text">{readable(multiplayerSummary.winningMove)}</p></div>
                   </div>
-                  <div className="recap-row">
-                    <span className="recap-icon"><Icon name="trend" /></span>
-                    <div><p className="recap-title">Momentum Shift</p><p className="recap-text">{readable(multiplayerSummary.momentumShift)}</p></div>
-                  </div>
+                  {readable(multiplayerSummary.momentumShift) !== readable(multiplayerSummary.winningMove) ? (
+                    <div className="recap-row">
+                      <span className="recap-icon"><Icon name="trend" /></span>
+                      <div><p className="recap-title">Momentum Shift</p><p className="recap-text">{readable(multiplayerSummary.momentumShift)}</p></div>
+                    </div>
+                  ) : null}
                 </section>
                 <section className="glass-panel postgame-standings" aria-label="Final standings">
                   <ul className="postgame-standing-list">

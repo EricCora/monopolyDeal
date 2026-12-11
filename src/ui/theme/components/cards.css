@@ -4,11 +4,11 @@
 :root {
   --card-color-brown: #8a5a33;
   --card-color-light-blue: #8fd3f4;
-  --card-color-pink: #e2559d;
+  --card-color-pink: #b92268;
   --card-color-orange: #f2902b;
-  --card-color-red: #d92f3b;
+  --card-color-red: #c02d40;
   --card-color-yellow: #f7d13d;
-  --card-color-green: #1fa45c;
+  --card-color-green: #11734a;
   --card-color-dark-blue: #204fa9;
   --card-color-railroad: #2c323b;
   --card-color-utility: #b9c7a5;
@@ -188,7 +188,8 @@ button.card-view:disabled {
   flex: none;
   height: calc(var(--u) * 32);
   padding: 0 calc(var(--u) * 4);
-  background: linear-gradient(180deg, var(--card-tint), color-mix(in srgb, var(--card-tint) 82%, var(--paper)));
+  background: var(--card-tint);
+  box-shadow: inset 0 calc(var(--u) * -3) #0002;
   text-align: center;
 }
 
@@ -203,12 +204,18 @@ button.card-view:disabled {
 .card-view .on-dark, .card-view .on-dark span { color: #fff; }
 .card-view .on-light, .card-view .on-light span { color: var(--ink); }
 
+.face-property .card-foot {
+  justify-content: flex-start;
+  padding-left: calc(var(--u) * 8);
+}
+
 .card-set-size {
-  align-self: center;
-  font-size: calc(var(--u) * 7);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  opacity: 0.55;
+  padding-inline: calc(var(--u) * 10);
+  align-self: flex-start;
+  font-size: calc(var(--u) * 7.5);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  opacity: 0.78;
 }
 
 .card-rent {
@@ -221,8 +228,8 @@ button.card-view:disabled {
 .card-rent-step {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: calc(var(--u) * 3);
+  justify-content: flex-start;
+  gap: calc(var(--u) * 4);
 }
 
 .card-rent-pips {
@@ -239,8 +246,12 @@ button.card-view:disabled {
 }
 
 .card-rent-value {
-  font-size: calc(var(--u) * 10.5);
-  font-weight: 700;
+  /* The next card in a fan covers the right edge. Always lead with the rent. */
+  order: -1;
+  width: calc(var(--u) * 23);
+  font-variant-numeric: tabular-nums;
+  font-size: calc(var(--u) * 11);
+  font-weight: 900;
 }
 
 /* Wilds */
@@ -343,7 +354,9 @@ button.card-view:disabled {
   align-items: center;
   gap: calc(var(--u) * 4);
   padding: calc(var(--u) * 6);
-  background: linear-gradient(135deg, var(--paper), var(--paper-shade));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--action-accent) 16%, var(--paper)), var(--paper) 69%);
+  box-shadow: inset 0 calc(var(--u) * -3) var(--action-accent);
   text-align: center;
 }
 
@@ -369,8 +382,9 @@ button.card-view:disabled {
   display: grid;
   place-items: center;
   flex: none;
-  width: calc(var(--u) * 60);
-  height: calc(var(--u) * 60);
+  width: calc(var(--u) * 55);
+  height: calc(var(--u) * 55);
+  box-shadow: 0 calc(var(--u) * 2) var(--ink), 0 0 0 calc(var(--u) * 2) var(--paper);
   border-radius: 50%;
   background: radial-gradient(circle at 18% 18%, color-mix(in srgb, var(--action-accent) 85%, white), var(--action-accent) 70%);
 }
@@ -437,14 +451,16 @@ button.card-view:disabled {
   font-size: calc(var(--u) * 7);
   font-weight: 600;
   line-height: 1.1;
-  opacity: 0.66;
+  opacity: 0.87;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
 /* Back */
-.card-back {
-  background: linear-gradient(135deg, var(--back-a, #c42b35), var(--back-b, #8e1721));
+.card-view.card-back {
+  background:
+    repeating-linear-gradient(45deg, #fff2 0 calc(var(--u) * 1), transparent calc(var(--u) * 1) calc(var(--u) * 10)),
+    repeating-linear-gradient(-45deg, #fff2 0 calc(var(--u) * 1), transparent calc(var(--u) * 1) calc(var(--u) * 10)), linear-gradient(135deg, var(--back-a, #c42b35), var(--back-b, #8e1721));
 }
 
 .card-back-ocean-blue { --back-a: #2777c4; --back-b: #123f7a; }
@@ -462,6 +478,14 @@ button.card-view:disabled {
 }
 
 .card-back-mark {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: calc(var(--u) * 76);
+  background: var(--back-b, #8e1721);
+  border-radius: 50%;
+  box-shadow: 0 0 0 calc(var(--u) * 1.5) var(--back-edge, #fffb);
+  font-style: italic;
   font-size: calc(var(--u) * 21);
   font-weight: 900;
   letter-spacing: 0.05em;

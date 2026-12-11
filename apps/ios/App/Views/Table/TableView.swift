@@ -243,7 +243,7 @@ struct TableView: View {
                 .onAppear(perform: noteUprightLayout)
         }
 
-        tableMoments(wide: wide, height: size.height)
+        tableMoments(wide: wide, landscape: landscape, height: size.height)
 
         if !session.isReplay && !rentPayersOnTable {
             PromptPanel(session: session, actions: actions, ui: ui)
@@ -368,7 +368,7 @@ struct TableView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .dealGlass(tint: Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .dealGlass(tint: Palette.ink.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(session.isViewersPrompt ? app.preferences.tableStyle.accent.opacity(0.8) : .clear, lineWidth: 1.5)
@@ -613,7 +613,7 @@ struct TableView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .frame(minHeight: 46)
-            .dealGlass(tint: Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .dealGlass(tint: Palette.ink.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(session.isViewersPrompt ? app.preferences.tableStyle.accent.opacity(0.8) : .clear, lineWidth: 1.5)
@@ -912,7 +912,7 @@ struct TableView: View {
     }
 
     @ViewBuilder
-    private func tableMoments(wide: Bool, height: CGFloat) -> some View {
+    private func tableMoments(wide: Bool, landscape: Bool, height: CGFloat) -> some View {
         VStack(spacing: 0) {
             ZStack {
                 if !responseInFront, let spotlight = ui.spotlight {
@@ -925,6 +925,9 @@ struct TableView: View {
                 }
                 if !responseInFront, ReleaseExperience.cardFeedback, let cue = cardFeedback {
                     CardFeedbackBadge(cue: cue)
+                        // The overlay is centered in the top 70% of the screen. Keep
+                        // set completion above the cards, not over the set just made.
+                        .offset(y: landscape && cue.kind == .complete ? min(0, 34 - height * 0.35) : 0)
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
                         .task(id: cue.id) {
