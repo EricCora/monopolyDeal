@@ -1,0 +1,22 @@
+[
+  {
+    "puzzle": "rent",
+    "prompt": "payment",
+    "choices": [
+      {
+        "action": { "type": "pay_request", "playerId": "you", "cards": ["money_1#1"] },
+        "bank": [], "brownCards": ["brown_1#1", "brown_1#2"], "sets": 1,
+        "discard": ["rent_brown_light_blue#1"],
+        "rivalBank": ["money_1#1"], "rivalBrownCards": [],
+        "why": "Your bank covered the rent."
+      },
+      {
+        "action": { "type": "pay_request", "playerId": "you", "cards": ["brown_1#1"] },
+        "bank": ["money_1#1"], "brownCards": ["brown_1#2"], "sets": 0,
+        "discard": ["rent_brown_light_blue#1"],
+        "rivalBank": [], "rivalBrownCards": ["brown_1#1"],
+        "why": "Paying with a Brown property broke your complete set."
+      }
+    ]
+  }
+]

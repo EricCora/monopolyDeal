@@ -47,6 +47,8 @@ struct TableView: View {
         return (game.pending?.rentCharge ?? game.history.last?.rentCharge)?.breakdown
     }
 
+    private var school: SchoolSession? { session as? SchoolSession }
+
     private var isRetry: Bool { (session as? LocalMatch)?.isRetry == true }
 
     private var cardsAnimate: Bool { !reduceMotion && !app.preferences.reducedEffects }
@@ -56,7 +58,7 @@ struct TableView: View {
             session: session,
             ui: ui,
             confirmRisky: app.preferences.confirmRiskyActions,
-            godMode: godMode && !session.isReplay && !session.isSpectating,
+            godMode: godMode && school == nil && !session.isReplay && !session.isSpectating,
             godModeOwner: godModeOwner.isEmpty ? nil : godModeOwner,
             tapFeedback: { app.feedback(.tap) },
             errorFeedback: { app.feedback(.error) }
@@ -111,7 +113,7 @@ struct TableView: View {
                 #endif
             }
             // Holding the table still for five seconds switches god mode. See `TableHoldDetector`.
-            .background { TableHoldDetector { toggleGodMode() } }
+            .background { TableHoldDetector { if school == nil { toggleGodMode() } } }
             .overlay(alignment: .topTrailing) {
                 if let cue = ui.godModeCue {
                     GodModeCue(on: cue.on)
@@ -381,7 +383,11 @@ struct TableView: View {
     /// What to do next, or what was just done to you.
     @ViewBuilder
     private var landscapeStatusLine: some View {
-        if let rentResult {
+        if let school {
+            Text(school.instruction)
+                .font(.caption.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let rentResult {
             VStack(alignment: .leading, spacing: 2) {
                 Text(compactStatusText)
                     .font(.caption.weight(.semibold))
@@ -490,7 +496,7 @@ struct TableView: View {
                     session.togglePause()
                 }
             }
-            if !session.isReplay {
+            if school == nil && !session.isReplay {
                 Button("Settings", systemImage: "gear") { ui.showSettings = true }
                     .accessibilityIdentifier("table.settings")
             }
@@ -540,6 +546,7 @@ struct TableView: View {
     }
 
     private var leaveLabel: String {
+        if school != nil { return "Back to Table School" }
         if isRetry { return "Back to Replay" }
         if session.isReplay { return "Close Replay" }
         if session.isSpectating { return "Stop Watching" }
@@ -547,6 +554,7 @@ struct TableView: View {
     }
 
     private var turnTitle: String {
+        if let school { return school.title }
         guard let game = session.game else { return "" }
         let current = game.players[game.currentPlayerIndex]
         if session.isReplay && current.name.caseInsensitiveCompare("You") == .orderedSame { return "Your recorded turn" }
@@ -562,6 +570,7 @@ struct TableView: View {
     }
 
     private var shortSubtitle: String {
+        if school != nil { return "Table School" }
         if isRetry { return session.title }
         guard let game = session.game else { return session.title }
         if let series = session.series, series.bestOf > 1 { return "Game \(series.gameNumber)" }
@@ -569,6 +578,7 @@ struct TableView: View {
     }
 
     private var subtitle: String {
+        if school != nil { return "Table School" }
         if isRetry { return session.title }
         guard let game = session.game else { return session.title }
         if let series = session.series, series.bestOf > 1 {
@@ -674,6 +684,8 @@ struct TableView: View {
     }
 
     private var statusText: String {
+        if let school { return school.instruction }
+
         guard let game = session.game, let prompt = session.prompt else { return "Waiting for the game to start." }
         if let rentContext {
             if !session.isViewersPrompt { return "\(rentContext.label) · Waiting for \(session.playerName(prompt.playerId))" }

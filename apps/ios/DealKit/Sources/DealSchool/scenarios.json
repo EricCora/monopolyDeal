@@ -1,0 +1,10 @@
+{
+  "rent": {
+    "title": "Pay rent, keep your set",
+    "instruction": "Pay $1 rent and keep your complete Brown set.",
+    "rivalHand": ["rent_brown_light_blue#1"],
+    "yourHand": [],
+    "keptSet": "Your bank covered the rent. Your Brown set is still complete.",
+    "lostSet": "Paying with a Brown property broke your complete set. A bank card could have covered the rent."
+  }
+}

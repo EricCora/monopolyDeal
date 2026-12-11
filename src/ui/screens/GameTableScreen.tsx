@@ -95,6 +95,7 @@ interface GameTableScreenProps {
   matchMode?: MatchMode;
   dailyGoal?: number;
   isRetry?: boolean;
+  school?: { title: string; instruction: string; result?: ReactNode };
   game: GameState;
   prompt: TurnPrompt;
   tableActionHint?: TableActionHint | null;
@@ -465,6 +466,7 @@ export function GameTableScreen({
   matchMode = mode === 'multiplayer' ? 'live_online' : 'hot_seat',
   dailyGoal,
   isRetry = false,
+  school,
   game,
   prompt,
   tableActionHint = null,
@@ -1061,15 +1063,16 @@ export function GameTableScreen({
   // Top bar text
   const currentPlayer = game.players[game.currentPlayerIndex];
   const yourTurn = replayBar ? currentPlayer.name === 'You' : currentPlayer.id === viewerId;
-  const turnTitle = yourTurn ? 'Your turn' : `${currentPlayer.name}'s turn`;
+  const turnTitle = school?.title ?? (yourTurn ? 'Your turn' : `${currentPlayer.name}'s turn`);
   const variantLabel = variant === 'no_mercy' ? 'No Mercy' : 'Classic';
   const seriesScore = series
     ? ` · Game ${series.gameNumber} · ${game.players.map((player) => series.wins[player.id] ?? 0).join('–')}`
     : '';
-  const turnSubtitle = `${isRetry ? 'Retry Practice · ' : ''}${variantLabel}${seriesScore || ` · ${winCompleteSets} ${winCompleteSets === 1 ? 'set' : 'sets'} to win`}`;
-  const compactTurnSubtitle = isRetry ? 'Retry Practice' : series ? `Game ${series.gameNumber}` : `${winCompleteSets} to win`;
+  const turnSubtitle = school ? 'Table School' : `${isRetry ? 'Retry Practice · ' : ''}${variantLabel}${seriesScore || ` · ${winCompleteSets} ${winCompleteSets === 1 ? 'set' : 'sets'} to win`}`;
+  const compactTurnSubtitle = school ? 'Table School' : isRetry ? 'Retry Practice' : series ? `Game ${series.gameNumber}` : `${winCompleteSets} to win`;
 
   const statusText = (() => {
+    if (school) return school.instruction;
     if (over.done) return winnerName ? (winnerName === 'You' ? 'You won the match.' : `${winnerName} won the match.`) : 'Match complete.';
     if (replayBar) return promptKindLabel(prompt.kind);
     if (rentContext) {
@@ -1543,7 +1546,7 @@ export function GameTableScreen({
             <Icon name="menu" />
           </button>
           <div className={`table-menu ${menuOpen ? 'is-open' : ''}`} onClick={() => setMenuOpen(false)}>
-            {(!isMultiplayer || isMultiplayerHost) ? (
+            {!school && (!isMultiplayer || isMultiplayerHost) ? (
               <button type="button" onClick={onPauseToggle}><Icon name={isPaused ? 'pass_go' : 'pause'} />{isPaused ? 'Resume' : 'Pause'}</button>
             ) : null}
             <button type="button" onClick={onOpenRules}><Icon name="book" />Rules Reference</button>
@@ -1586,7 +1589,7 @@ export function GameTableScreen({
               </>
             ) : null}
             <hr />
-            <button type="button" onClick={onNavigateHome}><Icon name="back" />{isRetry ? leaveLabel : 'Home'}</button>
+            <button type="button" onClick={onNavigateHome}><Icon name="back" />{school ? 'Back to Table School' : isRetry ? leaveLabel : 'Home'}</button>
           </div>
         </div>
 
@@ -1739,7 +1742,8 @@ export function GameTableScreen({
         )}
       </CardFlights>
 
-      {viewer && isViewersPrompt && !isPaused && !replayBar && !rentPayers ? (
+      {school?.result}
+      {viewer && isViewersPrompt && !isPaused && !replayBar && !rentPayers && !school?.result ? (
         <PromptPanel
           game={game}
           prompt={prompt}

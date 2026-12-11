@@ -89,7 +89,7 @@ struct SetupSeat: Hashable, Identifiable {
 }
 
 enum AppRoute: Hashable {
-    case setup, saved, stats, settings, online, nearby
+    case setup, saved, stats, settings, online, nearby, school
 }
 
 /// App-wide state: navigation, stored data, and the game in progress.
