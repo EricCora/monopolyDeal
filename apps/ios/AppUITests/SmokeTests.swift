@@ -346,6 +346,22 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(deed.waitForExistence(timeout: 4))
         XCTAssertTrue(pass.isHittable)
         shot("Circuit-Played-Railroad")
+
+        // Now commit Sly Deal. The opponent still responds behind the privacy
+        // shield and the property choice must resolve before the next hand play.
+        elements["hand.5"].tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 4))
+        XCTAssertTrue(second.label.contains("Use on Player 1"))
+        second.tap()
+        tap("shield.reveal")
+        tap("counter.allow")
+        tap("shield.reveal")
+        tap("prompt.0")
+        let orange = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p2.' AND label BEGINSWITH 'Orange'")).firstMatch
+        XCTAssertTrue(orange.waitForExistence(timeout: 5))
+        XCTAssertTrue(deed.exists)
+        XCTAssertTrue(pass.isHittable)
+        shot("Circuit-Resolved-Sly-Deal")
     }
 
     func testBankOpensAsAButtonAndDoneReturnsToTheTurn() {

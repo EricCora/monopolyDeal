@@ -208,12 +208,14 @@ struct TableActions {
         guard !session.isPaused else { return }
         if previewHandPlays {
             // Never dismiss a committed target, property pick or board move.
-            guard ui.chooser?.fromHand != false, session.game?.pending == nil else { return }
-            let deselect = ui.chooser?.cardId == cardId
-            ui.dismissHandPreview()
+            guard session.game?.pending == nil else { return }
+            if let existing = ui.chooser {
+                guard existing.fromHand else { return }
+                ui.dismissHandPreview()
+                if existing.cardId == cardId { tapFeedback(); return }
+            }
             ui.coach = nil
             ui.notice = nil
-            if deselect { tapFeedback(); return }
         }
         let options = session.isViewersPrompt ? options(forHandCard: cardId) : []
         guard !options.isEmpty else {

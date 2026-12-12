@@ -150,8 +150,9 @@ struct TableView: View {
         guard isLandscape(tableSize), circuitPlay, let chooser = ui.chooser,
               !chooser.options.isEmpty else { return false }
         if chooser.fromHand { return true }
-        // Keep the existing presentation for board moves and nested choices.
-        guard chooser.note == nil else { return false }
+        // A committed transfer can need a destination. Keep its picker above
+        // the property prompt, not underneath it in the hand dock.
+        guard session.game?.pending == nil, chooser.note == nil else { return false }
         let limit = tableSize.height >= 380 && extras == nil ? 3 : 2
         return chooser.options.count <= limit && chooser.options.allSatisfy {
             $0.legal.action.targetPlayerId == nil && $0.legal.action.type != .repay_debt
