@@ -17,9 +17,10 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { claimRun } from './claim.mjs';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
 import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
@@ -85,7 +86,7 @@ if (flag('--plan')) {
 // Keyed by the exact tree, the master it's measured against, and these rules: the same code checked by
 // the same rules gives the same answer, so a fix session's run counts for the report watcher's gate too.
 const toolHash = createHash('sha256');
-for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs']) toolHash.update(readFileSync(join(tools, file)));
+for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs']) toolHash.update(readFileSync(join(tools, file)));
 // The environment counts too: an Xcode, simulator runtime, macOS, Node or Swift update reruns everything.
 const env = environmentFingerprint();
 const runKey = reuseKey({ tree, base, rules: toolHash.digest('hex').slice(0, 12), env });
@@ -95,6 +96,7 @@ const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30
 const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
 const recordable = !dirty && !onlyTests;
 const observer = verifierObserver();
+let claim;
 const runs = readJson('runs.json', {});
 if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
   log(`Already verified: this exact code against this master passed the same checks at ${runs[runKey].at} (${runs[runKey].seconds} s then). --force reruns them.`);
@@ -102,41 +104,15 @@ if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
 }
 if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is not recorded for reuse; commit first so the gate can reuse it)');
 
-// Claim a run atomically so two simultaneous invocations cannot both begin the same checks.
-const attempt = randomUUID();
-const owner = { pid: process.pid, attempt };
-const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-if (recordable) {
-  const claimKey = createHash('sha256').update(JSON.stringify([checkout, runKey, planKey])).digest('hex').slice(0, 24);
-  let claim = join(state, `running-${claimKey}`);
-  for (;;) {
-    try {
-      symlinkSync(JSON.stringify(owner), claim);
-      process.on('exit', () => unlinkSync(claim));
-      const latest = readJson('runs.json', {})[runKey];
-      if (!flag('--force') && reusable(latest, planKey)) {
-        finish({ ok: true, reused: latest.at });
-      }
-      break;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-    let other;
-    try { other = JSON.parse(readlinkSync(claim)); }
-    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-    if (isAlive(other.pid)) {
-      log('The same checks are already running for this code. Waiting for that result.');
-      while (isAlive(other.pid)) await new Promise((resolve) => setTimeout(resolve, 500));
-      const record = readJson('runs.json', {})[runKey];
-      if (record?.attempt === other.attempt && record.plan === planKey) {
-        finish({ ok: record.ok, reused: record.at, failures: record.failures, preExisting: record.preExisting, reason: record.reason });
-      }
-      log('That run ended without a result; checking again.');
-      try { readlinkSync(claim); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-    }
-    // A killed owner may leave its claim. Contend for the same successor without racing to remove it.
-    claim = join(state, `running-${claimKey}-${other.attempt}`);
-  }
+// Independent clean worktrees can join. Keep jobs inside an inherited heavy lease
+// separate so they can never wait for someone blocked on that same lease.
+const inherited = process.env.AR_WHERE || process.env.MD_HEAVY_HELD || /(?:^|,)heavy(?:@|,|$)/.test(process.env.AR_HELD ?? '');
+claim = dirty || inherited ? null : await claimRun(state, [runKey, planKey, flag('--local')], { defer: flag('--defer-heavy'), log });
+const attempt = claim?.attempt ?? randomUUID();
+if (claim?.joined) finish({ ...claim.joined, reused: claim.joined.at });
+if (recordable && !flag('--force')) {
+  const latest = readJson('runs.json', {})[runKey];
+  if (reusable(latest, planKey)) finish({ ok: true, reused: latest.at });
 }
 
 // ---------- Run ----------
@@ -168,6 +144,7 @@ function finish(summary) {
     writeJson('flaky.json', flakyRecord(readJson('flaky.json', []), summary.flaky, { at: new Date().toISOString(), head, checkout }));
     log(`\nPassed only on a retry (recorded in flaky.json): ${JSON.stringify(summary.flaky)}`);
   }
+  claim?.publish?.({ ...summary, at: new Date().toISOString() });
   if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
   log(`\n${summary.ok ? 'verify passed' : summary.deferred ? `verify deferred: ${summary.reason}` : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
   log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
@@ -218,7 +195,8 @@ if (!onlyTests) {
 if (!needsHeavy) finish(result);
 
 if (!flag('--defer-heavy')) {
-  release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer });
+  try { release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer }); }
+  catch (error) { fail(error.message, true); }
   if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
 }
 const { dir: cache, port } = cacheFor(checkout);

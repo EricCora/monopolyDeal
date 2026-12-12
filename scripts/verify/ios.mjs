@@ -96,8 +96,7 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60,
     }
   } catch (error) {
     observer?.finish({ infra: true });
-    log(`(AgentRunner lock unavailable, running without it: ${error.message})`);
-    return () => {};
+    throw new Error(`AgentRunner heavy lock unavailable: ${error.message}`, { cause: error });
   }
 }
 
