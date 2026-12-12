@@ -416,7 +416,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     }
                 } else {
                     if let count = Engine.drawCount(for: option.legal.action, in: game) {
-                        Text("Draw \(count) \(count == 1 ? "card" : "cards")")
+                        Text("Draw \(count) extra \(count == 1 ? "card" : "cards")")
                     } else {
                         Text(option.label)
                     }
