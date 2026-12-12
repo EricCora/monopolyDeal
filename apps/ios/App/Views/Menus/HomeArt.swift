@@ -6,6 +6,7 @@ import SwiftUI
 struct HomeWordmark: View {
     var accent: Color
     var compact = false
+    @ScaledMetric(relativeTo: .largeTitle) private var titleBottom: CGFloat = 17
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,9 +16,11 @@ struct HomeWordmark: View {
                 .padding(.leading, 4.5)
                 .foregroundStyle(accent)
             Text("DEAL")
-                .font(.system(size: compact ? 36 : 48, weight: .black, design: .rounded))
-                .tracking(-2)
+                .font(.system(.largeTitle, design: .rounded, weight: .black))
+                .tracking(compact ? -1.9 : -1.4)
                 .italic()
+                .scaleEffect((compact ? 36.0 : 48.0) / 34, anchor: .top)
+                .padding(.bottom, compact ? titleBottom / 7 : titleBottom)
                 .shadow(color: Color(hex: 0x2C9499), radius: 0, y: 3)
                 .foregroundStyle(Palette.paper)
                 .padding(.trailing, 2)

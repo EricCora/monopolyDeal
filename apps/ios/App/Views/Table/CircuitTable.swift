@@ -332,19 +332,31 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
     }
 
     private var piles: some View {
-        Button { ui.showDiscards = true } label: {
-            HStack(spacing: 5) {
-                VStack(spacing: 3) {
-                    CardBack(width: 37).clipShape(RoundedRectangle(cornerRadius: 4))
-                    Text("Draw \(game.drawPile.count)")
-                }
+        HStack(spacing: 3) {
+            VStack(spacing: 3) {
+                CardBack(width: 37).clipShape(RoundedRectangle(cornerRadius: 4))
+                Text("Draw \(game.drawPile.count)")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(game.drawPile.count) cards in the deck")
+            .accessibilityIdentifier("table.deck")
+
+            Button { ui.showDiscards = true } label: {
                 VStack(spacing: 3) {
                     if let card = game.discardPile.last { CardView(cardId: card, variant: session.variant, width: 37) }
                     else { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.text.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 37, height: 37 * CardView.aspect) }
                     Text("Discard")
                 }
-            }.font(.system(size: 10, weight: .bold)).foregroundStyle(palette.text)
-        }.buttonStyle(.plain)
+                .frame(minWidth: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Discard pile, \(game.discardPile.count) cards")
+            .accessibilityHint("Shows every discarded card")
+            .accessibilityIdentifier("table.discards")
+        }
+        .font(.system(size: 10, weight: .bold))
+        .foregroundStyle(palette.text)
     }
 
     private var dock: some View {

@@ -136,10 +136,17 @@ struct HandFan: View {
                 }
             }
             .frame(width: width, height: geometry.size.height)
-            .contentShape(Rectangle())
-            .gesture(HandTouch { phase, location in
-                handleTouch(phase, at: location, width: width, playable: playable)
-            })
+            // A gesture on the card stack itself can make VoiceOver merge the
+            // first card with the entire hand. Keep touch tracking separate
+            // from the individual cards and their existing named actions.
+            .overlay {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(HandTouch { phase, location in
+                        handleTouch(phase, at: location, width: width, playable: playable)
+                    })
+                    .accessibilityHidden(true)
+            }
         }
         .frame(height: cardWidth * CardView.aspect + 8)
         .accessibilityElement(children: .contain)

@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var titleRight: CGFloat = 38
+    @ScaledMetric(relativeTo: .largeTitle) private var titleBottom: CGFloat = 17
     @State private var practiceOptions = false
     @State private var showRules = false
 
@@ -57,19 +59,26 @@ struct HomeView: View {
 
     private func circuitHome(_ panel: HomePanel, tall: Bool) -> some View {
         VStack(spacing: tall ? 15 : 10) {
-            HStack(spacing: 12) {
+            let masthead = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 12))
+            masthead {
                 VStack(alignment: .leading, spacing: -5) {
                     Text("MONOPOLY")
-                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .font(.system(.caption, design: .rounded, weight: .black))
                         .tracking(3.2).foregroundStyle(colors.accent)
                     Text("DEAL").italic()
-                        .font(.system(size: 48, weight: .black, design: .rounded))
-                        .tracking(-2).foregroundStyle(colors.text)
+                        .font(.system(.largeTitle, design: .rounded, weight: .black))
+                        .tracking(-1.4).foregroundStyle(colors.text)
+                        .scaleEffect(48.0 / 34, anchor: .topLeading)
+                        .padding(.trailing, titleRight)
+                        .padding(.bottom, titleBottom)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Monopoly Deal")
                 .accessibilityAddTraits(.isHeader)
-                Spacer()
+                .accessibilityIdentifier("home.wordmark")
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Button { app.path.append(.settings) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "paintpalette.fill")
@@ -109,9 +118,9 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .background(CircuitMat(colors: colors))
                     .contentShape(RoundedRectangle(cornerRadius: 21))
+                    .accessibilityElement(children: .ignore)
                 }
                 .buttonStyle(HomePressStyle())
-                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Play this hand: Daily Challenge. \(dailyDetail)")
                 .accessibilityValue(hand.map {Engine.cardLabel($0, .classic)}.joined(separator: ", "))
                 .accessibilityIdentifier("home.playDeal")

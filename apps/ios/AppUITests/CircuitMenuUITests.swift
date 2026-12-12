@@ -4,6 +4,28 @@ import XCTest
 /// Walk the real portrait menus, then the landscape pause/settings surfaces.
 /// No production room, shared keychain entry, outgoing invite or physical phone.
 final class CircuitMenuUITests: XCTestCase {
+    func testLargestTextKeepsTheHomeTitleAboveAppearance() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-storeDirectory", "uitest-\(UUID().uuidString)",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+        ]
+        app.launch()
+        defer { app.terminate() }
+        let heading = app.descendants(matching: .any)["home.wordmark"].firstMatch
+        let appearance = app.buttons["home.appearance"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 20))
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        XCTAssertEqual(heading.label, "Monopoly Deal")
+        XCTAssertGreaterThanOrEqual(heading.frame.minX, app.frame.minX)
+        XCTAssertLessThanOrEqual(heading.frame.maxX, app.frame.maxX)
+        XCTAssertGreaterThanOrEqual(appearance.frame.minY, heading.frame.maxY - 1)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Circuit-Largest-Home"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testMenuReview() throws {
         let server = try XCTUnwrap(ProcessInfo.processInfo.environment["DEAL_TEST_SERVER_URL"])
         guard ["127.0.0.1", "localhost"].contains(URL(string: server)?.host ?? "") else {
@@ -79,6 +101,10 @@ final class CircuitMenuUITests: XCTestCase {
             guard app.buttons[seat].waitForExistence(timeout: 25) else { return XCTFail("Missing table") }
             if phone { XCTAssertGreaterThan(app.frame.width, app.frame.height) }
             capture("Table")
+            XCTAssertEqual(app.otherElements.matching(identifier: "table.deck").count, 1)
+            XCTAssertEqual(app.otherElements["table.deck"].label, "9 cards in the deck")
+            XCTAssertEqual(app.buttons.matching(identifier: "table.discards").count, 1)
+            XCTAssertTrue(app.buttons["table.discards"].label.hasPrefix("Discard pile,"))
             guard tap("table.menu") else { return }
             capture("Menu")
             guard tap("table.settings") else { return }
