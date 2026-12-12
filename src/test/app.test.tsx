@@ -19,11 +19,11 @@ const { mockedGeneratePostGameSharePng, mockedPostGameShareFilename } = vi.hoist
   mockedPostGameShareFilename: vi.fn(),
 }));
 
-function mockMatchMedia(matches: boolean) {
+function mockMatchMedia(matches: boolean, reducedMotion = matches) {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches,
+      matches: query.includes('prefers-reduced-motion') ? reducedMotion : matches,
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -242,7 +242,8 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /reveal turn/i })).not.toBeInTheDocument();
   });
 
-  it('ignores a second hand activation during the flight and allows the last play after it', () => {
+  it('ignores a second Circuit touch during the flight and allows the last play after it', () => {
+    mockMatchMedia(true, false);
     const state = structuredClone(baseState);
     state.turn.playsUsed = 1;
     state.players[0].hand = ['money_1#a1', 'dark_blue_1#a2'];
@@ -265,11 +266,19 @@ describe('App', () => {
     try {
       fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
       expect(mockedApplyAction).toHaveBeenLastCalledWith(expect.anything(), bank);
-      const blue = () => within(screen.getByLabelText(/player hand/i)).getByRole('button', { name: /dark blue card/i });
-      fireEvent.click(blue());
+      expect(document.querySelector('.club-table')).toBeInTheDocument();
+      const touchBlue = () => {
+        const hand = screen.getByLabelText(/player hand/i);
+        for (const type of ['pointerdown', 'pointerup']) {
+          const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: 200 });
+          Object.defineProperties(event, { pointerType: { value: 'touch' }, pointerId: { value: 1 } });
+          fireEvent(hand, event);
+        }
+      };
+      touchBlue();
       expect(mockedApplyAction).toHaveBeenCalledTimes(1);
       now.mockReturnValue(1500);
-      fireEvent.click(blue());
+      touchBlue();
       expect(mockedApplyAction).toHaveBeenCalledTimes(2);
       expect(mockedApplyAction).toHaveBeenLastCalledWith(expect.anything(), place);
     } finally {

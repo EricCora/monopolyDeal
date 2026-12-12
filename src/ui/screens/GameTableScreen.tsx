@@ -699,8 +699,8 @@ export function GameTableScreen({
   // Keep the existing fine-grained target picker for pending interactions.
   const club = Boolean(landscape && !school && !replayBar && viewer && game.players.length >= 2 && game.players.length <= 5
     && variant === 'classic' && (!game.pending || prompt.playerId !== viewer.id) && !over.done && !isSpectator);
-  // A new card can slide under the same finger. Only block hand activation
-  // during the play transition, starting when the room actually updates.
+  // In Circuit, a new card can slide under the same finger. Guard only touch
+  // during that transition, not keyboard, pointer or the other table layouts.
   const flightDuration = cardFeedbackPolished && !replayBar ? 300 : 420;
   const handSettlesAt = useRef(0);
   const previousPlay = useRef({ turn: game.turnCount, used: game.turn.playsUsed });
@@ -1793,7 +1793,7 @@ export function GameTableScreen({
                 playableCardIds={isViewersPrompt ? playableCardIds : new Set()}
                 selectedCardId={selectedCardId}
                 onCardClick={(cardId, input) => {
-                  if (prompt.kind === 'main' && performance.now() < handSettlesAt.current) return;
+                  if (club && input === 'touch' && prompt.kind === 'main' && performance.now() < handSettlesAt.current) return;
                   onFeedback?.('tap');
                   if (club) setFocusedSeat(null);
                   onCardClick(cardId, input, club);
