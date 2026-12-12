@@ -331,6 +331,13 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(pass.waitForExistence(timeout: 4))
         XCTAssertFalse(first.exists)
         XCTAssertFalse(app.buttons["table.bank"].exists)
+        // A long list still lives on the right. Touching the table dismisses it.
+        elements["hand.1"].tap()
+        XCTAssertTrue(app.buttons["chooser.9"].waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(first.frame.midX, app.frame.minX + app.frame.width * 0.7)
+        elements["table.opponents"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(pass.waitForExistence(timeout: 4))
+        XCTAssertFalse(first.exists)
         select(3, ["Play to Green", "Play to Railroad"])
         second.tap()
         XCTAssertTrue(elements["hand.6"].waitForNonExistence(timeout: 5))

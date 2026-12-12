@@ -17,16 +17,18 @@ If your phone already has a preferred table, choose Carbon here to change it.
 The choices affect the surface, not the property colors, match clock or rules.
 
 In a live landscape match, tap a rival to see their holdings, then tap You to return.
-When collecting targeted rent, tap the requested payer instead. A short play menu
-opens next to the hand; longer decisions open a sheet. Table School keeps its
-instructions and reset controls. Replay and iPad keep their own layouts.
+When collecting targeted rent, tap the requested payer instead. A hand tap previews
+the legal plays on the right, even when there is only one. Tap another card to
+switch, or tap the selected card or board to cancel. Only an explicit choice plays
+the card. A long list scrolls in place. Follow-up prompts, Table School, replay
+and iPad keep their own controls.
 
 ## Check it on a real device
 
 Automated tests can't cover touch and feel, so try these on the phone:
 
 - [ ] **Motion:** cards glide smoothly from hand to table, with no stutter while a bot is playing.
-- [ ] **Hand:** tapping, and dragging a card upward to play it, both feel right. Holding spreads the hand, and sliding along it lifts each card so you can read it.
+- [ ] **Hand:** tapping or dragging a card upward previews it on the landscape phone table. Holding spreads the hand, and sliding along it lifts each card so you can read it.
 - [ ] **Bank:** after banking a card, tap your Bank to inspect the full pile. Tap Done to return to the turn in portrait and landscape.
 - [ ] **Haptics and sound:** they fire when you play a card, and the toggles in Settings turn them off.
 - [ ] **In-match Settings:** open Game menu → Settings on the table; change a device preference and tap Done. The same match stays open. Online play is not paused, and Pass & Play still hides the next hand at handoff. Custom rules and data controls stay on Home.

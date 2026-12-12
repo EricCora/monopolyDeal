@@ -21,6 +21,9 @@ struct ChooserContent: Identifiable {
     /// Why the card can't do what it's meant for, when only something lesser is on offer.
     var note: String?
     var options: [CardOption]
+    /// Only the initial selection can be replaced by another hand tap. The same
+    /// chooser also serves board moves and follow-ups on already committed plays.
+    var fromHand = false
 }
 
 struct PlaySpotlight: Identifiable, Equatable {
@@ -72,6 +75,12 @@ final class TableUI {
     var deckPick: DeckPickRequest?
     var godModeCue: (on: Bool, token: Int)?
 
+    func dismissHandPreview() {
+        guard chooser?.fromHand == true else { return }
+        chooser = nil
+        selectedCardId = nil
+    }
+
     func clearSelection() {
         selectedCardId = nil
         chooser = nil
@@ -86,6 +95,7 @@ struct TableActions {
     let session: any TableSession
     let ui: TableUI
     let confirmRisky: Bool
+    let previewHandPlays: Bool
     /// God mode: draws and Pass Go first show the deck. See `GodMode`.
     var godMode = false
     /// The seat god mode belongs to. At a table played on this device, only its draws show the deck.
@@ -196,6 +206,15 @@ struct TableActions {
 
     func tapHandCard(_ cardId: String) {
         guard !session.isPaused else { return }
+        if previewHandPlays {
+            // Never dismiss a committed target, property pick or board move.
+            guard ui.chooser?.fromHand != false, session.game?.pending == nil else { return }
+            let deselect = ui.chooser?.cardId == cardId
+            ui.dismissHandPreview()
+            ui.coach = nil
+            ui.notice = nil
+            if deselect { tapFeedback(); return }
+        }
         let options = session.isViewersPrompt ? options(forHandCard: cardId) : []
         guard !options.isEmpty else {
             ui.shakeCardId = cardId
@@ -207,15 +226,15 @@ struct TableActions {
         tapFeedback()
         ui.selectedCardId = cardId
         let card = Catalog.card(cardId, session.variant)
-        // One tap plays money and properties. Anything costlier to misplay, such as an
-        // action card whose only option is the Bank, or a discard, always asks first.
-        let oneTap = (card.kind == .money || card.kind == .property || card.kind == .wild)
+        // Circuit always previews even a single legal play. Other layouts keep
+        // the quick play for money and properties, never discards or repayments.
+        let oneTap = !previewHandPlays && (card.kind == .money || card.kind == .property || card.kind == .wild)
             && options[0].legal.action.type != .discard_card
             && options[0].legal.action.type != .repay_debt
         if options.count == 1 && oneTap {
             run(options[0].legal)
         } else {
-            ui.chooser = ChooserContent(cardId: cardId, title: card.kind == .money ? "$\(card.value)" : card.name, note: restriction(for: cardId), options: options)
+            ui.chooser = ChooserContent(cardId: cardId, title: card.kind == .money ? "$\(card.value)" : card.name, note: restriction(for: cardId), options: options, fromHand: true)
         }
     }
 
