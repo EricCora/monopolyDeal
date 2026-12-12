@@ -58,16 +58,8 @@ final class ChristmasAppearanceUITests: XCTestCase {
         XCTAssertTrue(reduce.waitForExistence(timeout: 5))
         XCTAssertTrue(reduce.isHittable)
         let before = try XCTUnwrap(reduce.value as? String)
-        if phone {
-            // The phone exposes the full row. Tap the trailing switch, not its label.
-            reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                .withOffset(CGVector(dx: -24, dy: 0)).tap()
-        } else {
-            // The iPad Form reports the whole row. Its inset switch is centered
-            // 50pt from the trailing AX edge, verified from the recorded sheet.
-            reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                .withOffset(CGVector(dx: -50, dy: 0)).tap()
-        }
+        // The full Settings row is the toggle target, not just the switch knob.
+        reduce.tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: reduce)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 20), .completed,
                        "The visible Reduce Effects switch must actually change its value.")

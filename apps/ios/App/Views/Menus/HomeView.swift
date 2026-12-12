@@ -870,8 +870,26 @@ struct SettingsView: View {
     @ViewBuilder private var quickPreferences: some View {
         @Bindable var app = app
         Section("Table") {
-            Toggle("Reduce Effects", isOn: $app.preferences.reducedEffects)
-                .accessibilityIdentifier("settings.reducedEffects")
+            let reducedEffects = $app.preferences.reducedEffects
+            Button {
+                reducedEffects.wrappedValue.toggle()
+            } label: {
+                HStack {
+                    Text("Reduce Effects")
+                    Spacer()
+                    Toggle("Reduce Effects", isOn: reducedEffects)
+                        .labelsHidden()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityRepresentation {
+                Toggle("Reduce Effects", isOn: reducedEffects)
+                    .accessibilityIdentifier("settings.reducedEffects")
+            }
             if UIDevice.current.userInterfaceIdiom == .phone {
                 Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
                     .accessibilityIdentifier("settings.landscape")
