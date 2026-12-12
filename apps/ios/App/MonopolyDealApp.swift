@@ -44,6 +44,7 @@ struct RootView: View {
                     case .setup: SetupView()
                     case .saved: SavedGamesView(duringGame: false)
                     case .stats: StatsView()
+                    case .school: TableSchoolView()
                     case .settings: SettingsView()
                     case .online:
                         if ReleaseExperience.friendsHub { FriendsHomeView() }
