@@ -638,6 +638,21 @@ describe('useMultiplayerRoom reconnect + sync behavior', () => {
     sessionStorage.clear();
   });
 
+  it('keeps the lobby session on an unconfirmed leave and clears it only after a retry', async () => {
+    vi.useFakeTimers();
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(1, { status: 'lobby', started: false }));
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => { await result.current.hostRoom(); });
+    const seat = result.current.session;
+    clientMocks.leaveMultiplayerRoom.mockRejectedValueOnce(new Error('request_failed'));
+    await act(async () => { await result.current.leaveRoom(); });
+    expect(result.current.session).toEqual(seat);
+    expect(result.current.recoveryEntry?.sessionToken).toBe(seat?.sessionToken);
+    expect(result.current.error).toBeTruthy();
+    await act(async () => { await result.current.leaveRoom(); });
+    expect(result.current.recoveryEntry).toBeNull();
+  });
+
   it('offers no Resume after exiting a lobby, where exiting gives up the seat', async () => {
     vi.useFakeTimers();
     clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(1, { status: 'lobby', started: false }));

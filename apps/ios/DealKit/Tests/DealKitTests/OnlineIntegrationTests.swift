@@ -576,3 +576,37 @@ final class OnlineIntegrationTests: XCTestCase {
         }
     }
 }
+
+extension OnlineIntegrationTests {
+    func testRenameReconnectAndLeaveKeepOneSeat() async throws {
+        let h = try await client.createRoom(playerName: "Host")
+        let g = try await client.joinRoom(code: h.roomCode, playerName: "Guest")
+        let host = RoomConnection(client: client, session: h)
+        let guest = RoomConnection(client: client, session: g)
+        defer { host.stop(); guest.stop() }
+        await host.connect()
+        await guest.connect()
+        await readyUp(guest)
+        let success = await guest.renameSelf("  Anna  ")
+        XCTAssertTrue(success)
+        try await waitFor("guest's name to reach host") { host.view?.players.last?.name == "Anna" }
+        XCTAssertTrue(guest.view?.yourSeat?.ready == true)
+        XCTAssertEqual(guest.session.playerId, g.playerId)
+        XCTAssertEqual(guest.session.playerName, "Anna")
+        guest.stop()
+        await guest.connect()
+        XCTAssertEqual(guest.view?.players.map(\.name), ["Host", "Anna"])
+        let blank = await guest.renameSelf("  ")
+        XCTAssertFalse(blank)
+        XCTAssertEqual(guest.session.playerName, "Anna")
+        // Another edit makes the guest's last-seen revision stale. Leave still gives up the seat.
+        guest.stop()
+        let changed = await host.renameSelf("Eric")
+        XCTAssertTrue(changed)
+        let left = await guest.leave(abandon: true)
+        XCTAssertTrue(left)
+        let replacement = try await client.joinRoom(code: h.roomCode, playerName: "V")
+        let state = try await client.state(replacement)
+        XCTAssertEqual(state.players.map(\.name), ["Eric", "V"])
+    }
+}

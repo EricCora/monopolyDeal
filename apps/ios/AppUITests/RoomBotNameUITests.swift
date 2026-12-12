@@ -52,3 +52,50 @@ final class RoomBotNameUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[oldName].exists)
     }
 }
+
+extension RoomBotNameUITests {
+    func testEditNameThenJoinSameCodeKeepsHostSeat() throws {
+        continueAfterFailure = false
+        let server = try XCTUnwrap(ProcessInfo.processInfo.environment["DEAL_TEST_SERVER_URL"])
+        let app = XCUIApplication()
+        app.launchArguments = ["-serverURL", server, "-route", "online", "-storeDirectory", "uitest-\(UUID().uuidString)"]
+        app.launch()
+        let name = app.textFields["online.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
+        name.tap()
+        name.typeText("Sam")
+        if app.buttons["Continue"].waitForExistence(timeout: 1) { app.buttons["Continue"].tap() }
+        if app.keyboards.firstMatch.exists { app.typeText("\n") }
+        let host = app.buttons["online.host"]
+        for _ in 0..<5 where !host.isHittable { app.swipeUp() }
+        host.tap()
+        let edit = app.buttons["room.editName"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 20))
+        let code = app.staticTexts["room.code"].label
+        edit.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        app.typeText("my")
+        app.alerts.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Sammy"].waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Own name saved in the lobby"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["room.exit"].tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        for _ in 0..<4 where !name.isHittable { app.swipeDown() }
+        XCTAssertEqual(name.value as? String, "Sammy")
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        app.typeText(" B\n")
+        let input = app.textFields["online.code"]
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        input.tap()
+        input.typeText(code + "\n")
+        XCTAssertTrue(app.staticTexts["Sammy B"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["room.start"].exists, "A new seat would not be the host")
+        XCTAssertEqual(app.staticTexts["room.code"].label, code)
+        XCTAssertFalse(app.staticTexts["Sammy"].exists)
+    }
+}

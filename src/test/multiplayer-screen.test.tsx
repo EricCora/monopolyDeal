@@ -594,6 +594,29 @@ describe('MultiplayerScreen', () => {
     expect(within(readyPanel).queryByRole('button', { name: 'Start Match' })).not.toBeInTheDocument();
   });
 
+  it('lets a guest edit their own name, rejects blank input, and keeps a failed edit available', async () => {
+    const lobby = makeLobbyView();
+    const onRenameSelf = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<MultiplayerScreen {...makeProps({
+      session: { ...makeSession(), playerId: 'p2', playerName: 'Guest' }, onRenameSelf,
+      roomView: { ...lobby, yourPlayerId: 'p2', players: [
+        lobby.players[0], { ...lobby.players[0], id: 'p2', name: 'Guest', isHost: false },
+      ] },
+    })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
+    const field = screen.getByRole('textbox', { name: 'Your name' });
+    expect(field).toHaveValue('Guest');
+    fireEvent.change(field, { target: { value: '   ' } });
+    const save = screen.getByRole('button', { name: 'Save name' });
+    expect(save).toBeDisabled();
+    fireEvent.change(field, { target: { value: ' Anna ' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(onRenameSelf).toHaveBeenCalledWith('Anna');
+    fireEvent.click(save);
+    await waitFor(() => expect(field).not.toBeInTheDocument());
+  });
+
   it('lets the host rename a bot, sending the name once when it is done', () => {
     const now = Date.now();
     const onManageBots = vi.fn();
