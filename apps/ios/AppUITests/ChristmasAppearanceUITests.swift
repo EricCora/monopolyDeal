@@ -9,13 +9,13 @@ final class ChristmasAppearanceUITests: XCTestCase {
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         let app = XCUIApplication()
         let profile = ["-storeDirectory", "uitest-\(UUID().uuidString)", "-circuitMenus", "YES"]
-        func capture(_ name: String) {
+        let capture: (String) -> Void = { name in
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "Christmas-\(name)"
             attachment.lifetime = .keepAlways
-            add(attachment)
+            self.add(attachment)
         }
-        func tap(_ id: String) {
+        let tap: (String) -> Void = { id in
             let button = app.buttons[id]
             XCTAssertTrue(button.waitForExistence(timeout: 12), id)
             XCTAssertTrue(button.isHittable, id)

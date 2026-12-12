@@ -439,6 +439,7 @@ describe('the real UI tests', () => {
   it('knows which tests run on only one kind of device', () => {
     const only = Object.fromEntries(Object.entries(index).filter(([, t]) => (t as { device?: string }).device).map(([n, t]) => [n, (t as { device: string }).device]));
     expect(only).toEqual({
+      'CircuitPreviewUITests/testEverySlyDealTargetFitsTheLivePhoneDock': 'phone',
       'GameplayUITests/testIPadTableWorksInLandscape': 'pad',
       'GameplayUITests/testHandCardNamesStayOnScreen': 'phone',
       'GameplayUITests/testCircuitLastPlayPlacesDarkBlueDirectly': 'phone',
