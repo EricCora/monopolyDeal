@@ -146,7 +146,7 @@ function finish(summary) {
     writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
   }
   // Every pass that needed a retry goes in the flake record, uncommitted runs and --only included.
-  if (summary.flaky && Object.values(summary.flaky).some((t) => t.length)) {
+  if (!summary.reused && summary.flaky && Object.values(summary.flaky).some((t) => t.length)) {
     writeJson('flaky.json', flakyRecord(readJson('flaky.json', []), summary.flaky, { at: new Date().toISOString(), head, checkout }));
     log(`\nPassed only on a retry (recorded in flaky.json): ${JSON.stringify(summary.flaky)}`);
   }
@@ -181,6 +181,40 @@ if (needsHeavy && flag('--defer-heavy')) {
   // tryHeavyLockNow owns the lock until this process exits, including during its child checks.
 }
 
+// If capacity is already occupied, move the whole plan before starting quality.
+// Check again at the lock, since another request can arrive during quality.
+function finishHosted(outcome) {
+  const summary = hostedResult(outcome, { payload: overflow.payload, head, plan, requiredUi, checkout });
+  if (summary.route.run) log('Hosted verification: https://github.com/EricCora/monopolyDeal/actions/runs/' + summary.route.run);
+  if (summary.ok && recordable && unchanged(checkout, head)) {
+    const recent = readJson('hosted-runs.json', {});
+    const id = digest(JSON.stringify([runKey, head, planKey, overflow.payload]));
+    recent[id] = { at: new Date().toISOString(), route: summary.route };
+    writeJson('hosted-runs.json', Object.fromEntries(Object.entries(recent).sort((a,b) => a[1].at.localeCompare(b[1].at)).slice(-100)));
+  }
+  finish(summary);
+}
+if (needsHeavy && !flag('--defer-heavy')) {
+  try {
+    overflow = await overflowFor({ checkout, head, tree, plan, planKey, log,
+      flags: { base, full: flag('--full'), only: onlyTests ?? [], device: option('--device'), also: alsoTests },
+      localOnly: dirty || flag('--local') || flag('--background') || tools !== checkout });
+    if (overflow) {
+      const previous = await overflow.resume();
+      if (previous) finishHosted(previous);
+      const id = digest(JSON.stringify([runKey, head, planKey, overflow.payload]));
+      const cached = recordable && !flag('--force') && readJson('hosted-runs.json', {})[id];
+      const age = Date.now() - Date.parse(cached?.at);
+      if (cached?.route?.backend === 'github-public' && Number.isSafeInteger(cached.route.run) && age >= 0 && age < 86400000) {
+        log('Reusing verified public macOS run ' + cached.route.run);
+        finish({ ok: true, reused: cached.at, route: cached.route });
+      }
+      const early = await overflow.beforeQuality?.();
+      if (early) finishHosted(early);
+    }
+  } catch (error) { fail(error.message, true); }
+}
+
 if (!onlyTests) {
   const t = Date.now();
   let quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' });
@@ -201,15 +235,8 @@ if (!needsHeavy) finish(result);
 
 if (!flag('--defer-heavy')) {
   try {
-    overflow = await overflowFor({ checkout, head, tree, plan, planKey, log,
-      flags: { base, full: flag('--full'), only: onlyTests ?? [], device: option('--device'), also: alsoTests },
-      localOnly: dirty || flag('--local') || flag('--background') || tools !== checkout });
     release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer, overflow });
-    if (release?.remote) {
-      const summary = hostedResult(release.remote, { payload: overflow.payload, head, plan, requiredUi, checkout });
-      if (summary.route.run) log('Hosted verification: https://github.com/EricCora/monopolyDeal/actions/runs/' + summary.route.run);
-      finish(summary);
-    }
+    if (release?.remote) finishHosted(release.remote);
   }
   catch (error) { fail(error.message, true); }
   if (!release) fail('could not confirm Mac availability within the lock deadline', true);
