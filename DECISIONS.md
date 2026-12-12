@@ -2,6 +2,12 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-12 | Share verification and use free overflow on published code
+
+Separate worktrees used to repeat an identical gate and then wait behind the same simulator. A live claim now identifies the attempt by revision, environment, rules, base, selection and local constraint. Reuse a completed hosted pass only within its own evidence store. Explicit local runs, watcher deferrals and work in progress stay on the Mac.
+
+The project is public. Its read-only standard Actions workflow can check an already pushed revision when a local wait would be expensive. Require matching Xcode, runtimes, test evidence and the independently computed selection. Preserve failures, cancellations and proven baseline exceptions. No publication, external accounts, paid capacity, artifact storage or new background service are needed. See [verification](docs/verification.md) and the [spec](docs/specs/2026-12-12-free-overflow.md).
+
 ## 2026-12-12: One-tap fixed properties and money on Circuit
 
 A single fixed-color placement or plain money deposit needs no extra button.

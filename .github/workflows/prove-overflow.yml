@@ -1,0 +1,44 @@
+name: Prove AgentRunner on public macOS
+on:
+  push:
+    branches: [feature/free-overflow-dec12]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.repository.visibility == 'public' && github.repository_id == '1154223152'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Construct the exact verification request for this work branch
+        run: |
+          node --input-type=module - <<'JS'
+          import { randomBytes } from 'node:crypto';
+          import { appendFileSync } from 'node:fs';
+          import { git } from './scripts/verify/changes.mjs';
+          import { digest, repository } from './scripts/verify/overflow.mjs';
+          const task = 'verify:targeted';
+          const payload = {
+            tree: git('.', 'rev-parse','HEAD^{tree}'),
+            plan: '891654ee5718676ac598ff0004445e96ff6a3486f169420bf2cc993915f5fb82',
+            flags: {base:'6f038e5c567abf10744025bbc27063812d9245d0',full:false,only:[],also:[]},
+            toolchain: {version:'27.2',build:'27B52',devices:['iPhone 18 Pro Max','iPad Pro 13-inch (M5)'],builds:['24B8117','24B8117']}
+          };
+          const key = digest(JSON.stringify([repository,process.env.GITHUB_SHA,task,payload]));
+          const req = Buffer.from(JSON.stringify({task,payload})).toString('base64url');
+          appendFileSync(process.env.GITHUB_ENV, ['AR_KEY='+key,'AR_NONCE='+randomBytes(12).toString('hex'),'AR_REQUEST='+req,''].join('\n'));
+          JS
+      - name: Confirm toolchain
+        run: node scripts/verify/hosted.mjs --preflight
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify exact selection
+        run: node scripts/verify/hosted.mjs

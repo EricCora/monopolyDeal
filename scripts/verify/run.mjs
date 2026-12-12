@@ -17,9 +17,11 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { digest, hostedResult, overflowFor, unchanged } from './overflow.mjs';
+import { claimRun } from './claim.mjs';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
 import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
@@ -85,7 +87,7 @@ if (flag('--plan')) {
 // Keyed by the exact tree, the master it's measured against, and these rules: the same code checked by
 // the same rules gives the same answer, so a fix session's run counts for the report watcher's gate too.
 const toolHash = createHash('sha256');
-for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs']) toolHash.update(readFileSync(join(tools, file)));
+for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs', 'scripts/verify/overflow.mjs', 'scripts/verify/hosted.mjs']) toolHash.update(readFileSync(join(tools, file)));
 // The environment counts too: an Xcode, simulator runtime, macOS, Node or Swift update reruns everything.
 const env = environmentFingerprint();
 const runKey = reuseKey({ tree, base, rules: toolHash.digest('hex').slice(0, 12), env });
@@ -95,6 +97,7 @@ const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30
 const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
 const recordable = !dirty && !onlyTests;
 const observer = verifierObserver();
+let claim, overflow;
 const runs = readJson('runs.json', {});
 if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
   log(`Already verified: this exact code against this master passed the same checks at ${runs[runKey].at} (${runs[runKey].seconds} s then). --force reruns them.`);
@@ -102,41 +105,16 @@ if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
 }
 if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is not recorded for reuse; commit first so the gate can reuse it)');
 
-// Claim a run atomically so two simultaneous invocations cannot both begin the same checks.
-const attempt = randomUUID();
-const owner = { pid: process.pid, attempt };
-const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-if (recordable) {
-  const claimKey = createHash('sha256').update(JSON.stringify([checkout, runKey, planKey])).digest('hex').slice(0, 24);
-  let claim = join(state, `running-${claimKey}`);
-  for (;;) {
-    try {
-      symlinkSync(JSON.stringify(owner), claim);
-      process.on('exit', () => unlinkSync(claim));
-      const latest = readJson('runs.json', {})[runKey];
-      if (!flag('--force') && reusable(latest, planKey)) {
-        finish({ ok: true, reused: latest.at });
-      }
-      break;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-    let other;
-    try { other = JSON.parse(readlinkSync(claim)); }
-    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-    if (isAlive(other.pid)) {
-      log('The same checks are already running for this code. Waiting for that result.');
-      while (isAlive(other.pid)) await new Promise((resolve) => setTimeout(resolve, 500));
-      const record = readJson('runs.json', {})[runKey];
-      if (record?.attempt === other.attempt && record.plan === planKey) {
-        finish({ ok: record.ok, reused: record.at, failures: record.failures, preExisting: record.preExisting, reason: record.reason });
-      }
-      log('That run ended without a result; checking again.');
-      try { readlinkSync(claim); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-    }
-    // A killed owner may leave its claim. Contend for the same successor without racing to remove it.
-    claim = join(state, `running-${claimKey}-${other.attempt}`);
-  }
+// Independent clean worktrees can join. Keep jobs inside an inherited heavy lease
+// separate so they can never wait for someone blocked on that same lease.
+const needsHeavy = plan.dealkit || deviceTests.length > 0;
+const inherited = process.env.AR_WHERE || process.env.MD_HEAVY_HELD || /(?:^|,)heavy(?:@|,|$)/.test(process.env.AR_HELD ?? '');
+claim = dirty || (needsHeavy && inherited) ? null : await claimRun(state, [runKey, head, planKey, flag('--local') || flag('--background') || tools !== checkout], { defer: flag('--defer-heavy'), log });
+const attempt = claim?.attempt ?? randomUUID();
+if (claim?.joined) finish({ ...claim.joined, reused: claim.joined.at });
+if (recordable && !flag('--force')) {
+  const latest = readJson('runs.json', {})[runKey];
+  if (reusable(latest, planKey)) finish({ ok: true, reused: latest.at });
 }
 
 // ---------- Run ----------
@@ -145,7 +123,7 @@ const markActivity = () => { if (!flag('--background')) writeJson('activity.json
 markActivity();
 process.on('exit', markActivity);
 
-const result = { ok: true, tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
+const result = { ok: true, selection: digest(planKey), tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
 const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s${fields.boot !== undefined ? `, simulator ready after ${fields.boot} s` : ''})` : ''}`); };
 
 function fail(reason, infra = false) {
@@ -157,20 +135,25 @@ function fail(reason, infra = false) {
 
 function finish(summary) {
   summary.seconds = seconds(started);
-  if (recordable && summary.reused === undefined && !summary.infra && !summary.deferred) {
+  if (summary.ok && !dirty && !unchanged(checkout, head)) {
+    summary = { ok: false, infra: true, reason: 'The checkout changed during verification', seconds: summary.seconds };
+  }
+  overflow?.finish(summary.ok);
+  if (recordable && !summary.route && summary.reused === undefined && !summary.infra && !summary.deferred) {
     const all = readJson('runs.json', {});
     all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky };
     // Keep the newest 200.
     writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
   }
   // Every pass that needed a retry goes in the flake record, uncommitted runs and --only included.
-  if (summary.flaky && Object.values(summary.flaky).some((t) => t.length)) {
+  if (!summary.reused && summary.flaky && Object.values(summary.flaky).some((t) => t.length)) {
     writeJson('flaky.json', flakyRecord(readJson('flaky.json', []), summary.flaky, { at: new Date().toISOString(), head, checkout }));
     log(`\nPassed only on a retry (recorded in flaky.json): ${JSON.stringify(summary.flaky)}`);
   }
+  claim?.publish?.({ ...summary, at: new Date().toISOString() });
   if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
   log(`\n${summary.ok ? 'verify passed' : summary.deferred ? `verify deferred: ${summary.reason}` : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
-  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
+  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, route: summary.route, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
   observer.finish(summary);
   process.exit(summary.ok ? 0 : summary.deferred ? 75 : summary.infra ? 2 : 1);
 }
@@ -184,7 +167,6 @@ for (const entry of alsoTests) {
 }
 if (plan.tier === 'none') finish(result);
 
-const needsHeavy = plan.dealkit || deviceTests.length > 0;
 let release;
 if (needsHeavy && flag('--defer-heavy')) {
   // The report watcher should leave room for other work, rather than waiting or repeating quality.
@@ -197,6 +179,40 @@ if (needsHeavy && flag('--defer-heavy')) {
     finish({ ...result, ok: false, deferred: 'heavy_lock_busy', reason: 'another heavy job holds the Mac; iOS checks have not started' });
   }
   // tryHeavyLockNow owns the lock until this process exits, including during its child checks.
+}
+
+// If capacity is already occupied, move the whole plan before starting quality.
+// Check again at the lock, since another request can arrive during quality.
+function finishHosted(outcome) {
+  const summary = hostedResult(outcome, { payload: overflow.payload, head, plan, requiredUi, checkout });
+  if (summary.route.run) log('Hosted verification: https://github.com/EricCora/monopolyDeal/actions/runs/' + summary.route.run);
+  if (summary.ok && recordable && unchanged(checkout, head)) {
+    const recent = readJson('hosted-runs.json', {});
+    const id = digest(JSON.stringify([runKey, head, planKey, overflow.payload]));
+    recent[id] = { at: new Date().toISOString(), route: summary.route };
+    writeJson('hosted-runs.json', Object.fromEntries(Object.entries(recent).sort((a,b) => a[1].at.localeCompare(b[1].at)).slice(-100)));
+  }
+  finish(summary);
+}
+if (needsHeavy && !flag('--defer-heavy')) {
+  try {
+    overflow = await overflowFor({ checkout, head, tree, plan, planKey, log,
+      flags: { base, full: flag('--full'), only: onlyTests ?? [], device: option('--device'), also: alsoTests },
+      localOnly: dirty || flag('--local') || flag('--background') || tools !== checkout });
+    if (overflow) {
+      const previous = await overflow.resume();
+      if (previous) finishHosted(previous);
+      const id = digest(JSON.stringify([runKey, head, planKey, overflow.payload]));
+      const cached = recordable && !flag('--force') && readJson('hosted-runs.json', {})[id];
+      const age = Date.now() - Date.parse(cached?.at);
+      if (cached?.route?.backend === 'github-public' && Number.isSafeInteger(cached.route.run) && age >= 0 && age < 86400000) {
+        log('Reusing verified public macOS run ' + cached.route.run);
+        finish({ ok: true, reused: cached.at, route: cached.route });
+      }
+      const early = await overflow.beforeQuality?.();
+      if (early) finishHosted(early);
+    }
+  } catch (error) { fail(error.message, true); }
 }
 
 if (!onlyTests) {
@@ -218,8 +234,12 @@ if (!onlyTests) {
 if (!needsHeavy) finish(result);
 
 if (!flag('--defer-heavy')) {
-  release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer });
-  if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
+  try {
+    release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer, overflow });
+    if (release?.remote) finishHosted(release.remote);
+  }
+  catch (error) { fail(error.message, true); }
+  if (!release) fail('could not confirm Mac availability within the lock deadline', true);
 }
 const { dir: cache, port } = cacheFor(checkout);
 let server;

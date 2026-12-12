@@ -180,7 +180,7 @@ The installed app opens in its own full-screen window. Local saves and settings 
 - `npm run tree` - print a trimmed repo tree snapshot
 - `npm run replay:verify` - deterministic replay fingerprint verification (seed + command log)
 - `npm run traces:record` - record games for the Swift engine to match, after a rule or bot change
-- `npm run verify` - the checks a change needs, chosen from the change (see `docs/verification.md`)
+- `npm run verify` - run the checks a change needs directly. AgentRunner can share identical work and route waiting iOS checks on already published commits to free public macOS runners. See [verification](docs/verification.md) for local-only checks and evidence.
 - `npm run ios:verify` - the whole iOS suite: Swift tests, app build and every UI test on iPhone and iPad. `-- --skip-ui` leaves out the simulators
 - `npm run build:turn-api` - bundle the turn-by-turn room function, after server or engine changes
 - `npm run verify:turn-live` - play a short turn-by-turn game against the deployed site
