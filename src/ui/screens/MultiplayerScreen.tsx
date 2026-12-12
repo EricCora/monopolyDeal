@@ -2,6 +2,7 @@ import { TurnTimerSlider } from '../components/TurnTimerSlider';
 import type { BotChange } from '../../network/roomFeatures';
 import { TurnOrderCard } from './TurnOrderCard';
 import { Icon } from '../components/icons';
+import { useLandscapePhone } from '../table/useLandscapePhone';
 import { loadTurnRooms } from '../../persistence/turnRooms';
 import { isTurnRoomCode } from '../../network/roomRouting';
 import { releaseExperience } from '../releaseExperience';
@@ -335,6 +336,8 @@ export function MultiplayerScreen({
   onBack,
 }: MultiplayerScreenProps) {
   const { friendsHub } = releaseExperience;
+  const landscapePhone = useLandscapePhone();
+  const [roomDetail, setRoomDetail] = useState<string | null>(null);
   const unifiedEntry = friendsHub && !session;
   const roomIsTurnBased = roomView?.turnBased ?? (session ? isTurnRoomCode(session.roomCode) : false);
   const screenTitle = unifiedEntry ? 'Play with friends' : friendsHub ? (roomIsTurnBased ? 'Turn-by-turn room' : 'Live room') : 'Online';
@@ -583,6 +586,10 @@ export function MultiplayerScreen({
   const reconnectUiBlocking = reconnectBlockingStates.has(connectionUiState);
   const runtimeBlocking = roomView?.roomRuntimeState === 'ended_timeout';
   const actionBlocked = reconnectUiBlocking || runtimeBlocking;
+  const canShowOverview = landscapePhone && friendsHub && session && roomView && !roomView.started && you && !actionBlocked;
+  const overview = canShowOverview && roomDetail !== session?.roomCode;
+  const enteringRoom = landscapePhone && friendsHub && session && !roomView && !actionBlocked && !errorCode && healthOk !== false;
+  const clubOnline = (landscapePhone && unifiedEntry) || enteringRoom || overview;
   const reconnectUiBannerText = useMemo(() => {
     if (connectionUiState === 'reconnecting_attempting') return 'Connection lost. Attempting automatic reconnect.';
     if (connectionUiState === 'reconnect_handshake_pending') return 'Reconnected to server. Restoring seat credentials.';
@@ -636,7 +643,7 @@ export function MultiplayerScreen({
     <>
       {reconnectUiBannerText ? <p className="setup-subtitle">{reconnectUiBannerText}</p> : null}
       {runtimeStateBannerText ? <p className="setup-subtitle">{runtimeStateBannerText}</p> : null}
-      {showDevStatusChip ? (
+      {showDevStatusChip && !clubOnline ? (
         <p className="setup-subtitle">
           Dev status: reconnect policy active | version guard active | disconnect pause policy active | transport {reconnectDiagnostics?.transportMode ?? 'http_fallback'} | live updates {pushState} | room runtime {roomView?.roomRuntimeState ?? 'n/a'}
         </p>
@@ -645,12 +652,16 @@ export function MultiplayerScreen({
   );
 
   return (
-    <section className="panel setup-screen multiplayer-screen card-enter">
+    <section className={`panel setup-screen multiplayer-screen card-enter${clubOnline ? ' club-online' : ''}`}>
       <header className="menu-nav">
         <button type="button" className="icon-button" onClick={onBack} aria-label="Back"><Icon name="back" /></button>
         <h2 aria-label={friendsHub ? undefined : 'Multiplayer Live Room'}>
           {screenTitle}
         </h2>
+        {canShowOverview && session && <button type="button" className="club-more"
+          onClick={() => setRoomDetail(overview ? session.roomCode : null)}>
+          {overview ? 'Room options' : 'Overview'}
+        </button>}
       </header>
       {!friendsHub ? <div className="multiplayer-screen-head">
         <div className="multiplayer-screen-copy">
@@ -702,7 +713,7 @@ export function MultiplayerScreen({
       {loading && !session ? (
         <p className="setup-subtitle" role="status">Connecting. A sleeping server can take about 20 seconds to wake.</p>
       ) : null}
-      {import.meta.env.DEV ? <p className="setup-subtitle">Multiplayer API: {apiBase}</p> : null}
+      {import.meta.env.DEV && !clubOnline ? <p className="setup-subtitle">Multiplayer API: {apiBase}</p> : null}
 
       {!session ? (
         <>
@@ -827,6 +838,42 @@ export function MultiplayerScreen({
             ) : null}
           </div>}
         </>
+      ) : enteringRoom ? (
+        <section className="club-ticket" aria-label="Room session">
+          <h3 role="status">Connecting to room {session.roomCode}…</h3>
+          <button type="button" onClick={onRefresh} disabled={loading}>Refresh</button>
+        </section>
+      ) : overview && roomView && you ? (
+        <div className="club-room">
+          <section className="club-ticket" aria-label="Room session">
+            <small>{roomIsTurnBased ? 'Turn-by-turn' : 'Live Online'} · {connectionLabel(connectionState)}</small>
+            <h3>Room code</h3>
+            <strong className="club-code">{session.roomCode}</strong>
+            <div>
+              <button type="button" onClick={copyRoomCode} disabled={loading} aria-label="Copy Room Code">Copy code</button>
+              <button type="button" className="cta-primary" onClick={copyInviteLink} disabled={loading} aria-label="Copy Invite Link">Invite friends</button>
+            </div>
+            <span aria-live="polite">{copyNotice ?? (roomIsTurnBased ? 'Come back when it’s your turn.' : 'Share the link or code to invite players.')}</span>
+          </section>
+          <section className="club-ready" aria-label="Ready to play">
+            <h3>{roomView.variant === 'no_mercy' ? 'No Mercy' : 'Classic'}{selectedPreset ? ` · ${selectedPreset.label}` : ''}</h3>
+            <ul>{roomView.players.map(player => (
+              <li key={player.id}>
+                <i aria-hidden="true">{player.name.slice(0, 1).toUpperCase()}</i>
+                <strong>{player.name}{player.id === session.playerId ? ' (you)' : ''}</strong>
+                <small>{player.isHost ? 'Host' : player.isBot ? 'Bot' : ''}</small>
+                <b>{!player.connected ? 'Offline' : player.ready ? '✓ Ready' : 'Not ready'}</b>
+              </li>
+            ))}</ul>
+            <p role="status">{readyBlockingText}</p>
+            <div>
+              <button type="button" className={you.ready ? undefined : 'cta-primary'} onClick={() => onSetReady(!you.ready)} disabled={loading} aria-label={you.ready ? 'Mark Not Ready' : 'Mark Ready'}>
+                {you.ready ? 'Not Ready' : "I'm Ready"}
+              </button>
+              {isHost && <button type="button" className={roomView.canStart ? 'cta-primary' : undefined} onClick={() => onStartMatch()} disabled={loading || !roomView.canStart}>Start Match</button>}
+            </div>
+          </section>
+        </div>
       ) : (
         <div className="multiplayer-room-shell">
           <section className="multiplayer-room-hero" aria-label="Room session">

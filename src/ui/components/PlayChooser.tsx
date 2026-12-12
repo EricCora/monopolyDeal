@@ -10,6 +10,7 @@ export interface ActionVariantView {
   description?: string;
   /** Card effect vs. banking; never changes the displayed order or number keys. */
   effect?: string;
+  charge?: string;
   requiresConfirmation?: boolean;
   riskLevel?: 'low' | 'medium' | 'high';
   previewText?: string;
@@ -22,6 +23,7 @@ interface PlayChooserProps {
   cardLabel?: string;
   options: ActionVariantView[];
   title?: string;
+  docked?: boolean;
   /** Why the card can't do what it's meant for, when only something lesser is on offer. */
   note?: string | null;
   confirmRisky?: boolean;
@@ -30,7 +32,7 @@ interface PlayChooserProps {
   onClose: () => void;
 }
 
-export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRisky = false, gameVariant = 'classic', onChoose, onClose }: PlayChooserProps) {
+export function PlayChooser({ cardId, cardLabel, options, title, note, docked = false, confirmRisky = false, gameVariant = 'classic', onChoose, onClose }: PlayChooserProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -97,7 +99,7 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRi
 
   return (
     <div
-      className="sheet-overlay play-chooser-overlay"
+      className={`sheet-overlay play-chooser-overlay${docked ? ' club-chooser' : ''}`}
       role="presentation"
       onClick={(event) => {
         event.stopPropagation();
@@ -115,13 +117,17 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRi
         <header className="play-chooser-head">
           <CardView cardId={cardId} width={124} gameVariant={gameVariant} decorative />
           <h3>{title ?? cardLabel ?? cardId}</h3>
+          {docked && <button type="button" aria-label="Cancel" onClick={onClose}><Icon name="close" /></button>}
         </header>
         {note ? (
           <p className="play-chooser-note"><Icon name="info" /> {note}</p>
         ) : null}
         <div className="play-options">
           {options.map((option, index) => {
-            const showRisk = confirmRisky && option.requiresConfirmation && !option.hideRiskBadge;
+            // No winner badge for equal rent; the two choices collect the same amount.
+            const tiedRent = docked && option.charge && options.some(other =>
+              other.id !== option.id && other.charge === option.charge);
+            const showRisk = confirmRisky && option.requiresConfirmation && !option.hideRiskBadge && !tiedRent;
             const detail = option.description || (showRisk && option.previewText) || option.effect;
             const riskTone = option.riskLevel === 'high' ? 'is-high' : 'is-medium';
             return (
@@ -135,14 +141,14 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, confirmRi
                     </span>
                   ) : null}
                 </span>
-                {detail ? <small>{detail}</small> : null}
+                {docked && option.charge ? <small>{option.charge}</small> : detail ? <small>{detail}</small> : null}
               </button>
             );
           })}
         </div>
-        <button type="button" className="play-cancel" onClick={onClose}>
+        {!docked && <button type="button" className="play-cancel" onClick={onClose}>
           Cancel
-        </button>
+        </button>}
       </div>
     </div>
   );

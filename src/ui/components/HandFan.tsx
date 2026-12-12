@@ -20,6 +20,7 @@ interface HandFanProps {
   reducedMotion?: boolean;
   /** A phone on its side: a wide arc with room below every card. */
   landscape?: boolean;
+  club?: boolean;
 }
 
 const CARD_ASPECT_RATIO = 1.4;
@@ -60,6 +61,7 @@ export function HandFan({
   dealOpening = false,
   reducedMotion = false,
   landscape = false,
+  club = false,
 }: HandFanProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -119,17 +121,17 @@ export function HandFan({
     // A short window, such as a phone on its side, still has to fit the board above the hand.
     const heightLimit = (window.innerHeight * 0.3) / CARD_ASPECT_RATIO;
     const cardWidth = landscape
-      ? landscapeHandWidth(window.innerHeight)
+      ? (club ? Math.round(Math.min(window.innerHeight * .215, Math.max(59, ((containerWidth || 820) - 32) / count - 3))) : landscapeHandWidth(window.innerHeight))
       : Math.round(Math.min(containerWidth > 700 ? 170 : Math.min(118, (containerWidth || 400) * 0.27), heightLimit));
     const width = containerWidth || 400;
     // The outer cards tilt, so they need some margin to stay on screen.
     const available = width - cardWidth - (isFanned ? 12 : 34);
-    const spacing = count > 1 ? Math.min(cardWidth * (isFanned ? 1.0 : 0.93), available / (count - 1)) : 0;
+    const spacing = count > 1 ? Math.min(cardWidth * (isFanned || club ? 1.045 : 0.93), available / (count - 1)) : 0;
     const total = spacing * (count - 1);
     const centers = cards.map((_, index) => (width - total) / 2 + index * spacing);
     const tight = fitMode === 'rail' || (fitMode === 'auto' && (count > 7 || spacing < cardWidth * 0.25));
     return { width, cardWidth, centers, tight };
-  }, [cards, containerWidth, fitMode, isFanned, landscape]);
+  }, [cards, containerWidth, fitMode, isFanned, landscape, club]);
   const { width, cardWidth, centers } = layout;
 
   const localPoint = (event: ReactPointerEvent) => {
@@ -298,8 +300,8 @@ export function HandFan({
               : landscape
                 ? 7 * (offset / Math.max(3, midpoint)) ** 2
                 : offset * offset * 0.7;
-        const y = lift + (selected && !isFanned ? -24 : 0) + (isDragging ? drag.y : 0);
-        const restingTilt = landscape ? offset / Math.max(3, midpoint) * Math.min(8, maxTilt * 3) : offset * maxTilt;
+        const y = lift + (selected && !isFanned ? (club ? -10 : -24) : 0) + (isDragging ? drag.y : 0);
+        const restingTilt = landscape ? offset / Math.max(3, midpoint) * Math.min(club ? 4 : 8, maxTilt * 3) : offset * maxTilt;
         const tilt = isDragging || isFocused || isHovered ? 0 : restingTilt;
         const isInitial = initialCards.has(cardId);
         const arrives = opening || !isInitial;

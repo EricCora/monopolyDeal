@@ -1,3 +1,4 @@
+import { useLandscapePhone } from '../table/useLandscapePhone';
 import { useState } from 'react';
 import type { UiPreferencesV1 } from '../../persistence/storage';
 import { CardView } from '../components/CardView';
@@ -5,6 +6,12 @@ import { Icon } from '../components/icons';
 import { feedbackMailtoUrl } from '../feedbackMail';
 import { ReportSettingsSection } from '../report/ReportButton';
 import { cardBackOptions, tableStyleOptions } from '../unlockables';
+
+function Lock() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+    <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 118 0v4M12 14v3"/>
+  </svg>;
+}
 
 type DevSeedStatus = 'seeded' | 'already-populated' | 'reseeded' | null;
 
@@ -60,6 +67,14 @@ export function SettingsScreen({
   onClearStatsData,
   onBack,
 }: SettingsScreenProps) {
+  const landscape = useLandscapePhone();
+  const [page, setPage] = useState('Appearance');
+  const [inspect, setInspect] = useState<string | null>(null);
+  const tables = tableStyleOptions(unlockProgress);
+  const backs = cardBackOptions(unlockProgress);
+  const previewStyle = tables.find(item => item.value === inspect)?.value ?? uiPreferences.tableStyle;
+  const previewBack = backs.find(item => item.value === inspect)?.value ?? uiPreferences.cardBack ?? 'classic_red';
+  const locked = [...tables, ...backs].find(item => item.value === inspect && !item.unlocked);
   const statusMessage = devStatusMessage(devSeedStatus);
   const [experimentalOpen, setExperimentalOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -86,17 +101,59 @@ export function SettingsScreen({
   );
 
   return (
-    <section className="panel settings-screen card-enter">
+    <section className={`panel settings-screen card-enter${landscape ? ' club-settings' : ''}`}>
       <header className="menu-nav">
         <button type="button" className="icon-button" onClick={onBack} aria-label={inMatch ? 'Close settings' : 'Back'}><Icon name={inMatch ? 'close' : 'back'} /></button>
         <h2>Settings</h2>
       </header>
 
-      {inMatch ? <p className="match-settings-note">Changes apply immediately without changing match rules.</p> : null}
+      {landscape && (
+        <nav className="club-tabs" aria-label="Settings categories">
+          {['Appearance', 'Display', 'Sound & feel', 'Gameplay', ...(!inMatch ? ['Help & data', 'Advanced'] : [])].map(category =>
+            <button type="button" key={category} aria-pressed={category === page}
+              onClick={() => { setPage(category); setInspect(null); }}>{category}</button>)}
+        </nav>
+      )}
+      {landscape && page === 'Appearance' && (
+        <section className="club-looks" aria-label="Appearance">
+          <div className="club-tiles">
+            <h3>Table style</h3>
+            {tables.map(item =>
+              <button key={item.value} type="button" className={`table-style-${item.value.replace('_', '-')}`}
+                aria-label={item.unlocked ? item.label : `${item.label}: ${item.needs}`}
+                aria-pressed={item.value === uiPreferences.tableStyle}
+                onClick={() => { setInspect(item.value); if (item.unlocked) onChangeTableStyle(item.value); }}>
+                <span>{item.value === uiPreferences.tableStyle ? <Icon name="check" /> : !item.unlocked && <Lock />}</span>
+                {item.label}
+              </button>)}
+            <p role="status">{locked ? `${locked.label}: ${locked.needs} to unlock.` : inMatch ? 'Only your view changes. The clock keeps running.' : 'Try a table or card back. Your choices save automatically.'}</p>
+          </div>
+          <div className="club-sample">
+            <h3>{locked ? 'Locked preview' : 'Table preview'}</h3>
+            <div className={`club-try table-style-${previewStyle.replace('_', '-')} card-back-${previewBack.replace('_', '-')}`}>
+              <CardView cardId="" faceUp={false} decorative /><CardView cardId="green_1" decorative /><CardView cardId="pass_go" decorative />
+            </div>
+            {onChangeCardBack && <>
+              <h3>Card back <small>{backs.find(item => item.value === previewBack)?.label}</small></h3>
+              <div className="club-backs">
+                {backs.map(item => <button key={item.value} type="button" className={`card-back-${item.value.replace('_', '-')}`}
+                  aria-label={item.unlocked ? item.label : `${item.label}: ${item.needs}`}
+                  aria-pressed={item.value === (uiPreferences.cardBack ?? 'classic_red')}
+                  onClick={() => { setInspect(item.value); if (item.unlocked) onChangeCardBack(item.value); }}>
+                  <CardView cardId="" faceUp={false} width={31} decorative />
+                  {item.value === (uiPreferences.cardBack ?? 'classic_red') ? <Icon name="check" /> : !item.unlocked && <Lock />}
+                </button>)}
+              </div>
+            </>}
+          </div>
+        </section>
+      )}
+      <div className={landscape ? 'club-pages' : 'settings-original'} data-page={landscape ? page : undefined}>
+      {inMatch && !landscape ? <p className="match-settings-note">Changes apply immediately without changing match rules.</p> : null}
       <section className="settings-section" aria-label="Display settings">
         <h3>Table</h3>
         <div className="settings-select-grid">
-          <label className="settings-field">
+          {!landscape && <><label className="settings-field">
             <span className="settings-preview">Table Style <span className="felt-sample" aria-hidden="true" /></span>
             <select value={uiPreferences.tableStyle} onChange={(event) => onChangeTableStyle(event.target.value as UiPreferencesV1['tableStyle'])}>
               {tableStyleOptions(unlockProgress).map((option) => (
@@ -118,6 +175,7 @@ export function SettingsScreen({
               </select>
             </label>
           ) : null}
+          </>}
           <label className="settings-field">
             <span>Text Scale</span>
             <select value={uiPreferences.textScale} onChange={(event) => onChangeTextScale(event.target.value as UiPreferencesV1['textScale'])}>
@@ -240,6 +298,7 @@ export function SettingsScreen({
           </section>
         </>
       ) : null}
+      </div>
     </section>
   );
 }

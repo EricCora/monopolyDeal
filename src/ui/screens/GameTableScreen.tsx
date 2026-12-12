@@ -24,6 +24,7 @@ import '../table/cardFeedback.css';
 import { cardSummary } from '../cards';
 import { CardView } from '../components/CardView';
 import { Confetti, GoldBurst } from '../components/Effects';
+import { ClubSeat, ClubOpponent } from '../table/ClubSeat';
 import { HandFan } from '../components/HandFan';
 import { Icon } from '../components/icons';
 import { PlayChooser, type ActionVariantView } from '../components/PlayChooser';
@@ -692,6 +693,12 @@ export function GameTableScreen({
   const bottomPlayer = viewer ?? game.players[0];
   const bottomIndex = Math.max(0, game.players.findIndex((player) => player.id === bottomPlayer.id));
   const seatedOpponents = game.players.map((_, offset) => game.players[(bottomIndex + offset) % game.players.length]).slice(1);
+  // Keep the existing fine-grained target picker for pending interactions.
+  const club = Boolean(landscape && !replayBar && viewer && game.players.length >= 2 && game.players.length <= 5
+    && variant === 'classic' && (!game.pending || prompt.playerId !== viewer.id) && !over.done && !isSpectator);
+  const [focusedSeat, setFocusedSeat] = useState<{ seat: string; turn: number } | null>(null);
+  const [openDeed, setOpenDeed] = useState<string | null>(null);
+  const inspectedLane = club && openDeed ? boardLanes(bottomPlayer, variant).find(lane => lane.id === openDeed) : null;
   const revealedPlayerIdMatches = isMultiplayer || revealedPlayerId === prompt.playerId;
   const isViewersPrompt = Boolean(!replayBar && viewer && prompt.playerId === viewer.id && !over.done && revealedPlayerIdMatches);
   const rentFlow = releaseExperience.rentFlow && !replayBar;
@@ -1364,6 +1371,38 @@ export function GameTableScreen({
    */
   const renderLandscapeTable = () => {
     const height = typeof window === 'undefined' ? 430 : window.innerHeight;
+    if (club) {
+      const dense = seatedOpponents.length > 1;
+      const focused = dense ? seatedOpponents.find(player => player.id === focusedSeat?.seat && focusedSeat.turn === game.updatedAt) : null;
+      const seeBank = () => setBankOpen(true);
+      const connection = (player: PlayerState) => playerConnectionById[player.id]?.connected === false ? 'Offline'
+        : botSeatIds.includes(player.id) ? 'Bot playing' : recentReactionsByPlayerId.get(player.id);
+      const fullSeat = (player: PlayerState) => {
+        const inspect = () => setInspectedOpponentId(player.id);
+        return <ClubSeat player={player} me={false} goal={winCompleteSets} status={connection(player)}
+          onOpen={inspect} onBank={inspect} onLane={inspect}
+          laneClass={color => laneClassFor(player.id, color)} />;
+      };
+      return (
+        <>
+          <div className={`club-board${dense ? ' is-dense' : ''}`}>
+            {dense ? <div className="club-rivals" aria-label="Opponents">
+              {seatedOpponents.map(player => <ClubOpponent key={player.id}
+                player={player} goal={winCompleteSets} active={player.id === prompt.playerId}
+                status={connection(player)} selected={focused?.id === player.id}
+                onOpen={() => setFocusedSeat(focused?.id === player.id ? null : { seat: player.id, turn: game.updatedAt })} />)}
+            </div> : fullSeat(seatedOpponents[0])}
+            {focused ? <div className="club-inspection">
+              <button type="button" onClick={() => setFocusedSeat(null)} aria-label="Back to your properties"><Icon name="back" />You</button>
+              {fullSeat(focused)}
+            </div> : <ClubSeat player={bottomPlayer} me goal={winCompleteSets}
+              onOpen={seeBank} onBank={seeBank} onLane={lane => setOpenDeed(lane.id)}
+              laneClass={color => laneClassFor(bottomPlayer.id, color)} />}
+          </div>
+          <div className="table-centre" style={{ ['--pile-w' as string]: '44px' }}>{renderCentrePiles(44)}</div>
+        </>
+      );
+    }
     const handWidth = landscapeHandWidth(height);
     const lanes = boardLanes(bottomPlayer, variant);
     // Use the playable board's measured space, not the whole phone minus guessed chrome.
@@ -1541,7 +1580,7 @@ export function GameTableScreen({
       ref={screenRef}
       data-polish-feedback={cardFeedbackPolished || undefined}
       {...tableHold}
-      className={`game-table-screen state-${prompt.kind} ${isPaused ? 'is-paused' : ''} ${isMultiplayer ? 'is-live-room' : 'is-local-table'} ${isViewersPrompt ? 'is-your-move' : ''} ${landscape ? 'is-landscape' : ''} ${replayBar ? 'is-replay' : ''}`}
+      className={`game-table-screen ${club ? 'club-table' : ''} ${club && seatedOpponents.length > 1 ? 'club-many' : ''} state-${prompt.kind} ${isPaused ? 'is-paused' : ''} ${isMultiplayer ? 'is-live-room' : 'is-local-table'} ${isViewersPrompt ? 'is-your-move' : ''} ${landscape ? 'is-landscape' : ''} ${replayBar ? 'is-replay' : ''}`}
     >
       <h2 className="sr-only">{isMultiplayer ? 'Multiplayer Table' : 'Game Table'}</h2>
       {replayLabel ? null : <p className="sr-only">{matchModeLabel}</p>}
@@ -1680,6 +1719,12 @@ export function GameTableScreen({
         {viewer ? (
           <article className={`player viewer-seat ${currentPlayer.id === viewer.id ? 'active' : ''} is-self-seat`}>
             <div className="action-bar">
+              {club && <div className="club-turn-copy">
+                <small>{dailyGoalText ?? turnSubtitle}</small>
+                <strong>{armedRentMultiplier ? `Next rent ×${armedRentMultiplier}`
+                  : drawAction ? 'Your draw' : passAction && playsRemaining > 0 ? 'Choose a card' : statusText}</strong>
+                {rentModifierText && <span>{rentModifierText}</span>}
+              </div>}
               {replayBar ? (landscape ? null : replayBar(() => setLogOpen(true))) : (<>
               {showUndo ? (
                 <>
@@ -1731,6 +1776,7 @@ export function GameTableScreen({
                 selectedCardId={selectedCardId}
                 onCardClick={(cardId, input) => {
                   onFeedback?.('tap');
+                  if (club) setFocusedSeat(null);
                   onCardClick(cardId, input);
                 }}
                 onBlockedCard={explainBlockedCard}
@@ -1740,6 +1786,7 @@ export function GameTableScreen({
                 dealOpening={game.history.length === 0}
                 reducedMotion={reducedMotion}
                 landscape={landscape}
+                club={club}
               /> : (
                 <button type="button" className="hand-bar glass-panel" onClick={() => setHandOpen(true)}>
                   {`Your hand · ${viewer.hand.length} card${viewer.hand.length === 1 ? '' : 's'}`}
@@ -2202,12 +2249,37 @@ export function GameTableScreen({
         />
       ) : null}
 
+      {inspectedLane && !inputBlocked && (
+        <Sheet label="Your property cards" title={formatPropertyColor(inspectedLane.color)} onClose={() => setOpenDeed(null)}>
+          <div className="club-open-deed">
+            {inspectedLane.entries.map(entry => {
+              const behavior = propertyBehavior(bottomPlayer)(entry, inspectedLane);
+              return <button key={entry.cardId} type="button" onClick={() => {
+                setOpenDeed(null);
+                if (behavior.onClick) behavior.onClick();
+                else setInspectedCardId(entry.cardId);
+              }}>
+                <CardView cardId={entry.cardId} assignedColor={entry.assignedColor} width={90} decorative />
+                {behavior.onClick ? 'Move wild' : 'Inspect'} · {getCardDisplayName(entry.cardId, variant)}
+              </button>;
+            })}
+          </div>
+        </Sheet>
+      )}
       {chooser && !inputBlocked ? (
         <PlayChooser
           cardId={chooser.cardId}
+          docked={club && chooser.variants.length <= 3 && !chooserNote}
           cardLabel={chooser.cardLabel}
           options={chooser.variants.map((option) => ({
             ...option,
+            charge: viewer && option.action.type === 'play_action' && option.action.color
+              && ['rent', 'rent_wild'].includes(getCardDefinition(chooser.cardId, variant).actionKind ?? '')
+              ? (() => {
+                const rent = getRentAmount(viewer, option.action.color, variant);
+                const multiplier = Math.max(1, game.turn.doubleRentMultiplier || 1);
+                return doubleRentBreakdown(rent * multiplier, multiplier) ?? `Charge $${rent}`;
+              })() : undefined,
             effect: option.action.type === 'play_action' || option.action.type === 'play_property'
               ? cardSummary(getCardDefinition(chooser.cardId, variant))
               : undefined,
