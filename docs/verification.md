@@ -130,7 +130,7 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 
 **Sharing the Mac:**
 - Simulators and Swift builds take AgentRunner's `heavy` lock. A lock that stays busy for an hour means "not run yet", never "run anyway".
-- One of verify's simulators is booted at a time. Verify only shuts down simulators it booted itself; another session's simulator is left alone. The last one is kept for 10 minutes (`MD_SIM_KEEP_MINUTES`) with an AgentRunner keep lease for the next run. After that, AgentRunner's simulator reaper shuts it down once it has been idle about 10 more minutes (an idle one holds about 3.4 GB).
+- One of verify's simulators is booted at a time. Verify only shuts down simulators it booted itself; another session's simulator is left alone. Standalone checks shut down their verifier-owned simulator before releasing the heavy lock. Background verification keeps it warm only when the next scheduled chunk uses that same device, for up to 10 minutes (`MD_SIM_KEEP_MINUTES`). AgentRunner's idle reaper timing is unchanged and is the fallback for abandoned jobs.
 - The background run never waits for the lock, steps aside for 10 minutes after any `npm run verify`, and runs only on power without memory pressure.
 
 

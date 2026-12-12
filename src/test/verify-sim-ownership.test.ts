@@ -1,6 +1,6 @@
 // Verification must never shut down a simulator another session is using (two races found 2026-12-08):
 // 1. shutdownOtherSimulators shut down every other booted simulator on the Mac, whoever booted it.
-// 2. keepSimulatorBriefly left a detached timer that shut the device down later, even if another session
+// 2. finishSimulator left a detached timer that shut the device down later, even if another session
 //    had started using it by then. Idle simulators are now AgentRunner's reaper's job: verify takes a keep lease.
 // These run against a fake simctl and a fake `ar`, so the Mac's real simulators are never touched.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -76,7 +76,7 @@ describe('race 1: shutting down "other" simulators', () => {
     setBooted({});
     const first = await load();
     first.bootSimulator(IPHONE);
-    first.keepSimulatorBriefly(IPHONE, join(dir, 'state'));
+    first.finishSimulator(IPHONE, { hasContinuation: true });
     const next = await load();
     next.bootSimulator(IPAD);
     expect(next.shutdownOtherSimulators(IPAD)).toEqual(['iPhone 18 Pro Max']);
@@ -88,7 +88,7 @@ describe('race 1: shutting down "other" simulators', () => {
     setBooted({});
     const first = await load();
     first.bootSimulator(IPHONE);
-    first.keepSimulatorBriefly(IPHONE, join(dir, 'state'));
+    first.finishSimulator(IPHONE, { hasContinuation: true });
     writeFileSync(join(dir, 'leases', 'other.json'), JSON.stringify({ udid: IPHONE, until: new Date(Date.now() + 600_000).toISOString(), owner: 'claude-panel' }));
     const next = await load();
     next.bootSimulator(IPAD);
@@ -103,11 +103,29 @@ describe('race 2: the detached shutdown timer', () => {
     setBooted({});
     const ios = await load();
     ios.bootSimulator(IPHONE);
-    ios.keepSimulatorBriefly(IPHONE, join(dir, 'state'));
+    ios.finishSimulator(IPHONE, { hasContinuation: true });
     expect(arCalls()).toContain(`sims keep ${IPHONE} 0.02 monopolydeal-verify`);
     await new Promise((r) => setTimeout(r, 2500));
     expect(sims()[IPHONE].state).toBe('Booted');
     expect(shutdowns()).toEqual([]);
+  });
+
+  it('shuts down one-off work without taking a lease even with a nonzero keep duration', async () => {
+    setBooted({});
+    const ios = await load();
+    ios.bootSimulator(IPHONE);
+    ios.finishSimulator(IPHONE);
+    expect(shutdowns()).toEqual([IPHONE]);
+    expect(arCalls()).toEqual([]);
+  });
+
+  it('keeps warm only when the next scheduled chunk uses the same simulator', async () => {
+    const ios = await load();
+    const phone = { kind: 'ui', device: 'iPhone' };
+    expect(ios.hasSameDeviceContinuation(phone, { ...phone })).toBe(true);
+    expect(ios.hasSameDeviceContinuation(phone, undefined)).toBe(false);
+    expect(ios.hasSameDeviceContinuation(phone, { kind: 'ui', device: 'iPad' })).toBe(false);
+    expect(ios.hasSameDeviceContinuation(phone, { kind: 'dealkit' })).toBe(false);
   });
 
   it('MD_SIM_KEEP_MINUTES=0 still shuts its own simulator down at once', async () => {
@@ -115,7 +133,7 @@ describe('race 2: the detached shutdown timer', () => {
     setBooted({});
     const ios = await load();
     ios.bootSimulator(IPHONE);
-    ios.keepSimulatorBriefly(IPHONE, join(dir, 'state'));
+    ios.finishSimulator(IPHONE, { hasContinuation: true });
     expect(sims()[IPHONE].state).toBe('Shutdown');
   });
 
@@ -124,7 +142,7 @@ describe('race 2: the detached shutdown timer', () => {
     setBooted({ [IPHONE]: 'Booted' });
     const ios = await load();
     ios.bootSimulator(IPHONE);
-    ios.keepSimulatorBriefly(IPHONE, join(dir, 'state'));
+    ios.finishSimulator(IPHONE, { hasContinuation: true });
     expect(sims()[IPHONE].state).toBe('Booted');
   });
 
@@ -133,7 +151,7 @@ describe('race 2: the detached shutdown timer', () => {
     setBooted({});
     const ios = await load();
     ios.bootSimulator(IPHONE);
-    ios.keepSimulatorBriefly(IPHONE, join(dir, 'state'));
+    ios.finishSimulator(IPHONE, { hasContinuation: true });
     expect(sims()[IPHONE].state).toBe('Shutdown');
   });
 });

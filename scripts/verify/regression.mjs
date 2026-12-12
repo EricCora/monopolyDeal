@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git, readSources } from './changes.mjs';
-import { buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, keepSimulatorBriefly, runDealKit, runUiTests, simulatorId, startServer, tryHeavyLockNow } from './ios.mjs';
+import { buildForTesting, cacheFor, claimSimulators, environmentFingerprint, finishSimulator, flakyRecord, hasSameDeviceContinuation, runDealKit, runUiTests, simulatorId, startServer, tryHeavyLockNow } from './ios.mjs';
 import { classifyPath, DEVICES, indexUiTests } from './select.mjs';
 
 const argv = process.argv.slice(2);
@@ -118,7 +118,8 @@ if (next.kind === 'dealkit') {
   if (run.flaky.length) write('flaky.json', flakyRecord(read('flaky.json', []), { [next.device]: run.flaky }, { at: new Date().toISOString(), head: sha, checkout }));
   for (const [test, r] of Object.entries(run.results)) if (r.result === 'Passed' || r.result === 'Failed') record(next.device, test, failed.includes(test));
   state.done[next.key] = { ok: !failed.length, failed, seconds: run.seconds, results: Object.fromEntries(Object.entries(run.results).map(([t, r]) => [t, r.seconds])) };
-  keepSimulatorBriefly(simulatorId(next.device).udid, stateDir);
+  const following = state.chunks.find((chunk) => !state.done[chunk.key]);
+  finishSimulator(simulatorId(next.device).udid, { hasContinuation: hasSameDeviceContinuation(next, following) });
 }
 server.stop();
 release();
