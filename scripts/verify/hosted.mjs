@@ -15,7 +15,7 @@ const args = argumentsFor(flags);
 const sha = git('.', 'rev-parse', 'HEAD');
 const key = createHash('sha256').update(JSON.stringify([repository, sha, task, payload])).digest('hex');
 if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REPOSITORY !== repository || env.GITHUB_SHA !== sha
-    || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || process.arch !== 'arm64' || process.platform !== 'darwin'
+    || !['workflow_dispatch', 'push'].includes(env.GITHUB_EVENT_NAME) || process.arch !== 'arm64' || process.platform !== 'darwin'
     || !/^[0-9a-f]{24}$/.test(env.AR_NONCE) || key !== env.AR_KEY || git('.', 'rev-parse', 'HEAD^{tree}') !== payload.tree
     || git('.', 'merge-base', flags.base, sha) !== flags.base) throw Error('Mismatched verification request');
 if (!/^27(?:\.\d+){0,2}$/.test(toolchain.version)) throw Error('Unsupported Xcode');
