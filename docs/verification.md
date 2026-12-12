@@ -129,6 +129,7 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 - `master`'s per-test results are kept per commit and environment. They come from the background run and from earlier comparisons, so a failure is compared with `master` without running `master` again.
 
 **Sharing the Mac:**
+- With a compatible AgentRunner, standalone `verify`, `ios:verify` and background regression chunks report heavy-lock waits, acquisition and the final verdict to the local Compute Queue. A chunk is not a whole sweep. A busy lock is deferred, not failed; missing proof never earns a pass. Only fixed task tags are passed to the observer. Older installations work unchanged.
 - Simulators and Swift builds take AgentRunner's `heavy` lock. A lock that stays busy for an hour means "not run yet", never "run anyway".
 - One of verify's simulators is booted at a time. Verify only shuts down simulators it booted itself; another session's simulator is left alone. Standalone checks shut down their verifier-owned simulator before releasing the heavy lock. Background verification keeps it warm only when the next scheduled chunk uses that same device, for up to 10 minutes (`MD_SIM_KEEP_MINUTES`). AgentRunner's idle reaper timing is unchanged and is the fallback for abandoned jobs.
 - The background run never waits for the lock, steps aside for 10 minutes after any `npm run verify`, and runs only on power without memory pressure.

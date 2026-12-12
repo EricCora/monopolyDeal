@@ -2,6 +2,13 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-11: Observe the verifier without changing the queue
+
+Use the optional AgentRunner lock observer, not a second journal. A heavy lock
+proves occupancy only. Standalone verification reports its own final status;
+a background run reports only the chunk that ran. Observer failures do not
+change locking, scheduling, simulator ownership, exit status or saved results.
+
 ## 2026-12-11: Preview every hand play on the landscape iPhone table
 
 For Circuit, a tap always selects rather than spending a card. One legal option,

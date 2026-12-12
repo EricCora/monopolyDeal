@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git, readSources } from './changes.mjs';
-import { buildForTesting, cacheFor, claimSimulators, environmentFingerprint, finishSimulator, flakyRecord, hasSameDeviceContinuation, runDealKit, runUiTests, simulatorId, startServer, tryHeavyLockNow } from './ios.mjs';
+import { buildForTesting, cacheFor, claimSimulators, environmentFingerprint, finishSimulator, flakyRecord, hasSameDeviceContinuation, runDealKit, runUiTests, simulatorId, startServer, tryHeavyLockNow, verifierObserver } from './ios.mjs';
 import { classifyPath, DEVICES, indexUiTests } from './select.mjs';
 
 const argv = process.argv.slice(2);
@@ -82,7 +82,9 @@ if (activity) {
   const ago = (Date.now() - Date.parse(activity.at)) / 60_000;
   if (alive || ago < 10) say({ state: 'deferred', sha, why: alive ? `npm run verify is running in ${activity.checkout}` : `a session verified ${Math.round(ago)} min ago` });
 }
-const release = await tryHeavyLockNow({ task: `regression:${next.key}` });
+// The outcome belongs to this chunk, not to the whole background sweep.
+const observer = verifierObserver();
+const release = await tryHeavyLockNow({ task: `regression:${next.key}` }, { observer });
 if (typeof release !== 'function') say({ state: 'deferred', sha, why: `the heavy lock is in use: ${release.busy}` });
 const lockfile = createHash('sha256').update(readFileSync(join(checkout, 'package-lock.json'))).digest('hex');
 if (state.npm !== lockfile || !existsSync(join(checkout, 'node_modules'))) {
@@ -94,11 +96,13 @@ const { dir: cache, port } = cacheFor(checkout);
 const server = await startServer(checkout, port);
 const started = Date.now();
 const known = read('master-results.json', {});
+let unverified = false;
 const masterKey = `${sha}:${environmentFingerprint()}`;
 const record = (device, test, failed) => { ((known[masterKey] ??= {})[device] ??= {})[test] = failed ? 'fail' : 'pass'; };
 
 if (next.kind === 'dealkit') {
   const dk = runDealKit(checkout, cache, server.url);
+  unverified = dk.ok && !dk.tests;
   state.done[next.key] = { ok: dk.ok, failed: dk.ok ? [] : (dk.failed.length ? dk.failed : ['*']), seconds: dk.seconds };
   for (const t of state.done[next.key].failed) record('dealkit', t, true);
 } else {
@@ -107,6 +111,7 @@ if (next.kind === 'dealkit') {
     if (!build.ok) {
       state.done = Object.fromEntries(state.chunks.map((c) => [c.key, { ok: false, failed: ['*'], seconds: 0, reason: 'build failed' }]));
       write('regression.json', state);
+      observer.finish({ ok: false });
       say({ state: 'complete', sha, newFailures: { build: ['the app or its UI tests do not build on master'] }, buildOutput: build.output.slice(-2000) });
     }
     state.built = sha;
@@ -114,6 +119,7 @@ if (next.kind === 'dealkit') {
   claimSimulators(stateDir);
   const run = runUiTests({ checkout, cache, device: next.device, tests: next.tests, serverUrl: server.url });
   // Failures were retried once inside the run (RETRY_ARGS in ios.mjs): what's left failed twice.
+  observer.ui(run.results, next.tests);
   const failed = run.failed;
   if (run.flaky.length) write('flaky.json', flakyRecord(read('flaky.json', []), { [next.device]: run.flaky }, { at: new Date().toISOString(), head: sha, checkout }));
   for (const [test, r] of Object.entries(run.results)) if (r.result === 'Passed' || r.result === 'Failed') record(next.device, test, failed.includes(test));
@@ -129,6 +135,7 @@ const remaining = state.chunks.filter((c) => !state.done[c.key]).length;
 
 if (remaining) {
   write('regression.json', state);
+  observer.finish(unverified ? {} : state.done[next.key]);
   say({ state: 'running', sha, chunk: next.key, seconds: Math.round((Date.now() - started) / 1000), remaining, failed: state.done[next.key].failed });
 }
 
@@ -148,4 +155,5 @@ for (const [where, tests] of Object.entries(failures)) {
 const total = Object.values(state.done).reduce((s, d) => s + (d.seconds ?? 0), 0);
 state.lastComplete = { sha, env: environmentFingerprint(), at: new Date().toISOString(), failures, previous: state.lastComplete?.sha, seconds: Math.round(total) };
 write('regression.json', state);
+observer.finish(unverified ? {} : state.done[next.key]);
 say({ state: 'complete', sha, previous: state.lastComplete.previous, failures, newFailures, seconds: Math.round(total) });
