@@ -48,6 +48,7 @@ protocol TableSession: AnyObject {
     /// Something the pause screen offers besides leaving, such as letting a bot play for someone away.
     var pauseAction: PauseAction? { get }
 
+    var actionInFlight: Bool { get }
     func perform(_ action: Action)
     /// God mode: the deck, next card first, when the viewer is about to draw. Nil when it can't be seen.
     func peekDeck() async -> [String]?
@@ -57,6 +58,7 @@ protocol TableSession: AnyObject {
 }
 
 extension TableSession {
+    var actionInFlight: Bool { false }
     var turnClock: TurnClockInfo? { nil }
     var series: MatchSeries? { nil }
     var isSpectating: Bool { false }

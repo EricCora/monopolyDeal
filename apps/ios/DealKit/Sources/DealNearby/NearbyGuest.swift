@@ -77,6 +77,7 @@ public final class NearbyGuest {
         retryTask?.cancel()
         retryTask = nil
         transport.stop()
+        finishActionWait()
         link = .disconnected
         transport.startBrowsing()
     }
@@ -88,6 +89,7 @@ public final class NearbyGuest {
         retryTask = nil
         transport.stop()
         tables = []
+        finishActionWait()
         link = .disconnected
     }
 
@@ -115,6 +117,7 @@ public final class NearbyGuest {
     }
 
     private func forgetSeat() {
+        finishActionWait()
         session = nil
         onSessionChange?(nil)
         view = nil
@@ -122,6 +125,7 @@ public final class NearbyGuest {
 
     private func connect(_ table: NearbyTableAd) {
         guard link != .connecting else { return }
+        finishActionWait()
         link = .connecting
         acceptNextView = true
         transport.connect(to: table)
@@ -129,9 +133,27 @@ public final class NearbyGuest {
 
     // MARK: Moves
 
+    var actionReplyTimeout: Duration = .seconds(4)
+    private var actionWait: Task<Void, Never>?
+    public var actionInFlight: Bool { actionWait != nil }
+
+    private func finishActionWait() {
+        actionWait?.cancel()
+        actionWait = nil
+    }
+
     public func perform(_ action: Action) {
-        guard let view else { return }
-        send(.perform(action, revision: view.revision))
+        guard let view, link == .connected, !actionInFlight,
+              let data = try? NearbyCoding.encode(NearbyGuestMessage.perform(action, revision: view.revision)) else { return }
+        // Install before sending, since a loopback reply can be synchronous.
+        // Each wait owns its cancellation flag. No suspension between checking
+        // it and clearing the handle on the main actor, even on a late wake.
+        actionWait = Task { [weak self, delay = actionReplyTimeout] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.actionWait = nil // Never resend. The next tap still carries the displayed revision.
+        }
+        transport.send(data)
     }
 
     public func undo() {
@@ -177,6 +199,7 @@ public final class NearbyGuest {
     }
 
     private func linkChanged(_ state: NearbyLinkState) {
+        if state != .connected { finishActionWait() }
         link = state
         switch state {
         case .connected:
@@ -212,11 +235,13 @@ public final class NearbyGuest {
             // Messages from one host arrive in order, but a host restored from its save
             // can be a revision behind what this phone last saw, so a rejoin takes what it's given.
             if acceptNextView || next.revision >= (view?.revision ?? 0) || next.tableId != view?.tableId {
+                if acceptNextView || next.revision != view?.revision { finishActionWait() }
                 acceptNextView = false
                 view = next
                 hostClockOffsetMs = next.hostTime - Date().timeIntervalSince1970 * 1000
             }
         case .rejected(let message):
+            finishActionWait()
             lastRejection = message
         case .deck(let pile, _):
             finishDeckWait(pile.isEmpty ? nil : pile)

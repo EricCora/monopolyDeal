@@ -44,6 +44,7 @@ struct RiskyConfirmation: Identifiable {
 @MainActor
 @Observable
 final class TableUI {
+    @ObservationIgnored var handSettlesAt = ContinuousClock.now
     var selectedCardId: String?
     var chooser: ChooserContent?
     var confirmation: RiskyConfirmation?
@@ -204,8 +205,26 @@ struct TableActions {
         return Engine.playRestriction(game, playerId: viewerId, cardId: cardId)
     }
 
+    private func immediatePlay(_ cardId: String, options: [CardOption]) -> LegalAction? {
+        guard options.count == 1, let legal = options.first?.legal else { return nil }
+        switch (Catalog.card(cardId, session.variant).kind, legal.action.type) {
+        case (.money, .play_to_bank), (.property, .play_property): return legal
+        case (.wild, .play_property) where !previewHandPlays: return legal
+        default: return nil
+        }
+    }
+
+    func handHint(_ cardId: String) -> String {
+        let kind = Catalog.card(cardId, session.variant).kind
+        guard kind == .money || kind == .property || (kind == .wild && !previewHandPlays),
+              let play = immediatePlay(cardId, options: options(forHandCard: cardId)),
+              !(confirmRisky && play.requiresConfirmation == true) else { return "Opens play options" }
+        return describe(play) + " immediately"
+    }
+
     func tapHandCard(_ cardId: String) {
-        guard !session.isPaused else { return }
+        guard !session.isPaused, !session.actionInFlight, ui.confirmation == nil else { return }
+        if session.prompt?.kind == .main && ContinuousClock.now < ui.handSettlesAt { return }
         if previewHandPlays {
             // Never dismiss a committed target, property pick or board move.
             guard session.game?.pending == nil else { return }
@@ -228,13 +247,8 @@ struct TableActions {
         tapFeedback()
         ui.selectedCardId = cardId
         let card = Catalog.card(cardId, session.variant)
-        // Circuit always previews even a single legal play. Other layouts keep
-        // the quick play for money and properties, never discards or repayments.
-        let oneTap = !previewHandPlays && (card.kind == .money || card.kind == .property || card.kind == .wild)
-            && options[0].legal.action.type != .discard_card
-            && options[0].legal.action.type != .repay_debt
-        if options.count == 1 && oneTap {
-            run(options[0].legal)
+        if let play = immediatePlay(cardId, options: options) {
+            run(play)
         } else {
             ui.chooser = ChooserContent(cardId: cardId, title: card.kind == .money ? "$\(card.value)" : card.name, note: restriction(for: cardId), options: options, fromHand: true)
         }

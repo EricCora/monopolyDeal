@@ -142,7 +142,13 @@ final class CircuitMenuUITests: XCTestCase {
             XCTAssertEqual(app.otherElements["table.deck"].label, "9 cards in the deck")
             XCTAssertEqual(app.buttons.matching(identifier: "table.discards").count, 1)
             XCTAssertTrue(app.buttons["table.discards"].label.hasPrefix("Discard pile,"))
+            XCTAssertFalse(app.buttons["circuit.settings"].exists)
+            // SwiftUI can expose a closed Menu action as an existing AX element.
+            // What must be absent is a Settings button the player can activate.
+            let settingsButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Settings"))
+            XCTAssertFalse(settingsButtons.allElementsBoundByIndex.contains(where: \.isHittable))
             guard tap("table.menu") else { return }
+            XCTAssertEqual(settingsButtons.allElementsBoundByIndex.filter(\.isHittable).count, 1)
             capture("Menu")
             guard tap("table.settings") else { return }
             XCTAssertTrue(app.switches["settings.reducedEffects"].waitForExistence(timeout: 5))

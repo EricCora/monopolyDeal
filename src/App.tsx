@@ -1856,7 +1856,7 @@ function App() {
     setError(null);
   };
 
-  const handleCardClick = (cardId: string, input: CardInput = 'pointer') => {
+  const handleCardClick = (cardId: string, input: CardInput = 'pointer', circuit = false) => {
     if (isPaused) return;
     if (!game || !prompt) return;
     if (isGameOver(game).done) return;
@@ -1868,7 +1868,7 @@ function App() {
 
     setSelectedCardId(cardId);
 
-    if (variants.length === 1 && !shouldAskFirst(cardId, variants[0].action, input, game?.variant ?? 'classic')) {
+    if (variants.length === 1 && !shouldAskFirst(cardId, variants[0].action, input, game.variant ?? 'classic', circuit)) {
       runActionWithConfirmation(variants[0].action, variants[0]);
       return;
     }
@@ -1894,8 +1894,8 @@ function App() {
     });
   };
 
-  const handleMultiplayerCardClick = (cardId: string, input: CardInput = 'pointer') => {
-    if (!multiplayerGame || !multiplayerPrompt || !multiplayerRoomView) return;
+  const handleMultiplayerCardClick = (cardId: string, input: CardInput = 'pointer', circuit = false) => {
+    if (!multiplayerGame || !multiplayerPrompt || !multiplayerRoomView || multiplayerRoomView.paused || multiplayerLoading) return;
     if (multiplayerPrompt.playerId !== multiplayerRoomView.yourPlayerId) return;
     if (isGameOver(multiplayerGame).done) return;
     if (!multiplayerPlayableCardIds.has(cardId)) return;
@@ -1904,7 +1904,7 @@ function App() {
     if (variants.length === 0) return;
     setSelectedCardId(cardId);
     const multiplayerVariant = multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic';
-    if (variants.length === 1 && !shouldAskFirst(cardId, variants[0].action, input, multiplayerVariant)) {
+    if (variants.length === 1 && !shouldAskFirst(cardId, variants[0].action, input, multiplayerVariant, circuit)) {
       runMultiplayerActionWithConfirmation(variants[0].action, variants[0]);
       return;
     }

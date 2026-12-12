@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { formatPropertyColor, getCardDefinition, getCardDisplayName, getSetSize, type GameVariant, type PropertyColor } from '../../cards/catalog';
 import { pendingRequestBanner } from './pendingRequestBanner';
 import {
@@ -200,7 +200,7 @@ interface GameTableScreenProps {
   onToggleDebugActions: () => void;
   confirmRiskyActions?: boolean;
   onRunAction: (action: Action, source?: LegalAction, options?: { skipConfirmation?: boolean }) => void;
-  onCardClick: (cardId: string, input?: CardInput) => void;
+  onCardClick: (cardId: string, input?: CardInput, circuit?: boolean) => void;
   onPropertySelectionClick: (ownerPlayerId: string, color: PropertyColor, cardId: string) => void;
   onPaymentCardToggle: (cardId: string) => void;
   onAutoSelectPayment: () => void;
@@ -699,6 +699,17 @@ export function GameTableScreen({
   // Keep the existing fine-grained target picker for pending interactions.
   const club = Boolean(landscape && !school && !replayBar && viewer && game.players.length >= 2 && game.players.length <= 5
     && variant === 'classic' && (!game.pending || prompt.playerId !== viewer.id) && !over.done && !isSpectator);
+  // In Circuit, a new card can slide under the same finger. Guard only touch
+  // during that transition, not keyboard, pointer or the other table layouts.
+  const flightDuration = cardFeedbackPolished && !replayBar ? 300 : 420;
+  const handSettlesAt = useRef(0);
+  const previousPlay = useRef({ turn: game.turnCount, used: game.turn.playsUsed });
+  useLayoutEffect(() => {
+    const previous = previousPlay.current;
+    previousPlay.current = { turn: game.turnCount, used: game.turn.playsUsed };
+    handSettlesAt.current = !reducedMotion && previous.turn === game.turnCount && game.turn.playsUsed > previous.used
+      ? performance.now() + flightDuration : 0;
+  }, [game.turnCount, game.turn.playsUsed, reducedMotion, flightDuration]);
   const [focusedSeat, setFocusedSeat] = useState<{ seat: string; turn: number } | null>(null);
   const [openDeed, setOpenDeed] = useState<string | null>(null);
   const inspectedLane = club && openDeed ? boardLanes(bottomPlayer, variant).find(lane => lane.id === openDeed) : null;
@@ -1666,11 +1677,6 @@ export function GameTableScreen({
 
       </header>
 
-      {club && onOpenSettings && !isMultiplayer && (
-        <button type="button" className="circuit-settings icon-button" aria-label="Match settings"
-          onClick={event => onOpenSettings(event.currentTarget)}><Icon name="gear" /></button>
-      )}
-
       {landscape && replayBar ? replayBar(() => setLogOpen(true)) : null}
 
       {isMultiplayer ? (
@@ -1695,7 +1701,7 @@ export function GameTableScreen({
         </section>
       ) : null}
 
-      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled={!reducedMotion} duration={cardFeedbackPolished && !replayBar ? 300 : undefined}>
+      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled={!reducedMotion} duration={flightDuration}>
         <button
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}
@@ -1787,9 +1793,10 @@ export function GameTableScreen({
                 playableCardIds={isViewersPrompt ? playableCardIds : new Set()}
                 selectedCardId={selectedCardId}
                 onCardClick={(cardId, input) => {
+                  if (club && input === 'touch' && prompt.kind === 'main' && performance.now() < handSettlesAt.current) return;
                   onFeedback?.('tap');
                   if (club) setFocusedSeat(null);
-                  onCardClick(cardId, input);
+                  onCardClick(cardId, input, club);
                 }}
                 onBlockedCard={explainBlockedCard}
                 interactive={Boolean(isViewersPrompt && !inputBlocked)}

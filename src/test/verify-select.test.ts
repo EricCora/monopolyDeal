@@ -441,6 +441,8 @@ describe('the real UI tests', () => {
     expect(only).toEqual({
       'GameplayUITests/testIPadTableWorksInLandscape': 'pad',
       'GameplayUITests/testHandCardNamesStayOnScreen': 'phone',
+      'GameplayUITests/testCircuitLastPlayPlacesDarkBlueDirectly': 'phone',
+      'GameplayUITests/testCircuitLastPlayPlacesDarkBlueFromAnotherPreview': 'phone',
       'GameplayUITests/testLandscapeHandPreviewsStayInDockUntilExplicitPlay': 'phone',
       'GameplayUITests/testPhoneTableNeverShowsTheUprightLayoutWhileTurning': 'phone',
     });

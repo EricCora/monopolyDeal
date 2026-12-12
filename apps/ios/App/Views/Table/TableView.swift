@@ -71,9 +71,11 @@ struct TableView: View {
         session.game.map { CardFeedbackCue.Stamp($0) }
     }
 
+    private var transitionSeconds: Double { ReleaseExperience.cardFeedback && !session.isReplay ? 0.30 : 0.42 }
+
     private var tableTransition: Animation? {
         guard cardsAnimate else { return nil }
-        return .snappy(duration: ReleaseExperience.cardFeedback && !session.isReplay ? 0.30 : 0.42)
+        return .snappy(duration: transitionSeconds)
     }
 
     var body: some View {
@@ -89,6 +91,14 @@ struct TableView: View {
                 if yours { AccessibilityNotification.Announcement("Your move").post() }
             }
             .onChange(of: session.game?.currentPlayerIndex) { ui.handOpen = false }
+            // Start at the authoritative update, including delayed room replies.
+            .onChange(of: session.game?.turn.playsUsed) { old, new in
+                if cardsAnimate, session.isViewersPrompt, let old, let new, new > old {
+                    ui.handSettlesAt = .now.advanced(by: .seconds(transitionSeconds))
+                } else {
+                    ui.handSettlesAt = .now
+                }
+            }
             .onChange(of: session.prompt) { resetPromptControls() }
             .onChange(of: paymentRequest) { ui.paymentCards = [] }
     }

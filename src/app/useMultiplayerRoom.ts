@@ -260,6 +260,7 @@ export function useMultiplayerRoom({
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
   /** Set once a room loads, which proves the service answers. */
   const serviceReachedRef = useRef(false);
+  const actionInFlight = useRef(false);
   const legacyReconnectAttemptRef = useRef(0);
   const reconnectLoopActiveRef = useRef(false);
   const reconnectLoopAttemptRef = useRef(0);
@@ -1118,7 +1119,8 @@ export function useMultiplayerRoom({
     const current = session;
     if (!current || !roomView) return;
     const legal = roomView.legalActions[index];
-    if (!legal) return;
+    if (!legal || actionInFlight.current) return;
+    actionInFlight.current = true;
     const selected = chosen ? { ...legal, action: chosen } : legal;
     setLoading(true);
     clearError();
@@ -1160,6 +1162,7 @@ export function useMultiplayerRoom({
       setErrorFromCode(code);
       await refreshOnRevisionConflict(code, current);
     } finally {
+      actionInFlight.current = false;
       setLoading(false);
     }
   }, [

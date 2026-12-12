@@ -173,9 +173,6 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("table.status")
-            Button { ui.showSettings = true } label: {
-                Image(systemName: "gearshape.fill").frame(width: 44, height: 44)
-            }.accessibilityLabel("Settings").accessibilityIdentifier("circuit.settings")
         }
         .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(palette.text)
         .frame(height: 46)

@@ -178,6 +178,7 @@ final class NearbyGuestMatch: TableSession {
 
     var game: GameState? { view?.game }
     var prompt: TurnPrompt? { game.map(Engine.nextPrompt) }
+    var actionInFlight: Bool { guest.actionInFlight }
     var legalActions: [LegalAction] { isLinked ? view?.legalActions ?? [] : [] }
     var viewerId: PlayerId? { view?.yourSeatId }
     var canPause: Bool { false }
