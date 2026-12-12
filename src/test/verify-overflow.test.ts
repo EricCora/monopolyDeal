@@ -51,3 +51,35 @@ describe('free macOS verification', () => {
     expect(hostedResult(valid(), { ...expected, plan: { ...plan, ui: { phone: [test, 'Other/testB'] } } })).toMatchObject({ ok: false });
   });
 });
+
+describe('hosted evidence boundaries', () => {
+  it('rejects malformed steps, conflicting inner plans and invalid receipts without a crash', () => {
+    const altered = [
+      (r: ReturnType<typeof valid>) => Object.assign(r.receipt.summary.steps[1], {ok: 'false'}),
+      (r: ReturnType<typeof valid>) => Object.assign(r.receipt.summary, {selection: 'wrong'}),
+      (r: ReturnType<typeof valid>) => Object.assign(r.receipt.summary.uiTests[DEVICES.phone], {[test]: null}),
+      (r: ReturnType<typeof valid>) => Object.assign(r.receipt.summary.steps[0], {skipped: true}),
+      (r: ReturnType<typeof valid>) => Object.assign(r.receipt.summary, {failures: 'none'.slice(4)}),
+    ];
+    for (const mutate of altered) {
+      const r = valid();
+      mutate(r);
+      expect(hostedResult(r, expected)).toMatchObject({ ok: false, infra: true });
+    }
+  });
+
+  it('accepts a proven baseline failure only if it was never marked required', () => {
+    const r = valid();
+    const device = DEVICES.phone;
+    const more = 'Other/testTwo';
+    r.receipt.summary.uiTests[device][more] = { result: 'Failed' };
+    Object.assign(r.receipt.summary, { preExisting: { [device]: [more] } });
+    Object.assign(r.receipt.summary.steps[4], { ok: false, failed: [more] });
+    r.receipt.summary.steps.push({ name: 'the same tests on master, ' + device, ok: true, tests: 1, ...{ failed: [more] } });
+    const check = { ...expected, plan: { ...plan, ui: { phone: [test, more], pad: [test] } } };
+    expect(hostedResult(r, check).ok).toBe(true);
+    expect(hostedResult(r, { ...check, requiredUi: { [device]: [more] } }).ok).toBe(false);
+    r.receipt.summary.steps.pop();
+    expect(hostedResult(r, check).ok).toBe(false);
+  });
+});
