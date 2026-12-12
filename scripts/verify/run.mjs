@@ -109,7 +109,7 @@ if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is
 // separate so they can never wait for someone blocked on that same lease.
 const needsHeavy = plan.dealkit || deviceTests.length > 0;
 const inherited = process.env.AR_WHERE || process.env.MD_HEAVY_HELD || /(?:^|,)heavy(?:@|,|$)/.test(process.env.AR_HELD ?? '');
-claim = dirty || (needsHeavy && inherited) ? null : await claimRun(state, [runKey, planKey, flag('--local')], { defer: flag('--defer-heavy'), log });
+claim = dirty || (needsHeavy && inherited) ? null : await claimRun(state, [runKey, head, planKey, flag('--local') || flag('--background') || tools !== checkout], { defer: flag('--defer-heavy'), log });
 const attempt = claim?.attempt ?? randomUUID();
 if (claim?.joined) finish({ ...claim.joined, reused: claim.joined.at });
 if (recordable && !flag('--force')) {
@@ -135,10 +135,10 @@ function fail(reason, infra = false) {
 
 function finish(summary) {
   summary.seconds = seconds(started);
-  overflow?.finish(summary.ok);
   if (summary.ok && !dirty && !unchanged(checkout, head)) {
     summary = { ok: false, infra: true, reason: 'The checkout changed during verification', seconds: summary.seconds };
   }
+  overflow?.finish(summary.ok);
   if (recordable && !summary.route && summary.reused === undefined && !summary.infra && !summary.deferred) {
     const all = readJson('runs.json', {});
     all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky };

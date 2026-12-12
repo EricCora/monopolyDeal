@@ -71,6 +71,7 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes, obse
       const previous = await overflow.resume();
       if (previous) return { remote: previous };
     }
+    overflow?.waiting?.();
     await observer?.open(locks, meta.task);
     const started = Date.now();
     for (let said = false; ;) {

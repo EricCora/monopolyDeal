@@ -14,14 +14,16 @@ export const repository = 'EricCora/monopolyDeal';
 const testName = /^[A-Za-z_]\w*\/test\w+$/;
 const revision = /^[a-f0-9]{40}$/;
 export function argumentsFor({ base, full, only, device, also, ios, skipUi }) {
-  if (!revision.test(base) || !Array.isArray(only) || !Array.isArray(also)
+  if (typeof base !== 'string' || !revision.test(base) || !Array.isArray(only) || !Array.isArray(also)
+      || [full, ios, skipUi].some(flag => flag !== undefined && typeof flag !== 'boolean')
+      || (device !== undefined && (typeof device !== 'string' || !Object.hasOwn(DEVICES, device)))
       || !only.every(t => typeof t === 'string' && testName.test(t))
       || !also.every(t => {
         if (typeof t !== 'string') return false;
         if (t === 'dealkit' || testName.test(t)) return true;
         const parts = t.split('|');
         return parts.length === 2 && Object.values(DEVICES).includes(parts[0]) && testName.test(parts[1]);
-      }) || (device && !Object.hasOwn(DEVICES, device))) throw Error('Unsupported verification input');
+      })) throw Error('Unsupported verification input');
   const args = ios ? ['scripts/ios_verify.mjs'] : ['scripts/verify/run.mjs', '--force', '--base', base];
   if (full) args.push('--full');
   if (only.length) args.push('--only', only.join(','));
@@ -57,16 +59,32 @@ export function hostedResult(outcome, { payload, head, plan, requiredUi = {}, ch
   if (outcome.state === 'pending') return { ...error(outcome.reason), deferred: 'remote_pending' };
   if (outcome.state === 'cancelled') return { ...error('Hosted verification was cancelled'), cancelled: true };
   const receipt = outcome.receipt, summary = receipt?.summary;
-  if (!summary || receipt.sha !== head || receipt.run !== outcome.id || receipt.selection !== payload.plan
+  if (!summary || !Number.isSafeInteger(outcome.id) || outcome.id <= 0
+      || receipt.sha !== head || receipt.run !== outcome.id || receipt.selection !== payload.plan
+      || (Object.hasOwn(summary, 'selection') && summary.selection !== receipt.selection)
       || JSON.stringify(receipt.toolchain) !== JSON.stringify(payload.toolchain)
       || summary.tree !== payload.tree || summary.base !== payload.flags.base || summary.head !== head
       || summary.tier !== plan.tier || typeof summary.ok !== 'boolean' || summary.reused
       || outcome.state !== (summary.ok ? 'passed' : 'failed')) return error('Hosted result does not match the requested verification');
   if (!summary.ok) return { ...summary, route };
-  if (summary.infra || summary.deferred || !Array.isArray(summary.steps) || !summary.failures
-      || Object.keys(summary.failures).length || summary.steps.some(s => !s?.ok)) return error('Inconsistent hosted verification');
-  const step = name => summary.steps.find(s => s.name === name);
   const devices = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.length);
+  const step = name => summary.steps.find(s => s.name === name);
+  const provenBaseline = (name, test) => {
+    const known = summary.preExisting?.[name], failed = step('the same tests on master, ' + name)?.failed;
+    return !payload.flags.ios && !payload.flags.only.length && !requiredUi[name]?.includes(test)
+      && Array.isArray(known) && known.includes(test) && Array.isArray(failed) && failed.includes(test);
+  };
+  if (summary.infra || summary.cancelled || summary.deferred || !Array.isArray(summary.steps)
+      || !summary.failures || typeof summary.failures !== 'object' || Array.isArray(summary.failures)
+      || Object.keys(summary.failures).length || summary.steps.some(s => typeof s?.name !== 'string' || s.skipped)
+      || new Set(summary.steps.map(s => s.name)).size !== summary.steps.length) return error('Inconsistent hosted verification');
+  for (const s of summary.steps) {
+    if (s.ok === true) continue;
+    const device = devices.find(([kind]) => s.name === 'UI tests on ' + DEVICES[kind]);
+    if (s.ok !== false || !device || !Array.isArray(s.failed) || !s.failed.length
+        || !s.failed.every(t => device[1].includes(t) && provenBaseline(DEVICES[device[0]], t)
+          && summary.uiTests?.[DEVICES[device[0]]]?.[t]?.result === 'Failed')) return error('Unresolved hosted failure');
+  }
   if ((!payload.flags.ios && !payload.flags.only.length && (!step('quality') || (plan.planDiff && !summary.steps.some(s => s.name.startsWith('plan diff (')))))
       || !step('room server') || (plan.dealkit && !summary.steps.some(s => /^DealKit Swift tests/.test(s.name) && Number.isSafeInteger(s.tests) && s.tests > 0))
       || ((devices.length || payload.flags.ios) && !step('app build (for testing)'))) return error('Missing required verification steps');
@@ -74,7 +92,7 @@ export function hostedResult(outcome, { payload, head, plan, requiredUi = {}, ch
   for (const [kind, tests] of devices) {
     const name = DEVICES[kind];
     const results = summary.uiTests?.[name];
-    if (!results || !step('UI tests on ' + name) || !Object.values(results).some(r => r.result === 'Passed'))
+    if (!results || !step('UI tests on ' + name) || !tests.some(t => !RUNNER_SELF_TESTS.includes(t) && results[t]?.result === 'Passed'))
       return error('Missing simulator evidence for ' + name);
     if (tests.some(t => RUNNER_SELF_TESTS.includes(t)) && !step("the runner's check on itself, " + name))
       return error('Missing runner self-test');
@@ -84,8 +102,7 @@ export function hostedResult(outcome, { payload, head, plan, requiredUi = {}, ch
       if (status === 'Passed') continue;
       if (!requiredUi[name]?.includes(t)) {
         if (status === 'Skipped' && testsByName[t]?.device && testsByName[t].device !== kind) continue;
-        if (!payload.flags.ios && !payload.flags.only.length && status === 'Failed' && summary.preExisting?.[name]?.includes(t)
-            && step('the same tests on master, ' + name)?.failed?.includes(t)) continue;
+        if (status === 'Failed' && provenBaseline(name, t)) continue;
       }
       return error('Missing or unsuccessful required test ' + t + ' on ' + name);
     }
