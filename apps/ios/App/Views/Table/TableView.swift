@@ -250,7 +250,7 @@ struct TableView: View {
             #if DEBUG && targetEnvironment(simulator)
             if ClubFixture.enabled, session.variant == .classic, !session.isReplay,
                let game = session.game, game.players.count == 5, let viewer = session.viewer {
-                ClubFiveTable(
+                CircuitFiveTable(
                     session: session, actions: actions, ui: ui, game: game, viewer: viewer,
                     title: turnTitle, status: compactStatusText, formula: armedRentLabel ?? rentBreakdown,
                     event: rentResult ?? game.history.last?.message, chooser: useClubDock ? ui.chooser : nil,

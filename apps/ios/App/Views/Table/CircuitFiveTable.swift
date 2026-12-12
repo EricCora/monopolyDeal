@@ -1,10 +1,29 @@
 #if DEBUG && targetEnvironment(simulator)
 import DealEngine
+import DealStats
 import SwiftUI
+
+/// Surface and interaction tokens only. Property bands and playable cards keep
+/// their real game colors. The palette argument only exists for the simulator.
+private struct CircuitPalette {
+    let background, night, seat, field, highlight, text, secondary, accent, caution: Color
+    static let harbor = Self(
+        background: Color(hex: 0x112C38), night: Color(hex: 0x08171E),
+        seat: Color(hex: 0x173B48), field: Color(hex: 0x1A4D57), highlight: Color(hex: 0x215E66),
+        text: Color(hex: 0xFAFAF1), secondary: Color(hex: 0xBED4D9),
+        accent: Color(hex: 0xA3E9DB), caution: Color(hex: 0xFFCB79)
+    )
+    static let carbon = Self(
+        background: Color(hex: 0x2C292A), night: Color(hex: 0x1A1A1D),
+        seat: Color(hex: 0x373741), field: Color(hex: 0x414451), highlight: Color(hex: 0x555A6F),
+        text: Color(hex: 0xFFF9F0), secondary: Color(hex: 0xD8D4D3),
+        accent: Color(hex: 0xF9CA91), caution: Color(hex: 0xBFCFFF)
+    )
+}
 
 /// A native design trial, scoped to the isolated five-seat practice game.
 /// The actual hand, turn prompt, rules, bank, inspectors and action dispatch stay in TableView.
-struct ClubFiveTable<MenuButton: View, Hand: View>: View {
+struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
     @Environment(AppModel.self) private var app
     var session: any TableSession
     var actions: TableActions
@@ -23,13 +42,11 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
 
     @State private var selected: PlayerId?
     @State private var openLane: BoardLane?
-    private let cream = Color(hex: 0xFFF7E7)
-    private let ink = Color(hex: 0x133F31)
-    private let gold = Color(hex: 0xF7CB71)
-    private var lightFelt: Bool { app.preferences.tableStyle == .premium_tabletop }
-    private var feltInk: Color { lightFelt ? ink : cream }
+    private let palette: CircuitPalette = UserDefaults.standard.string(forKey: "circuitPalette") == "carbon" ? .carbon : .harbor
+    private let cream = Color(hex: 0xFFF9EC)
+    private let ink = Color(hex: 0x172B33)
     private var feltColors: [Color] {
-        lightFelt ? [Color(hex: 0xD7E6CD), Color(hex: 0xA9C6AB)] : app.preferences.tableStyle.feltColors
+        app.preferences.tableStyle == .premium_tabletop ? [palette.background, palette.night] : app.preferences.tableStyle.feltColors
     }
     private var goal: Int { Engine.ruleset(game).winCompleteSets }
     private var rivals: [PlayerState] { game.players.filter { $0.id != viewer.id } }
@@ -40,25 +57,34 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            let handWidth = min(93, geo.size.height * 0.215, (width - 44) / 7)
-            let dockWidth = min(210, max(163, width * 0.245))
-            VStack(spacing: 6) {
+            let handWidth = min(92, geo.size.height * 0.214, (width - 44) / 7)
+            let dockWidth = min(225, max(164, width * 0.248))
+            VStack(spacing: 5) {
                 header
                 HStack(spacing: 11) {
-                    VStack(spacing: 5) {
-                        HStack(spacing: 6) {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 2) {
                             ForEach(rivals, id: \.id) { rival in
                                 rivalSeat(rival)
                             }
                         }
-                        .accessibilityIdentifier("club.opponents")
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("table.opponents")
+                        Rectangle().fill(palette.secondary.opacity(0.22)).frame(height: 1)
                         HStack(spacing: 7) {
                             deeds(focused ?? viewer)
                             piles
                         }
+                        .padding(.horizontal, 8)
                         .frame(maxHeight: .infinity)
+                        .background(
+                            LinearGradient(colors: [palette.highlight, palette.field], startPoint: .leading, endPoint: .trailing)
+                        )
                     }
                     .frame(maxWidth: .infinity)
+                    .background(palette.night)
+                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(palette.secondary.opacity(0.15)))
                     dock
                         .frame(width: dockWidth)
                 }
@@ -72,19 +98,6 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
             .background {
                 LinearGradient(colors: feltColors,
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .overlay {
-                        Canvas { context, size in
-                            for (x, y) in [(0.10, 0.08), (0.88, 0.90)] {
-                                for step in 0..<32 {
-                                    var layer = context
-                                    layer.translateBy(x: size.width * x, y: size.height * y)
-                                    layer.rotate(by: .degrees(Double(step) * 5.625))
-                                    let rect = CGRect(x: -205, y: -106, width: 410, height: 212)
-                                    layer.stroke(Path(ellipseIn: rect), with: .color(feltInk.opacity(0.09)), lineWidth: 0.85)
-                                }
-                            }
-                        }.allowsHitTesting(false)
-                    }
                     .ignoresSafeArea()
             }
         }
@@ -113,33 +126,40 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            menu().background(ink, in: Circle()).padding(.leading, 5)
+            menu().padding(.leading, 4)
             Button { ui.showLog = true } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Text("TURN \(game.turnCount)")
                         .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .overlay(Capsule().stroke(ink.opacity(0.3)))
-                    Text(title).font(.system(size: 21, weight: .bold, design: .serif))
+                        .foregroundStyle(palette.secondary)
+                    Text(title)
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(palette.accent)
                     HStack(spacing: 4) {
                         ForEach(0..<Engine.ruleset(game).maxPlaysPerTurn, id: \.self) { index in
-                            Circle().fill(index < game.turn.playsUsed ? Color.clear : ink)
-                                .stroke(ink, lineWidth: 0.7).frame(width: 9, height: 9)
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(index < game.turn.playsUsed ? palette.secondary.opacity(0.28) : palette.accent)
+                                .frame(width: 8, height: 13)
                         }
                     }
-                    Text(status).font(.system(size: 13, weight: .bold))
-                    if let formula {
-                        Text(formula).foregroundStyle(Color(hex: 0x772B0D)).font(.system(size: 13, weight: .heavy))
-                    }
-                    if let event { Text(event).font(.system(size: 12, weight: .medium)).layoutPriority(-1) }
+                    Text(status).font(.system(size: 14, weight: .semibold))
                     Spacer(minLength: 0)
+                    if let formula {
+                        Text(formula).foregroundStyle(palette.caution).font(.system(size: 13, weight: .heavy))
+                    } else if let event {
+                        Text(event).font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.secondary).layoutPriority(-1)
+                    }
+                    Image(systemName: "clock.arrow.circlepath").font(.subheadline.bold())
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            Button { ui.showSettings = true } label: {
+                Image(systemName: "gearshape.fill").frame(width: 44, height: 44)
+            }.accessibilityLabel("Settings")
         }
-        .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(ink)
-        .frame(height: 51)
-        .background(cream.ignoresSafeArea(edges: [.top, .horizontal]))
+        .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(palette.text)
+        .frame(height: 46)
     }
 
     private func score(_ player: PlayerState) -> TableScoreboard.Score {
@@ -160,20 +180,21 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
                     if active { Image(systemName: "play.fill").font(.caption2) }
                     Text(player.name)
                     Spacer(minLength: 0)
-                    Text("$\(stats.bank)")
+                    Text("$\(stats.bank)").monospacedDigit()
                 }
-                .font(.system(size: 16, weight: .bold, design: .serif))
+                .font(.system(size: 16, weight: .bold, design: .rounded))
                 Text(payer?.label ?? "\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
                     .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.secondary)
                 HStack(spacing: 2) {
                     ForEach(stats.lanes.prefix(stats.lanes.count > 7 ? 6 : 7)) { lane in
                         VStack(spacing: 0) {
                             Rectangle().fill(lane.board.color.tint).frame(height: 7)
                             Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
                                 .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .foregroundStyle(lane.board.isComplete ? cream : ink)
+                                .foregroundStyle(lane.board.isComplete ? palette.night : palette.text)
                                 .frame(maxWidth: .infinity, minHeight: 15)
-                                .background(lane.board.isComplete ? ink : Color.white)
+                                .background(lane.board.isComplete ? palette.accent : palette.night.opacity(0.7))
                         }
                         .frame(maxWidth: 28)
                         .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -185,10 +206,13 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
             }
             .lineLimit(1).minimumScaleFactor(0.74)
             .padding(7).frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(active ? cream : ink)
-            .background(active ? ink : cream.opacity(0.94), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(active ? gold : ink.opacity(inspecting ? 1 : 0.12), lineWidth: inspecting || active ? 3 : 1))
-            .shadow(color: ink.opacity(0.16), radius: 1, y: 2)
+            .foregroundStyle(active ? palette.caution : palette.text)
+            .background(active || inspecting ? palette.highlight : palette.seat)
+            .overlay(alignment: .bottom) {
+                if active || inspecting {
+                    Rectangle().fill(active ? palette.caution : palette.accent).frame(height: 3)
+                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(player.name). \(stats.spoken(showLanes: true))")
@@ -203,18 +227,18 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
                 Button { ui.showBank = true } label: {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("You").font(.system(size: 18, weight: .bold, design: .serif))
+                            Text("You").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(palette.accent)
                             Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
                                 .font(.system(size: 10, weight: .semibold))
                         }
                         VStack(spacing: 0) {
-                            Text("BANK").font(.system(size: 10, weight: .bold))
-                            Text("$\(stats.bank)").font(.system(size: 19, weight: .bold, design: .serif))
+                            Text("BANK").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.secondary)
+                            Text("$\(stats.bank)").font(.system(size: 19, weight: .bold, design: .rounded))
                         }.frame(minWidth: 44)
                     }
                     .frame(minHeight: 44)
                 }
-                .foregroundStyle(feltInk)
+                .foregroundStyle(palette.text)
                 .accessibilityIdentifier("club.bank.\(stats.bank)")
             } else {
                 Button { selected = nil } label: {
@@ -222,13 +246,13 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
                         Image(systemName: "chevron.left")
                         Text("You").font(.caption2.bold())
                     }
-                    .frame(width: 44, height: 50).background(ink, in: RoundedRectangle(cornerRadius: 8)).foregroundStyle(cream)
+                    .frame(width: 44, height: 50).background(palette.night, in: RoundedRectangle(cornerRadius: 8)).foregroundStyle(palette.accent)
                 }
                 .accessibilityIdentifier("club.back")
             }
             GeometryReader { geo in
                 let count = CGFloat(max(1, stats.lanes.count))
-                let cardWidth = min(77, max(52, (geo.size.width + 5) / count - 5))
+                let cardWidth = min(80, max(48, (geo.size.width + 5) / count - 5))
                 ScrollView(.horizontal) {
                     HStack(spacing: 5) {
                         ForEach(stats.lanes) { lane in
@@ -256,7 +280,7 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
                 Text(color.label).font(.system(size: 11, weight: .black, design: .rounded))
                     .foregroundStyle(color.onTint).frame(maxWidth: .infinity, minHeight: 21).background(color.tint)
                 HStack(spacing: 2) {
-                    Text("$\(rent)").font(.system(size: 17, weight: .bold, design: .serif))
+                    Text("$\(rent)").font(.system(size: 17, weight: .heavy, design: .rounded))
                     Spacer(minLength: 0)
                     Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
@@ -280,10 +304,10 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
                 }
                 VStack(spacing: 3) {
                     if let card = game.discardPile.last { CardView(cardId: card, variant: .classic, width: 37) }
-                    else { RoundedRectangle(cornerRadius: 4).strokeBorder(feltInk.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 37, height: 37 * CardView.aspect) }
+                    else { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.text.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 37, height: 37 * CardView.aspect) }
                     Text("Discard")
                 }
-            }.font(.system(size: 10, weight: .bold)).foregroundStyle(feltInk)
+            }.font(.system(size: 10, weight: .bold)).foregroundStyle(palette.text)
         }.buttonStyle(.plain)
     }
 
@@ -291,7 +315,7 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
         VStack(spacing: 6) {
             if let chooser {
                 HStack {
-                    Text(chooser.title).font(.system(size: 18, weight: .bold, design: .serif))
+                    Text(chooser.title).font(.system(size: 19, weight: .heavy, design: .rounded))
                     Spacer(minLength: 0)
                     Button { ui.clearSelection() } label: {
                         Image(systemName: "xmark").frame(width: 44, height: 44)
@@ -302,8 +326,11 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
                 }
             } else {
                 Text("CLASSIC · \(goal) SETS TO WIN").font(.system(size: 10, weight: .bold)).tracking(0.6)
+                    .foregroundStyle(palette.secondary)
                 Text(formula ?? (action?.action.type == .pass_turn ? "Choose a card" : status))
-                    .font(.system(size: 18, weight: .bold, design: .serif))
+                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(formula == nil ? palette.text : palette.caution)
                 if session.canUndo {
                     HStack {
                         Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }.accessibilityLabel("Undo")
@@ -315,15 +342,15 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
                     Button { actions.perform(action.action) } label: {
                         Label(draw ? "Draw" : endTurnLabel, systemImage: draw ? "arrow.down" : "checkmark")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(cream).background(ink, in: RoundedRectangle(cornerRadius: 6))
+                            .foregroundStyle(draw ? palette.night : palette.text)
+                            .background(draw ? palette.accent : palette.seat, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.3)))
                     }.accessibilityIdentifier(draw ? "action.draw" : "action.pass")
                 }
             }
         }
-        .buttonStyle(.plain).foregroundStyle(ink).lineLimit(2).minimumScaleFactor(0.8)
-        .padding(9).frame(maxWidth: .infinity)
-        .background(cream, in: RoundedRectangle(cornerRadius: 10))
-        .shadow(color: ink.opacity(0.23), radius: 3, y: 3)
+        .buttonStyle(.plain).foregroundStyle(palette.text).lineLimit(2).minimumScaleFactor(0.8)
+        .padding(.horizontal, 3).frame(maxWidth: .infinity)
     }
 
     private func choice(_ option: CardOption) -> some View {
@@ -332,18 +359,22 @@ struct ClubFiveTable<MenuButton: View, Hand: View>: View {
         return Button { actions.perform(option.legal.action) } label: {
             VStack(spacing: 3) {
                 if let quote, let color = option.legal.action.color {
-                    Text("Charge \(color.label) rent")
+                    HStack(spacing: 3) {
+                        Text("Charge \(color.label) $\(quote.amount)")
+                        Image(systemName: "arrow.right")
+                    }
                     Text("$\(quote.amount / max(1, quote.multiplier)) × \(quote.multiplier) = $\(quote.amount) each")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(gold)
                 } else {
                     Text(option.label)
                 }
             }
-            .font(.system(size: 14, weight: .bold)).frame(maxWidth: .infinity, minHeight: 44)
-            .foregroundStyle(bank ? ink : cream)
-            .background(bank ? Color.clear : ink, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ink.opacity(0.25)))
+            .font(.system(size: 16, weight: .heavy, design: .rounded))
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: quote == nil ? 44 : 52)
+            .foregroundStyle(bank ? palette.text : palette.night)
+            .background(bank ? palette.seat : palette.accent, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.2)))
         }
         .accessibilityIdentifier(bank ? "club.bankAction" : "club.play.\(option.id)")
     }
