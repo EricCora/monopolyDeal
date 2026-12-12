@@ -26,6 +26,43 @@ final class CircuitMenuUITests: XCTestCase {
         add(shot)
     }
 
+    func testLobbyAddBotFitsBesideThePlayerCount() throws {
+        continueAfterFailure = false
+        let server = try XCTUnwrap(ProcessInfo.processInfo.environment["DEAL_TEST_SERVER_URL"])
+        guard ["127.0.0.1", "localhost"].contains(URL(string: server)?.host ?? "") else {
+            return XCTFail("Requires the isolated loopback server")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-serverURL", server, "-circuitMenus", "YES", "-route", "online",
+            "-storeDirectory", "uitest-\(UUID().uuidString)",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"
+        ]
+        app.launch()
+        defer { app.terminate() }
+        let host = app.buttons["online.host"]
+        XCTAssertTrue(host.waitForExistence(timeout: 20))
+        host.tap()
+        let button = app.buttons["room.addBot"]
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        button.tap()
+        let count = app.staticTexts["PLAYERS · 2 OF 5"]
+        XCTAssertTrue(count.waitForExistence(timeout: 10))
+        XCTAssertTrue(button.isHittable)
+        XCTAssertEqual(button.label, "Add a Bot")
+        // AX converts screen pixels to points, e.g. 43.99999999999997 for 44 pt.
+        XCTAssertEqual(button.frame.height, 44, accuracy: 0.0001)
+        XCTAssertLessThan(button.frame.width, 134)
+        XCTAssertLessThan(count.frame.maxX, button.frame.minX)
+        XCTAssertEqual(count.frame.midY, button.frame.midY, accuracy: 1)
+        XCTAssertLessThanOrEqual(button.frame.maxX, app.frame.maxX)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Carbon-Lobby-Add-Bot"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testMenuReview() throws {
         let server = try XCTUnwrap(ProcessInfo.processInfo.environment["DEAL_TEST_SERVER_URL"])
         guard ["127.0.0.1", "localhost"].contains(URL(string: server)?.host ?? "") else {
