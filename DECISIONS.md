@@ -2,6 +2,15 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-12: One-tap fixed properties and money on Circuit
+
+A single fixed-color placement or plain money deposit needs no extra button.
+Keep the chooser for Wilds, actions (even bank-only), discards and repayments.
+Selecting an immediate play replaces only an uncommitted hand preview. Ignore
+repeat hand taps while cards move so a shifted card cannot spend another play.
+Keep in-match Settings in Game menu alone to free space on the status row.
+Replay controls and restricted screens keep their existing access rules.
+
 ## 2026-12-11: Observe the verifier without changing the queue
 
 Use the optional AgentRunner lock observer, not a second journal. A heavy lock
@@ -9,7 +18,7 @@ proves occupancy only. Standalone verification reports its own final status;
 a background run reports only the chunk that ran. Observer failures do not
 change locking, scheduling, simulator ownership, exit status or saved results.
 
-## 2026-12-11: Preview every hand play on the landscape iPhone table
+## 2026-12-11: Preview every hand play on the landscape iPhone table (partly superseded 2026-12-12)
 
 For Circuit, a tap always selects rather than spending a card. One legal option,
 a restriction such as a missing rent combo, a named opponent and a long list all

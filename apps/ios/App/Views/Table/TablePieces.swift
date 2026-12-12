@@ -293,6 +293,7 @@ struct HandFan: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("hand.\(index)")
             .accessibilityValue(playable ? "playable" : "")
+            .accessibilityHint(playable ? actions.handHint(cardId) : "")
             .accessibilityAddTraits(playable ? .isButton : [])
             .accessibilityAction { actions.tapHandCard(cardId) }
             .accessibilityAction(named: "View Card") { ui.inspectedCard = cardId }

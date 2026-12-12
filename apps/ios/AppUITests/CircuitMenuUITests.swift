@@ -142,6 +142,8 @@ final class CircuitMenuUITests: XCTestCase {
             XCTAssertEqual(app.otherElements["table.deck"].label, "9 cards in the deck")
             XCTAssertEqual(app.buttons.matching(identifier: "table.discards").count, 1)
             XCTAssertTrue(app.buttons["table.discards"].label.hasPrefix("Discard pile,"))
+            XCTAssertFalse(app.buttons["circuit.settings"].exists)
+            XCTAssertFalse(app.buttons["Settings"].exists)
             guard tap("table.menu") else { return }
             capture("Menu")
             guard tap("table.settings") else { return }

@@ -242,6 +242,41 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /reveal turn/i })).not.toBeInTheDocument();
   });
 
+  it('ignores a second hand activation during the flight and allows the last play after it', () => {
+    const state = structuredClone(baseState);
+    state.turn.playsUsed = 1;
+    state.players[0].hand = ['money_1#a1', 'dark_blue_1#a2'];
+    const bank = { type: 'play_to_bank', playerId: 'p1', cardId: 'money_1#a1' };
+    const place = { type: 'play_property', playerId: 'p1', cardId: 'dark_blue_1#a2', color: 'dark_blue' };
+    mockedCreateGame.mockReturnValueOnce(state);
+    mockedGetLegalActions.mockImplementation((game: GameState) => game.players[0].hand.map(cardId => (
+      cardId === bank.cardId ? { label: 'Deposit', action: bank } : { label: 'Play Dark Blue', action: place }
+    )));
+    const afterBank = structuredClone(state);
+    afterBank.updatedAt++;
+    afterBank.turn.playsUsed++;
+    afterBank.players[0].bank.push(afterBank.players[0].hand.shift()!);
+    mockedApplyAction.mockReturnValueOnce({ state: afterBank, events: [] });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start match/i }));
+    fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
+      expect(mockedApplyAction).toHaveBeenLastCalledWith(expect.anything(), bank);
+      const blue = () => within(screen.getByLabelText(/player hand/i)).getByRole('button', { name: /dark blue card/i });
+      fireEvent.click(blue());
+      expect(mockedApplyAction).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(1500);
+      fireEvent.click(blue());
+      expect(mockedApplyAction).toHaveBeenCalledTimes(2);
+      expect(mockedApplyAction).toHaveBeenLastCalledWith(expect.anything(), place);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('renders property-flight choreography when playing a property card from hand', async () => {
     const propertyState: GameState = {
       ...structuredClone(baseState),
@@ -2561,6 +2596,22 @@ describe('App', () => {
     for (const label of ['Table Scoreboard', 'Rent on the Table', 'Card Feedback', 'Simpler Home', 'Play with Friends']) {
       expect(screen.queryByRole('checkbox', { name: label })).not.toBeInTheDocument();
     }
+  });
+
+  it('offers Circuit settings only in Game menu and restores focus after closing', () => {
+    mockMatchMedia(true);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start match/i }));
+    fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
+    expect(document.querySelector('.club-table')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^match settings$/i })).toBeNull();
+    const menu = screen.getByRole('button', { name: 'Game menu' });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
+    expect(menu).toHaveFocus();
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('keeps the local table mounted and blocks game shortcuts while match settings is open', () => {

@@ -468,6 +468,72 @@ final class NearbySessionTests: XCTestCase {
         XCTAssertTrue(reopened.table.isFinished)
     }
 
+    private func guestHand() async throws -> (LoopbackHub, NearbyHost, NearbyGuest, LoopbackHub.Guest, [Action]) {
+        let hub = LoopbackHub()
+        let host = makeHost(hub)
+        host.start()
+        let link = hub.makeGuest()
+        let guest = NearbyGuest(transport: link, name: "Anna")
+        guest.start()
+        try await waitFor("the table") { !guest.tables.isEmpty }
+        guest.join(guest.tables[0])
+        try await waitFor("a seat") { guest.view?.yourSeatId == "p2" }
+        host.startGame(seed: 11)
+        host.perform(Action(.draw_cards, playerId: "p1"))
+        host.perform(Action(.pass_turn, playerId: "p1"))
+        try await waitFor("guest draw") { guest.view?.legalActions.contains { $0.action.type == .draw_cards } == true }
+        guest.perform(Action(.draw_cards, playerId: "p2"))
+        try await waitFor("guest hand") { guest.view?.game?.players[1].hand.count == 7 }
+        let view = try XCTUnwrap(guest.view)
+        let moves = view.legalActions.map(\.action).filter {
+            $0.type == .play_property && $0.cardId?.hasPrefix("wild_") == false
+        }
+        return (hub, host, guest, link, moves)
+    }
+
+    func testGuestRecoversFromLostHandReplyWithoutResubmitting() async throws {
+        let (hub, host, guest, link, moves) = try await guestHand()
+        defer { withExtendedLifetime(hub) {} }
+        let play = try XCTUnwrap(moves.first)
+        let before = link.sent.count
+        let receive = link.onReceive
+        link.onReceive = nil // Host accepts the move, but its view never reaches this connected guest.
+        guest.actionReplyTimeout = .zero
+        guest.perform(play)
+        XCTAssertTrue(guest.actionInFlight)
+        try await waitFor("lost reply timeout", timeout: .seconds(2)) { !guest.actionInFlight }
+        XCTAssertEqual(guest.link, .connected)
+        XCTAssertEqual(link.sent.count, before + 1)
+        XCTAssertEqual(host.table.game?.turn.playsUsed, 1)
+        XCTAssertEqual(guest.view?.game?.turn.playsUsed, 0)
+
+        // Only a new deliberate tap sends again. Its old revision must be rejected.
+        link.onReceive = receive
+        guest.actionReplyTimeout = .seconds(4)
+        guest.perform(play)
+        try await waitFor("authoritative view") { guest.view?.revision == host.table.revision }
+        XCTAssertEqual(link.sent.count, before + 2)
+        XCTAssertFalse(guest.actionInFlight)
+        XCTAssertNotNil(guest.lastRejection)
+        XCTAssertEqual(guest.view?.game?.turn.playsUsed, 1)
+    }
+
+    func testGuestSendsOnlyOneHandPlayBeforeTheHostReplies() async throws {
+        let (hub, host, guest, link, moves) = try await guestHand()
+        defer { withExtendedLifetime(host) {} }
+        guard moves.count >= 2 else { return XCTFail("Expected two hand moves") }
+        let before = link.sent.count
+        hub.deliver {
+            guest.perform(moves[0])
+            guest.perform(moves[1])
+            XCTAssertTrue(guest.actionInFlight)
+            XCTAssertEqual(link.sent.count, before + 1)
+        }
+        try await waitFor("host reply") { !guest.actionInFlight }
+        XCTAssertEqual(guest.view?.game?.turn.playsUsed, 1)
+        XCTAssertNil(guest.lastRejection)
+    }
+
     func testAStaleMoveIsRefusedAndTheBoardRefreshed() async throws {
         let hub = LoopbackHub()
         let host = makeHost(hub)

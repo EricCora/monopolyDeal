@@ -274,6 +274,49 @@ final class GameplayUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.continue"].exists, "Resume should go with the deleted game")
     }
 
+    func testCircuitLastPlayPlacesDarkBlueDirectly() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Circuit is a landscape phone layout") }
+        checkLastDarkBluePlay(fromPreview: false)
+    }
+
+    func testCircuitLastPlayPlacesDarkBlueFromAnotherPreview() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Circuit is a landscape phone layout") }
+        checkLastDarkBluePlay(fromPreview: true)
+    }
+
+    private func checkLastDarkBluePlay(fromPreview: Bool) {
+        launch(seed: 35)
+        startPractice("Classic, Easy")
+        app.buttons["action.draw"].tap()
+        let elements = app.descendants(matching: .any)
+        let tapCard: (Int) -> Void = { index in
+            let card = elements["hand.\(index)"]
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            card.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.55)).tap()
+        }
+        tapCard(6)
+        XCTAssertTrue(elements["hand.6"].waitForNonExistence(timeout: 5))
+        tapCard(3)
+        XCTAssertTrue(elements["hand.5"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["table.bank"].label, "Bank, 6 dollars")
+        XCTAssertTrue(app.buttons["table.status"].label.contains("1 play left"))
+        XCTAssertFalse(app.buttons["chooser.0"].exists)
+        if fromPreview {
+            tapCard(3) // Pass Go now occupies the old money slot.
+            XCTAssertTrue(app.buttons["chooser.1"].waitForExistence(timeout: 5))
+        }
+        tapCard(4)
+        let blue = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p1.' AND label BEGINSWITH 'Dark Blue'"))
+        XCTAssertTrue(blue.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(blue.count, 1)
+        XCTAssertTrue(app.buttons["table.status"].label.contains("End your turn"))
+        XCTAssertFalse(app.buttons["chooser.0"].exists)
+        XCTAssertFalse(elements["hand.4"].exists)
+        XCTAssertTrue(elements["hand.3"].exists)
+        XCTAssertEqual(app.buttons["table.bank"].label, "Bank, 6 dollars")
+        XCTAssertTrue(app.buttons["action.pass"].isHittable)
+    }
+
     /// Seed 4136 gives the second player a two-way Wild, an unusable Double Rent and
     /// a Sly Deal with a legal target after the first player lays down Orange.
     func testLandscapeHandPreviewsStayInDockUntilExplicitPlay() throws {
@@ -312,8 +355,9 @@ final class GameplayUITests: XCTestCase {
         tap("home.newGame")
         tap("setup.start")
         draw()
-        select(6, ["Play to Orange"])
-        first.tap()
+        elements["hand.6"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p1.' AND label BEGINSWITH 'Orange'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(first.exists)
         XCTAssertTrue(elements["hand.6"].waitForNonExistence(timeout: 5))
         tap("action.pass")
         draw()
@@ -377,14 +421,7 @@ final class GameplayUITests: XCTestCase {
         let money = app.buttons["hand.3"]
         XCTAssertEqual(money.label, "1 dollar money")
         money.tap()
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            let choice = app.buttons["chooser.0"]
-            XCTAssertTrue(choice.waitForExistence(timeout: 5))
-            XCTAssertTrue(choice.label.contains("Bank as $1"))
-            XCTAssertFalse(bank.exists, "Selecting money must not bank it yet")
-            choice.tap()
-        }
-
+        XCTAssertFalse(app.buttons["chooser.0"].exists, "Plain money deposits on the tap")
         XCTAssertTrue(bank.waitForExistence(timeout: 5), "A funded Bank should be an accessible button")
         XCTAssertEqual(bank.label, "Bank, 1 dollar")
         bank.tap()

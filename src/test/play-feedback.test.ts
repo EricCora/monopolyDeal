@@ -88,6 +88,18 @@ describe('shouldAskFirst', () => {
   const bank = { type: 'play_to_bank', playerId: 'p1', cardId: 'x' } as const;
   const discard = { type: 'discard_card', playerId: 'p1', cardId: 'x' } as const;
 
+  it('limits Circuit shortcuts to the matching deposit or fixed placement', () => {
+    const place = { type: 'play_property', playerId: 'p1', cardId: 'x', color: 'dark_blue' } as const;
+    for (const input of ['touch', 'pointer'] as const) {
+      expect(shouldAskFirst('dark_blue_1#x', place, input, 'classic', true)).toBe(false);
+      expect(shouldAskFirst('money_1#x', bank, input, 'classic', true)).toBe(false);
+      expect(shouldAskFirst('dark_blue_1#x', bank, input, 'classic', true)).toBe(true);
+      expect(shouldAskFirst('wild_blue_green#x', place, input, 'classic', true)).toBe(true);
+      expect(shouldAskFirst('double_rent#x', bank, input, 'classic', true)).toBe(true);
+      expect(shouldAskFirst('money_1#x', discard, input, 'classic', true)).toBe(true);
+    }
+  });
+
   it('lets one touch play money and properties', () => {
     expect(shouldAskFirst('money_1#x', bank, 'touch', 'classic')).toBe(false);
     expect(shouldAskFirst('brown_1#x', { type: 'play_property', playerId: 'p1', cardId: 'x', color: 'brown' }, 'touch', 'classic')).toBe(false);

@@ -100,8 +100,13 @@ final class OnlineMatch: TableSession {
         return await connection.deck()
     }
 
+    private(set) var actionInFlight = false
+
     func perform(_ action: Action) {
+        guard !actionInFlight else { return }
+        actionInFlight = true
         Task {
+            defer { actionInFlight = false }
             let succeeded = await connection.perform(action)
             DevLog.add("online \(action.playerId) \(action.type)\(succeeded ? "" : " failed")")
             onFeedback(succeeded ? .success : .error)

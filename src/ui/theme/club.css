@@ -81,11 +81,6 @@
   border:1px solid var(--glass-edge);border-radius:14px;background:var(--mat-gradient)
 }
 .club-table.club-many .table-main::before {grid-row-start:rivals}
-.club-table .circuit-settings {
-  position:absolute;right:var(--ledge);top:calc(3px + var(--safe-top));z-index:15;
-  background:none;border:0;box-shadow:none;color:var(--foreground)
-}
-.club-table:has(.circuit-settings) .table-status {margin-right:52px}
 .club-table .table-status-copy > :nth-child(2) {margin-left:auto}
 .club-table .table-status-copy:has(.armed-rent-badge,.rent-modifier-badge) > small:last-child:not(.armed-rent-badge,.rent-modifier-badge,.daily-turn-goal) {display:none}
 .club-board {padding-inline-start:8px}
@@ -424,7 +419,6 @@
 @media (min-width:900px) and (min-height:521px) {
   .game-shell .club-table {--dock:clamp(220px,22vw,310px); --ledge:max(28px,calc((100vw - 1400px)/2));padding-inline:var(--ledge);padding-top:16px}
   .club-table .table-topbar {left:var(--ledge);top:19px}
-  .club-table .circuit-settings {top:19px}
   .club-table .play-chooser-overlay.club-chooser {padding-top:clamp(80px,20dvh,260px)}
   .game-shell .club-table .table-main {gap:8px 14px}
   .club-many .table-main {grid-template-rows:50px auto minmax(0,1fr) auto}
