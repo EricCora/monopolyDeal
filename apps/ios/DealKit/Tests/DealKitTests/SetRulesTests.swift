@@ -101,6 +101,42 @@ final class AutoDecisionTests: XCTestCase {
         cards.map { PropertyCardPlacement(cardId: $0, assignedColor: color) }
     }
 
+    func testHumanAutoSelectKeepsSpareDollarAndWildWithoutChangingBotOrManualChoices() {
+        var state = table()
+        state.players[0].bank = ["money_1#1"]
+        state.players[0].properties[.orange] = place(.orange, "orange_1#1")
+        state.players[0].properties[.light_blue] = place(.light_blue, "wild_light_blue_railroad#1")
+        state.pending = .payment(PaymentRequest(sourcePlayerId: "p2", targetPlayerId: "p1", amount: 2, reason: "Rent", actionCardId: "rent_color#1"))
+        let manual = ["money_1#1", "orange_1#1"]
+        XCTAssertEqual(Engine.suggestedPaymentCards(state, playerId: "p1", amount: 2), manual)
+        let picked = PaymentSelection.automatic(state)
+        XCTAssertEqual(picked, ["orange_1#1"])
+        for choice in [picked, manual] {
+            var payment = Action(.pay_request, playerId: "p1")
+            payment.cards = choice
+            XCTAssertNil(Engine.applyLiveAction(state, payment).error)
+        }
+    }
+
+    func testHumanAutoSelectConsidersLooseAlternativesButProtectsSetsAndPaysAllInShortfall() {
+        var state = table()
+        state.players[0].bank = ["money_2#1"]
+        state.players[0].properties[.orange] = place(.orange, "orange_1#1")
+        state.players[0].properties[.red] = place(.red, "red_1#1")
+        state.pending = .payment(PaymentRequest(sourcePlayerId: "p2", targetPlayerId: "p1", amount: 3, reason: "Rent", actionCardId: "rent_color#1"))
+        XCTAssertEqual(PaymentSelection.automatic(state), ["red_1#1"])
+        state.players[0].properties[.red] = place(.red, "red_1#1", "red_1#2", "red_1#3")
+        XCTAssertEqual(PaymentSelection.automatic(state), ["money_2#1", "orange_1#1"])
+        state.players[0].bank = ["money_5#1"]
+        XCTAssertEqual(PaymentSelection.automatic(state), ["money_5#1"])
+        state.players[0].bank = ["money_1#1"]
+        state.players[0].properties[.orange] = []
+        state.players[0].properties[.red] = place(.red, "wild_all#1")
+        XCTAssertEqual(Set(PaymentSelection.automatic(state)), ["money_1#1", "wild_all#1"])
+        state.variant = .no_mercy
+        XCTAssertEqual(PaymentSelection.automatic(state), ["money_1#1"])
+    }
+
     func testTheBankPaysBeforeAProperty() {
         var state = table()
         state.players[0].bank = ["money_5#a"]
