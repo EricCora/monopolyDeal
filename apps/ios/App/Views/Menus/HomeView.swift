@@ -753,27 +753,15 @@ struct SettingsView: View {
         self.duringGame = duringGame
     }
 
-    private var counters: AchievementState.Counters { app.achievements.counters }
-
-    private func unlockableRow<Preview: View>(_ label: String, @ViewBuilder preview: () -> Preview, unlocked: Bool, needs: String?, selected: Bool, choose: @escaping () -> Void) -> some View {
+    private func appearanceRow<Preview: View>(_ label: String, @ViewBuilder preview: () -> Preview, selected: Bool, choose: @escaping () -> Void) -> some View {
         Button(action: choose) {
             HStack(spacing: 12) {
                 preview().frame(width: 36, height: 44).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(label).foregroundStyle(unlocked ? Color.white : Color.white.opacity(0.55))
-                    if !unlocked, let needs {
-                        Text(needs).font(.caption).foregroundStyle(SoftWhite(0.6))
-                    }
-                }
+                Text(label).foregroundStyle(Color.white)
                 Spacer()
-                if selected {
-                    Image(systemName: "checkmark").foregroundStyle(Palette.gold).accessibilityLabel("Selected")
-                } else if !unlocked {
-                    Image(systemName: "lock.fill").foregroundStyle(SoftWhite(0.55)).accessibilityLabel("Locked")
-                }
+                if selected { Image(systemName: "checkmark").foregroundStyle(Palette.gold).accessibilityLabel("Selected") }
             }
         }
-        .disabled(!unlocked)
     }
 
     private func sendFeedback() {
@@ -809,21 +797,21 @@ struct SettingsView: View {
             if duringGame { quickPreferences }
             Section("Table Style") {
                 ForEach(TableTheme.allCases, id: \.self) { style in
-                    unlockableRow(style.label, preview: {
+                    appearanceRow(style.label, preview: {
                         RoundedRectangle(cornerRadius: 9)
                             .fill(LinearGradient(colors: style.feltColors, startPoint: .topLeading, endPoint: .bottomTrailing))
                             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(style.accent))
                             .frame(width: 36, height: 30)
-                    }, unlocked: style.isUnlocked(counters), needs: style.unlockRule?.needs, selected: app.preferences.tableStyle == style) {
+                    }, selected: app.preferences.tableStyle == style) {
                         app.preferences.tableStyle = style
                     }
                 }
             }
             Section("Card Back") {
                 ForEach(CardBackStyle.allCases, id: \.self) { back in
-                    unlockableRow(back.label, preview: {
+                    appearanceRow(back.label, preview: {
                         CardBack(width: 29).environment(\.cardBackStyle, back)
-                    }, unlocked: back.isUnlocked(counters), needs: back.unlockRule?.needs, selected: app.preferences.cardBack == back) {
+                    }, selected: app.preferences.cardBack == back) {
                         app.preferences.cardBack = back
                     }
                 }

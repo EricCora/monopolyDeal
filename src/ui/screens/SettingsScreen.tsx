@@ -7,12 +7,6 @@ import { feedbackMailtoUrl } from '../feedbackMail';
 import { ReportSettingsSection } from '../report/ReportButton';
 import { cardBackOptions, tableStyleOptions } from '../unlockables';
 
-function Lock() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
-    <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 118 0v4M12 14v3"/>
-  </svg>;
-}
-
 type DevSeedStatus = 'seeded' | 'already-populated' | 'reseeded' | null;
 
 interface SettingsScreenProps {
@@ -69,12 +63,10 @@ export function SettingsScreen({
 }: SettingsScreenProps) {
   const landscape = useLandscapePhone();
   const [page, setPage] = useState('Appearance');
-  const [inspect, setInspect] = useState<string | null>(null);
   const tables = tableStyleOptions(unlockProgress);
   const backs = cardBackOptions(unlockProgress);
-  const previewStyle = tables.find(item => item.value === inspect)?.value ?? uiPreferences.tableStyle;
-  const previewBack = backs.find(item => item.value === inspect)?.value ?? uiPreferences.cardBack ?? 'classic_red';
-  const locked = [...tables, ...backs].find(item => item.value === inspect && !item.unlocked);
+  const previewStyle = uiPreferences.tableStyle;
+  const previewBack = uiPreferences.cardBack ?? 'classic_red';
   const statusMessage = devStatusMessage(devSeedStatus);
   const [experimentalOpen, setExperimentalOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -111,7 +103,7 @@ export function SettingsScreen({
         <nav className="club-tabs" aria-label="Settings categories">
           {['Appearance', 'Display', 'Sound & feel', 'Gameplay', ...(!inMatch ? ['Help & data', 'Advanced'] : [])].map(category =>
             <button type="button" key={category} aria-pressed={category === page}
-              onClick={() => { setPage(category); setInspect(null); }}>{category}</button>)}
+              onClick={() => setPage(category)}>{category}</button>)}
         </nav>
       )}
       {landscape && page === 'Appearance' && (
@@ -120,16 +112,16 @@ export function SettingsScreen({
             <h3>Table style</h3>
             {tables.map(item =>
               <button key={item.value} type="button" className={`table-style-${item.value.replace('_', '-')}`}
-                aria-label={item.unlocked ? item.label : `${item.label}: ${item.needs}`}
+                aria-label={item.label}
                 aria-pressed={item.value === uiPreferences.tableStyle}
-                onClick={() => { setInspect(item.value); if (item.unlocked) onChangeTableStyle(item.value); }}>
-                <span>{item.value === uiPreferences.tableStyle ? <Icon name="check" /> : !item.unlocked && <Lock />}</span>
+                onClick={() => onChangeTableStyle(item.value)}>
+                <span>{item.value === uiPreferences.tableStyle ? <Icon name="check" /> : null}</span>
                 {item.label}
               </button>)}
-            <p role="status">{locked ? `${locked.label}: ${locked.needs} to unlock.` : inMatch ? 'Only your view changes. The clock keeps running.' : 'Try a table or card back. Your choices save automatically.'}</p>
+            <p role="status">{inMatch ? 'Only your view changes. The clock keeps running.' : 'Try a table or card back. Your choices save automatically.'}</p>
           </div>
           <div className="club-sample">
-            <h3>{locked ? 'Locked preview' : 'Table preview'}</h3>
+            <h3>Table preview</h3>
             <div className={`club-try table-style-${previewStyle.replace('_', '-')} card-back-${previewBack.replace('_', '-')}`}>
               <CardView cardId="" faceUp={false} decorative /><CardView cardId="green_1" decorative /><CardView cardId="pass_go" decorative />
             </div>
@@ -137,11 +129,11 @@ export function SettingsScreen({
               <h3>Card back <small>{backs.find(item => item.value === previewBack)?.label}</small></h3>
               <div className="club-backs">
                 {backs.map(item => <button key={item.value} type="button" className={`card-back-${item.value.replace('_', '-')}`}
-                  aria-label={item.unlocked ? item.label : `${item.label}: ${item.needs}`}
+                  aria-label={item.label}
                   aria-pressed={item.value === (uiPreferences.cardBack ?? 'classic_red')}
-                  onClick={() => { setInspect(item.value); if (item.unlocked) onChangeCardBack(item.value); }}>
+                  onClick={() => onChangeCardBack(item.value)}>
                   <CardView cardId="" faceUp={false} width={31} decorative />
-                  {item.value === (uiPreferences.cardBack ?? 'classic_red') ? <Icon name="check" /> : !item.unlocked && <Lock />}
+                  {item.value === (uiPreferences.cardBack ?? 'classic_red') ? <Icon name="check" /> : null}
                 </button>)}
               </div>
             </>}
@@ -157,8 +149,8 @@ export function SettingsScreen({
             <span className="settings-preview">Table Style <span className="felt-sample" aria-hidden="true" /></span>
             <select value={uiPreferences.tableStyle} onChange={(event) => onChangeTableStyle(event.target.value as UiPreferencesV1['tableStyle'])}>
               {tableStyleOptions(unlockProgress).map((option) => (
-                <option key={option.value} value={option.value} disabled={!option.unlocked}>
-                  {option.unlocked ? option.label : `${option.label} (${option.needs})`}
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
             </select>
@@ -168,8 +160,8 @@ export function SettingsScreen({
               <span className="settings-preview">Card Back <CardView cardId="" faceUp={false} decorative width={24} /></span>
               <select value={uiPreferences.cardBack ?? 'classic_red'} onChange={(event) => onChangeCardBack(event.target.value)}>
                 {cardBackOptions(unlockProgress).map((option) => (
-                  <option key={option.value} value={option.value} disabled={!option.unlocked}>
-                    {option.unlocked ? option.label : `${option.label} (${option.needs})`}
+                  <option key={option.value} value={option.value}>
+                    {option.label}
                   </option>
                 ))}
               </select>

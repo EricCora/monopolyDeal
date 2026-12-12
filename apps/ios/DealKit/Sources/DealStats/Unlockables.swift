@@ -1,8 +1,7 @@
 import DealEngine
 import Foundation
 
-// Earned from what the stats already count, so nothing new is stored and progress is never
-// lost. Mirrors `src/ui/unlockables.ts`.
+// Cosmetic choices are available from the first launch. Actual achievements are separate.
 
 public enum CardBackStyle: String, Codable, CaseIterable, Hashable, Sendable {
     case classic_red, ocean_blue, forest_green, midnight_gold, neon_grid
@@ -18,53 +17,17 @@ public enum CardBackStyle: String, Codable, CaseIterable, Hashable, Sendable {
     }
 }
 
-public struct UnlockRule: Hashable, Sendable {
-    public var needs: String
-    public var wins = 0
-    public var actions = 0
-    public var quickWins = 0
-
-    public func isMet(by counters: AchievementState.Counters) -> Bool {
-        counters.wins >= wins && counters.actions >= actions && counters.quickWins >= quickWins
-    }
-}
-
+// Preserve existing result and preferences call sites without consulting personal stats.
 extension TableTheme {
-    /// Nil when the style is free.
-    public var unlockRule: UnlockRule? {
-        switch self {
-        case .premium_tabletop, .classic_green, .neon_arcade: nil
-        case .sunset_lounge: UnlockRule(needs: "Win a game", wins: 1)
-        case .royal_velvet: UnlockRule(needs: "Make 100 moves", actions: 100)
-        case .midnight_vault: UnlockRule(needs: "Win 10 games", wins: 10)
-        }
-    }
-
-    public func isUnlocked(_ counters: AchievementState.Counters) -> Bool { unlockRule?.isMet(by: counters) ?? true }
+    public func isUnlocked(_ counters: AchievementState.Counters) -> Bool { true }
 }
 
 extension CardBackStyle {
-    /// Nil when the back is free.
-    public var unlockRule: UnlockRule? {
-        switch self {
-        case .classic_red: nil
-        case .ocean_blue: UnlockRule(needs: "Win a game", wins: 1)
-        case .forest_green: UnlockRule(needs: "Win 5 games", wins: 5)
-        case .neon_grid: UnlockRule(needs: "Win within 12 turns", quickWins: 1)
-        case .midnight_gold: UnlockRule(needs: "Win 10 games", wins: 10)
-        }
-    }
-
-    public func isUnlocked(_ counters: AchievementState.Counters) -> Bool { unlockRule?.isMet(by: counters) ?? true }
+    public func isUnlocked(_ counters: AchievementState.Counters) -> Bool { true }
 }
 
 public enum Unlockables {
-    /// What a game's result just earned, for the results screen.
-    public static func newlyUnlocked(before: AchievementState.Counters, after: AchievementState.Counters) -> [String] {
-        let styles = TableTheme.allCases.filter { !$0.isUnlocked(before) && $0.isUnlocked(after) }.map { "\($0.label) table style" }
-        let backs = CardBackStyle.allCases.filter { !$0.isUnlocked(before) && $0.isUnlocked(after) }.map { "\($0.label) card back" }
-        return styles + backs
-    }
+    public static func newlyUnlocked(before: AchievementState.Counters, after: AchievementState.Counters) -> [String] { [] }
 }
 
 // MARK: Replays
