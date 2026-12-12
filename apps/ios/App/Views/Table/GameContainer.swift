@@ -34,7 +34,13 @@ struct LocalGameView: View {
 
     var body: some View {
         ZStack {
-            TableView(session: match, extras: nil) {
+            #if DEBUG && targetEnvironment(simulator)
+            // Reserve the live room bar at this isolated fixture's real height.
+            let roomBar = ClubFixture.slySeats == nil ? nil : AnyView(Text("Local room fixture").font(.caption).frame(height: 44))
+            #else
+            let roomBar: AnyView? = nil
+            #endif
+            TableView(session: match, extras: roomBar) {
                 app.closeLocalMatch()
             }
             .allowsHitTesting(match.winningPlay == nil && !match.shouldShowShield && match.summary == nil)
