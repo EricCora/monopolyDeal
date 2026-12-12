@@ -6,7 +6,10 @@ import XCTest
 final class CircuitMenuUITests: XCTestCase {
     func testMenuReview() throws {
         let server = try XCTUnwrap(ProcessInfo.processInfo.environment["DEAL_TEST_SERVER_URL"])
-        guard URL(string: server)?.host == "127.0.0.1" else { throw XCTSkip("Requires the isolated loopback server") }
+        guard ["127.0.0.1", "localhost"].contains(URL(string: server)?.host ?? "") else {
+            return XCTFail("Requires the isolated loopback server")
+        }
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
         let app = XCUIApplication()
         let shared = ["-serverURL", server, "-circuitMenus", "YES"]
         let elements = app.descendants(matching: .any)
@@ -40,10 +43,17 @@ final class CircuitMenuUITests: XCTestCase {
             guard app.buttons["home.newGame"].waitForExistence(timeout: 25) else { return XCTFail("No Home") }
             Thread.sleep(forTimeInterval: 0.7)
             capture("Home")
-            XCTAssertTrue(app.buttons["home.appearance"].label.contains("Carbon"))
-            guard tap("home.appearance") else { return }
+            if phone {
+                XCTAssertLessThan(app.frame.width, app.frame.height)
+                XCTAssertTrue(app.buttons["home.appearance"].label.contains("Carbon"))
+            }
+            guard tap(phone ? "home.appearance" : "home.settings") else { return }
+            XCTAssertTrue(app.buttons["appearance.style.carbon"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["appearance.style.carbon"].isSelected)
             capture("Appearance")
             guard tap("appearance.style.harbor"), tap("appearance.back.midnight_gold") else { return }
+            XCTAssertTrue(app.buttons["appearance.style.harbor"].isSelected)
+            XCTAssertTrue(app.buttons["appearance.back.midnight_gold"].isSelected)
             capture("Harbor")
             guard tap("appearance.style.carbon"), tap("appearance.back.classic_red") else { return }
             app.navigationBars["Settings"].buttons.firstMatch.tap()
@@ -68,7 +78,9 @@ final class CircuitMenuUITests: XCTestCase {
         }
         XCTContext.runActivity(named: "Landscape table and appearance") { _ in
             launch(["-seed", "11", "-clubTablePreview"])
-            guard app.buttons["circuit.seat.p5"].waitForExistence(timeout: 25) else { return XCTFail("Missing table") }
+            let seat = phone ? "circuit.seat.p5" : "Jordan's table"
+            guard app.buttons[seat].waitForExistence(timeout: 25) else { return XCTFail("Missing table") }
+            if phone { XCTAssertGreaterThan(app.frame.width, app.frame.height) }
             capture("Table")
             guard tap("table.menu") else { return }
             capture("Menu")
@@ -79,6 +91,7 @@ final class CircuitMenuUITests: XCTestCase {
             guard tap("settings.appearance") else { return }
             capture("MatchAppearance")
             guard tap("appearance.style.harbor") else { return }
+            XCTAssertTrue(app.buttons["appearance.style.harbor"].isSelected)
             capture("MatchHarbor")
             app.navigationBars["Appearance"].buttons.firstMatch.tap()
             guard tap("table.settings.done") else { return }

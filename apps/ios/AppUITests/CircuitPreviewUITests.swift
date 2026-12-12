@@ -20,7 +20,8 @@ final class CircuitPreviewUITests: XCTestCase {
                     attachment.lifetime = .keepAlways
                     add(attachment)
                 }
-                let seat = app.buttons["circuit.seat.p5"]
+                let phone = UIDevice.current.userInterfaceIdiom == .phone
+                let seat = app.buttons[phone ? "circuit.seat.p5" : "Jordan's table"]
                 guard seat.waitForExistence(timeout: 18) else {
                     capture("Launch")
                     return XCTFail("Five-player table missing")
@@ -29,13 +30,19 @@ final class CircuitPreviewUITests: XCTestCase {
                 XCTAssertTrue(hand["hand.6"].waitForExistence(timeout: 8))
                 capture("Board")
                 XCTAssertEqual(app.buttons["table.bank"].label, "Bank, 19 dollars")
-                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.seat.'")).count == 4)
-                seat.tap()
-                let back = app.buttons["circuit.back"]
-                guard back.waitForExistence(timeout: 5) else { return XCTFail("Rival inspection missing") }
-                capture("Inspect")
-                XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p5.'")).count, 7)
-                back.tap()
+                if phone {
+                    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.seat.'")).count == 4)
+                    seat.tap()
+                    let back = app.buttons["circuit.back"]
+                    guard back.waitForExistence(timeout: 5) else { return XCTFail("Rival inspection missing") }
+                    capture("Inspect")
+                    XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p5.'")).count, 7)
+                    back.tap()
+                } else {
+                    for name in ["Riley", "Morgan", "Avery", "Jordan"] {
+                        XCTAssertTrue(app.buttons["\(name)'s table"].exists)
+                    }
+                }
                 func choose(_ index: Int, name: String) -> Bool {
                     let card = hand["hand.\(index)"]
                     guard card.waitForExistence(timeout: 4) else { return false }

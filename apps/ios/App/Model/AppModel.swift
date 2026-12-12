@@ -728,7 +728,7 @@ struct LaunchOptions {
     var circuitMenuPreview: Bool {
         defaults.bool(forKey: "circuitMenus")
             && defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true
-            && serverURL?.host == "127.0.0.1"
+            && ["127.0.0.1", "localhost"].contains(serverURL?.host ?? "")
     }
     #endif
     var serverURL: URL? { defaults.string(forKey: "serverURL").flatMap(URL.init(string:)) }
