@@ -14,7 +14,7 @@
  * this folder may sync to iCloud.
  */
 import { resolve } from 'node:path';
-import { buildForTesting, cacheFor, runDealKit, runUiTests, shutdownSimulator, simulatorId, simulatorProblem, startServer, takeHeavyLock } from './verify/ios.mjs';
+import { buildForTesting, cacheFor, runDealKit, runUiTests, shutdownSimulator, simulatorId, simulatorProblem, startServer, takeHeavyLock, verifierObserver } from './verify/ios.mjs';
 import { DEVICES } from './verify/select.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -25,7 +25,8 @@ const onlyTests = onlyIndex >= 0 ? (process.argv[onlyIndex + 1] ?? '').split(','
 const step = (title) => console.log(`\n=== ${title}`);
 const echo = (output) => process.stdout.write(output);
 
-if (!(await takeHeavyLock({ task: 'ios:verify' }))) {
+const observer = verifierObserver();
+if (!(await takeHeavyLock({ task: 'ios:verify' }, { observer }))) {
   // Not run yet (EX_TEMPFAIL, as `ar lock --wait-min` uses): a busy Mac is never a pass or a failure.
   console.log('\nios:verify did not run: another heavy job held the Mac.');
   process.exit(75);
@@ -34,11 +35,14 @@ if (!(await takeHeavyLock({ task: 'ios:verify' }))) {
 step('Starting a room server');
 const server = await startServer(root, Number(process.env.DEAL_VERIFY_PORT ?? port));
 
+let unverified = false;
 if (onlyTests.length === 0) {
   step('Swift package tests');
   const dealkit = runDealKit(root, cache, server.url, { log: echo });
   console.log(`(${dealkit.seconds} s)`);
+  unverified = dealkit.ok && !dealkit.tests;
   if (!dealkit.ok) {
+    observer.finish({ ok: false }, 'exit');
     console.error('\nFAILED: swift test');
     process.exit(dealkit.status ?? 1);
   }
@@ -48,6 +52,7 @@ step('App build');
 const build = buildForTesting(root, cache, { log: echo });
 console.log(`(${build.seconds} s)`);
 if (!build.ok) {
+  observer.finish({ ok: false }, 'exit');
   console.error('\nFAILED: xcodebuild build-for-testing');
   process.exit(build.status ?? 1);
 }
@@ -58,6 +63,7 @@ if (skipUi) {
   step('UI tests');
   const problem = simulatorProblem(root);
   if (problem) {
+    observer.finish({ infra: true });
     console.error(`\n${problem}\nThen run this again. \`npm run ios:verify -- --skip-ui\` skips the UI tests.`);
     process.exit(1);
   }
@@ -65,6 +71,7 @@ if (skipUi) {
   for (const device of Object.values(DEVICES)) {
     console.log(`\n--- ${device}`);
     const run = runUiTests({ checkout: root, cache, device, tests: onlyTests.length ? onlyTests : 'all', serverUrl: server.url, log: echo });
+    observer.ui(run.results, onlyTests);
     console.log(`(${run.seconds} s, simulator ready in ${run.bootSeconds} s)`);
     for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) console.log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}`);
     if (run.failed.length) {
@@ -74,6 +81,7 @@ if (skipUi) {
   }
   if (!process.env.MD_KEEP_SIMULATOR) for (const device of Object.values(DEVICES)) shutdownSimulator(simulatorId(device).udid);
   if (Object.keys(failures).length) {
+    observer.finish({ ok: false }, 'exit');
     server.stop();
     console.log(`\nIOS_VERIFY_UI_FAILURES ${JSON.stringify(failures)}`);
     process.exit(1);
@@ -82,4 +90,5 @@ if (skipUi) {
 
 server.stop();
 console.log('\nios:verify passed.');
+observer.finish(unverified ? {} : { ok: true }, 'exit');
 process.exit(0);

@@ -18,17 +18,56 @@ export function cacheFor(checkout) {
 }
 
 /**
+ * One optional AgentRunner observation per standalone verifier invocation.
+ * The installed lock module owns the local queue; it suppresses wrapped jobs.
+ * Never turn an observer error into a lock failure or an unlock into a pass.
+ */
+export function verifierObserver() {
+  let event, incomplete = false;
+  const emit = (method, ...args) => {
+    try { event?.[method]?.(...args)?.catch?.(() => {}); } catch { /* telemetry only */ }
+  };
+  return {
+    async open(locks, task) {
+      if (process.env.MD_HEAVY_HELD || !/^(?:verify:(?:full|targeted|broad|only|dealkit|rules)|ios:verify|regression:(?:dealkit|(?:phone|pad):[0-9]+))$/.test(task)) return;
+      try { event = await locks.observeHeavy?.({ repo: 'monopolyDeal', task }); } catch { /* older or unavailable */ }
+    },
+    waiting() { emit('waiting', 'heavy'); },
+    running() { emit('running'); },
+    deferred() {
+      emit('blocked', 'heavy');
+      this.finish({ deferred: true });
+    },
+    // An empty result bundle or a skipped-only selection is not proof of a pass,
+    // even when xcodebuild exited zero. Never change the verifier's own verdict.
+    ui(results, tests) {
+      if (!event) return;
+      if (!Object.values(results).some(r => r.result === 'Passed')
+          || (tests && tests.some(t => !results[t]))) incomplete = true;
+    },
+    finish({ ok, deferred, infra }, basis = 'receipt') {
+      if (deferred) emit('finish', 'deferred', 'observed');
+      else if (infra || typeof ok !== 'boolean' || (ok && incomplete)) emit('finish', 'unknown', 'observed');
+      else emit('finish', ok ? 'passed' : 'failed', basis);
+      event = undefined;
+    },
+  };
+}
+
+/**
  * Holds AgentRunner's "heavy" lock while simulators or Swift builds run, so this never loads the
  * 8 GB Mac at the same time as a hub check or another agent's iOS run. Without AgentRunner, or
  * inside an AgentRunner job (AR_WHERE, which already holds it), it's a no-op.
  * Returns a release function, or null when the lock stayed taken for `waitMinutes`: then nothing may run
  * (Eric's rule, shared with AgentRunner: a busy resource means "not run yet", never "run anyway").
  */
-export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60 } = {}) {
+export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60, observer } = {}) {
   const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
   if (process.env.AR_WHERE || process.env.MD_HEAVY_HELD || !existsSync(lockModule)) return () => {};
   try {
-    const { tryAcquire, adoptFromAncestor } = await import(lockModule);
+    const locks = await import(lockModule);
+    const { tryAcquire, adoptFromAncestor } = locks;
+    await observer?.open(locks, meta.task);
     const started = Date.now();
     for (let said = false; ;) {
       // Under `ar lock heavy -- npm run verify` the holder is our own ancestor: take the lock over instead of waiting on it.
@@ -40,16 +79,23 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60 
         let released = false;
         const release = () => { if (!released) { released = true; clearInterval(beat); got.release(); } };
         process.on('exit', release);
+        observer?.running();
         if (said) log(`(AgentRunner heavy lock acquired after ${seconds(started)} s)`);
         // Children (xcodebuild reruns, baseline runs) know the lock is held by us.
         process.env.MD_HEAVY_HELD = '1';
         return () => { release(); delete process.env.MD_HEAVY_HELD; };
       }
+      observer?.waiting();
       if (!said) { log(`Waiting for another heavy job on this Mac to finish (${got.why}).`); said = true; }
-      if (Date.now() - started > waitMinutes * 60_000) { log(`The heavy lock stayed taken for ${waitMinutes} minutes (${got.why}); not running.`); return null; }
+      if (Date.now() - started > waitMinutes * 60_000) {
+        observer?.deferred();
+        log(`The heavy lock stayed taken for ${waitMinutes} minutes (${got.why}); not running.`);
+        return null;
+      }
       await new Promise((r) => setTimeout(r, 10_000));
     }
   } catch (error) {
+    observer?.finish({ infra: true });
     log(`(AgentRunner lock unavailable, running without it: ${error.message})`);
     return () => {};
   }
@@ -75,13 +121,16 @@ export function environmentFingerprint() {
  * For background work: takes the heavy lock only if it's free right now. Returns a release function, or
  * { busy: why } so the caller steps aside instead of queueing ahead of a session or a report.
  */
-export async function tryHeavyLockNow(meta) {
+export async function tryHeavyLockNow(meta, { observer } = {}) {
   const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
   if (process.env.AR_WHERE || !existsSync(lockModule)) return () => {};
-  const { tryAcquire, adoptFromAncestor } = await import(lockModule);
+  const locks = await import(lockModule);
+  const { tryAcquire, adoptFromAncestor } = locks;
+  await observer?.open(locks, meta.task);
   let got = tryAcquire('heavy', { repo: 'monopolyDeal', job: 'local', ...meta });
   if (!got.ok) got = adoptFromAncestor?.('heavy', { repo: 'monopolyDeal', job: 'local', ...meta }) ?? got;
-  if (!got.ok) return { busy: got.why };
+  if (!got.ok) { observer?.deferred(); return { busy: got.why }; }
+  observer?.running();
   const beat = setInterval(() => got.beat(), 30_000);
   beat.unref();
   let released = false;

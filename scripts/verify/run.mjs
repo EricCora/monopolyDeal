@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkS
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
-import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
+import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
 import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
@@ -94,6 +94,7 @@ const masterKey = `${base}:${env}`;
 const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));
 const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
 const recordable = !dirty && !onlyTests;
+const observer = verifierObserver();
 const runs = readJson('runs.json', {});
 if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
   log(`Already verified: this exact code against this master passed the same checks at ${runs[runKey].at} (${runs[runKey].seconds} s then). --force reruns them.`);
@@ -170,6 +171,7 @@ function finish(summary) {
   if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
   log(`\n${summary.ok ? 'verify passed' : summary.deferred ? `verify deferred: ${summary.reason}` : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
   log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
+  observer.finish(summary);
   process.exit(summary.ok ? 0 : summary.deferred ? 75 : summary.infra ? 2 : 1);
 }
 
@@ -187,7 +189,7 @@ let release;
 if (needsHeavy && flag('--defer-heavy')) {
   // The report watcher should leave room for other work, rather than waiting or repeating quality.
   try {
-    release = await tryHeavyLockNow({ task: `verify:${plan.tier}` });
+    release = await tryHeavyLockNow({ task: `verify:${plan.tier}` }, { observer });
   } catch (error) {
     fail(`could not acquire AgentRunner heavy lock: ${error.message}`, true);
   }
@@ -216,7 +218,7 @@ if (!onlyTests) {
 if (!needsHeavy) finish(result);
 
 if (!flag('--defer-heavy')) {
-  release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log });
+  release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer });
   if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
 }
 const { dir: cache, port } = cacheFor(checkout);
@@ -256,6 +258,7 @@ if (deviceTests.length) {
     // The runner's own check: the planted failures in RunnerSelfTests run only with a fresh id.
     const selfTest = tests.some((t) => RUNNER_SELF_TESTS.includes(t)) ? randomUUID() : undefined;
     const run = runUiTests({ checkout, cache, device: name, tests: tests.length === plan.allTests.length ? 'all' : tests, serverUrl: server.url, selfTest });
+    observer.ui(run.results, tests);
     if (selfTest) {
       const problems = runnerCheckProblems(run.results);
       step(`the runner's check on itself, ${name}`, { ok: !problems.length, problems });

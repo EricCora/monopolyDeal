@@ -39,6 +39,8 @@ function run(mode: string, result: object = { ok: true }) {
         : await takeHeavyLock(meta, {observer, log:()=>{}, waitMinutes: process.env.MODE === 'timeout' ? -1 : 60});
       if (typeof lock === 'function') { log('job'); lock(); }
       else log('skipped');
+      if (process.env.MODE === 'empty') observer.ui({}, ['test']);
+      if (process.env.MODE === 'partial') observer.ui({ test:{result:'Passed'} }, ['test','another']);
       observer.finish(${JSON.stringify(result)});
       observer.finish({ok:true}); // stale cleanup cannot change a terminal outcome
       console.log(JSON.stringify(trace));
@@ -60,6 +62,9 @@ describe('optional verifier compute queue', () => {
     expect(run('instant', { ok: false }).at(-1)).toEqual(['finish', 'failed', 'receipt']);
     expect(run('instant', { ok: false, infra: true }).at(-1)).toEqual(['finish', 'unknown', 'observed']);
     expect(run('instant', {}).at(-1)).toEqual(['finish', 'unknown', 'observed']);
+  });
+  it.each(['empty', 'partial'])('does not report a pass for an %s UI receipt', mode => {
+    expect(run(mode)).toContainEqual(['finish', 'unknown', 'observed']);
   });
   it.each(['timeout', 'busy'])('records %s as deferred and never executes the job', mode => {
     expect(run(mode)).toEqual([task, ...(mode === 'timeout' ? [['waiting', 'heavy']] : []), ['blocked', 'heavy'], ['finish', 'deferred', 'observed'], ['skipped']]);
