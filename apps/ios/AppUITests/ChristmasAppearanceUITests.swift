@@ -63,9 +63,10 @@ final class ChristmasAppearanceUITests: XCTestCase {
             reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
                 .withOffset(CGVector(dx: -24, dy: 0)).tap()
         } else {
-            // On the iPad sheet use the switch's resolved accessibility hit point.
-            // A fixed offset from the trailing frame edge can miss the compact control.
-            reduce.tap()
+            // The iPad Form reports the whole row. Its inset switch is centered
+            // 50pt from the trailing AX edge, verified from the recorded sheet.
+            reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -50, dy: 0)).tap()
         }
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: reduce)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 20), .completed,
