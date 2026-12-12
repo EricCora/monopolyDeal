@@ -56,7 +56,7 @@ import {
   SetProgressBar,
   type TableCardBehavior,
 } from '../table/tablePieces';
-import { LANDSCAPE_HAND_BOTTOM_CLEARANCE, landscapeHandWidth, useLandscapePhone } from '../table/useLandscapePhone';
+import { LANDSCAPE_HAND_BOTTOM_CLEARANCE, landscapeHandWidth, useLandscapePhone, useWideCircuit } from '../table/useLandscapePhone';
 import type { CardInput } from '../tapPolicy';
 import { useTableHold } from '../godMode/godMode';
 import type {
@@ -581,7 +581,8 @@ export function GameTableScreen({
   const deckRef = useRef<HTMLDivElement | null>(null);
   const discardPileRef = useRef<HTMLElement | null>(null);
   const pokerTableRef = useRef<HTMLDivElement | null>(null);
-  const landscape = useLandscapePhone();
+  const wide = useWideCircuit();
+  const landscape = useLandscapePhone() || (wide && variant === 'classic' && !school && !replayBar && !isSpectator);
   const [pokerTableSize, setPokerTableSize] = useState({ width: 0, height: 0 });
   const viewerBoardScrollRef = useRef<HTMLDivElement>(null);
   const [boardAvailableHeight, setBoardAvailableHeight] = useState(0);
@@ -696,7 +697,7 @@ export function GameTableScreen({
   const bottomIndex = Math.max(0, game.players.findIndex((player) => player.id === bottomPlayer.id));
   const seatedOpponents = game.players.map((_, offset) => game.players[(bottomIndex + offset) % game.players.length]).slice(1);
   // Keep the existing fine-grained target picker for pending interactions.
-  const club = Boolean(landscape && !replayBar && viewer && game.players.length >= 2 && game.players.length <= 5
+  const club = Boolean(landscape && !school && !replayBar && viewer && game.players.length >= 2 && game.players.length <= 5
     && variant === 'classic' && (!game.pending || prompt.playerId !== viewer.id) && !over.done && !isSpectator);
   const [focusedSeat, setFocusedSeat] = useState<{ seat: string; turn: number } | null>(null);
   const [openDeed, setOpenDeed] = useState<string | null>(null);
@@ -1665,6 +1666,11 @@ export function GameTableScreen({
 
       </header>
 
+      {club && onOpenSettings && !isMultiplayer && (
+        <button type="button" className="circuit-settings icon-button" aria-label="Match settings"
+          onClick={event => onOpenSettings(event.currentTarget)}><Icon name="gear" /></button>
+      )}
+
       {landscape && replayBar ? replayBar(() => setLogOpen(true)) : null}
 
       {isMultiplayer ? (
@@ -1715,6 +1721,7 @@ export function GameTableScreen({
               {latestEventLine ? <small className={rentResult ? 'rent-result-line' : latestEventLine.againstYou ? 'is-against-you' : ''} aria-live={rentResult ? 'polite' : undefined}>{latestEventLine.text}</small> : null}
             </span>
           </span>
+          {club && <Icon name="clock" />}
         </button>
 
         <div className={`poker-table${desk ? ' is-desk' : ''}`} ref={pokerTableRef}>

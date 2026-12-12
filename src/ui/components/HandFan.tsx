@@ -121,7 +121,7 @@ export function HandFan({
     // A short window, such as a phone on its side, still has to fit the board above the hand.
     const heightLimit = (window.innerHeight * 0.3) / CARD_ASPECT_RATIO;
     const cardWidth = landscape
-      ? (club ? Math.round(Math.min(window.innerHeight * .215, Math.max(59, ((containerWidth || 820) - 32) / count - 3))) : landscapeHandWidth(window.innerHeight))
+      ? (club ? Math.round(Math.min(156, window.innerHeight * .215, Math.max(59, ((containerWidth || 820) - 32) / count - 3))) : landscapeHandWidth(window.innerHeight))
       : Math.round(Math.min(containerWidth > 700 ? 170 : Math.min(118, (containerWidth || 400) * 0.27), heightLimit));
     const width = containerWidth || 400;
     // The outer cards tilt, so they need some margin to stay on screen.

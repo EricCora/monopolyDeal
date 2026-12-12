@@ -2,7 +2,7 @@ import { TurnTimerSlider } from '../components/TurnTimerSlider';
 import type { BotChange } from '../../network/roomFeatures';
 import { TurnOrderCard } from './TurnOrderCard';
 import { Icon } from '../components/icons';
-import { useLandscapePhone } from '../table/useLandscapePhone';
+import { useLandscapePhone, useWideCircuit } from '../table/useLandscapePhone';
 import { loadTurnRooms } from '../../persistence/turnRooms';
 import { isTurnRoomCode } from '../../network/roomRouting';
 import { releaseExperience } from '../releaseExperience';
@@ -336,7 +336,8 @@ export function MultiplayerScreen({
   onBack,
 }: MultiplayerScreenProps) {
   const { friendsHub } = releaseExperience;
-  const landscapePhone = useLandscapePhone();
+  const wide = useWideCircuit();
+  const landscapePhone = useLandscapePhone() || wide;
   const [roomDetail, setRoomDetail] = useState<string | null>(null);
   const unifiedEntry = friendsHub && !session;
   const roomIsTurnBased = roomView?.turnBased ?? (session ? isTurnRoomCode(session.roomCode) : false);

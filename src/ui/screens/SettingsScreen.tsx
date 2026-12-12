@@ -1,4 +1,4 @@
-import { useLandscapePhone } from '../table/useLandscapePhone';
+import { useLandscapePhone, useWideCircuit } from '../table/useLandscapePhone';
 import { useState } from 'react';
 import type { UiPreferencesV1 } from '../../persistence/storage';
 import { CardView } from '../components/CardView';
@@ -61,7 +61,8 @@ export function SettingsScreen({
   onClearStatsData,
   onBack,
 }: SettingsScreenProps) {
-  const landscape = useLandscapePhone();
+  const wide = useWideCircuit();
+  const landscape = useLandscapePhone() || wide;
   const [page, setPage] = useState('Appearance');
   const tables = tableStyleOptions(unlockProgress);
   const backs = cardBackOptions(unlockProgress);

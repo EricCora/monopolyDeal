@@ -2414,6 +2414,7 @@ function App() {
 
       {screen === 'home' ? (
         <HomeScreen
+          tableStyle={uiPreferences.tableStyle}
           error={error}
           showDailyChallenge={uiPreferences.experimental.dailyChallenges}
           dailyChallenge={displayedDaily}

@@ -184,6 +184,16 @@ describe('ui preferences storage', () => {
     localStorage.clear();
   });
 
+  it('defaults to Carbon, preserving existing tables and card backs', () => {
+    expect(loadUiPreferences().tableStyle).toBe('carbon');
+    for (const tableStyle of ['premium_tabletop', 'harbor', 'midnight_vault', 'nonsense']) {
+      localStorage.setItem('monopolyDeal.uiPreferences.v1', JSON.stringify({ version: 1, tableStyle, cardBack: 'forest_green' }));
+      expect(loadUiPreferences()).toMatchObject({
+        tableStyle: tableStyle === 'nonsense' ? 'carbon' : tableStyle, cardBack: 'forest_green',
+      });
+    }
+  });
+
   it('backfills new preference fields for legacy v1 payloads', () => {
     localStorage.setItem(
       'monopolyDeal.uiPreferences.v1',
@@ -199,7 +209,7 @@ describe('ui preferences storage', () => {
       version: 1,
       reducedEffects: true,
       tableDensity: 'compact',
-      tableStyle: 'premium_tabletop',
+      tableStyle: 'carbon',
       textScale: 'large',
       confirmRiskyActions: true,
       showRulesDrawerHints: true,
@@ -244,7 +254,7 @@ describe('ui preferences storage', () => {
       version: 1,
       reducedEffects: true,
       tableDensity: 'cozy',
-      tableStyle: 'premium_tabletop',
+      tableStyle: 'carbon',
       textScale: 'normal',
       confirmRiskyActions: true,
       showRulesDrawerHints: true,

@@ -2606,7 +2606,7 @@ describe('App', () => {
   it('keeps experimental settings collapsed by default and applies table style class changes', () => {
     render(<App />);
 
-    expect(document.querySelector('.game-shell')).toHaveClass('table-style-premium-tabletop');
+    expect(document.querySelector('.game-shell')).toHaveClass('table-style-carbon');
     fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
     const accordion = screen.getByRole('button', { name: /experimental features/i });
     expect(accordion).toHaveAttribute('aria-expanded', 'false');

@@ -10,9 +10,9 @@ import { cardBackOptions, newlyUnlocked, tableStyleOptions } from '../ui/unlocka
 const NEW_PLAYER = { wins: 0, actions: 0, quickWins: 0 };
 
 describe('appearance is independent of gameplay progress', () => {
-  it('offers all six tables and five backs on first launch', () => {
+  it('offers all eight tables and five backs on first launch', () => {
     expect(tableStyleOptions(NEW_PLAYER).filter(item => item.unlocked).map(item => item.value)).toEqual([
-      'premium_tabletop', 'classic_green', 'neon_arcade', 'sunset_lounge', 'royal_velvet', 'midnight_vault',
+      'carbon', 'harbor', 'premium_tabletop', 'classic_green', 'neon_arcade', 'sunset_lounge', 'royal_velvet', 'midnight_vault',
     ]);
     expect(cardBackOptions(NEW_PLAYER).filter(item => item.unlocked).map(item => item.value)).toEqual([
       'classic_red', 'ocean_blue', 'forest_green', 'midnight_gold', 'neon_grid',

@@ -19,7 +19,7 @@ interface Props {
  * highest rent from another lane of the same color. Tap to see its full stack. */
 export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, laneClass }: Props) {
   const lanes = boardLanes(player, 'classic');
-  if (lanes.length > 4) lanes.sort((a, b) => Number(b.isComplete) - Number(a.isComplete));
+  lanes.sort((a, b) => Number(b.isComplete) - Number(a.isComplete));
   const rail = useRef<HTMLDivElement>(null);
   // iOS hides the scroll bar until a gesture starts. Expose the direction(s)
   // in which the rail has more cards, without shrinking individual targets.
