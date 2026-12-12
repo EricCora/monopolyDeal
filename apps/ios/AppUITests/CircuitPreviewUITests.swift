@@ -44,9 +44,17 @@ final class CircuitPreviewUITests: XCTestCase {
             choose(2)
             XCTAssertTrue(ada.waitForExistence(timeout: 5))
             ada.tap()
-            XCTAssertTrue(app.staticTexts["Take a property from Ada."].waitForExistence(timeout: 10))
+            let prompt = elements.matching(NSPredicate(format: "label CONTAINS %@", "Take a property from Ada.")).firstMatch
+            XCTAssertTrue(prompt.waitForExistence(timeout: 10))
             XCTAssertTrue(app.buttons["prompt.0"].isHittable)
             XCTAssertTrue(app.buttons["prompt.1"].isHittable)
+            let labels = [app.buttons["prompt.0"].label, app.buttons["prompt.1"].label]
+            XCTAssertTrue(labels.contains { $0.contains("Dark Blue") }, "\(labels)")
+            XCTAssertTrue(labels.contains { $0.contains("Yellow") }, "\(labels)")
+            let pick = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            pick.name = "Sly-Deal-\(seats)-Ada-properties"
+            pick.lifetime = .keepAlways
+            add(pick)
         }
     }
 

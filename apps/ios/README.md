@@ -20,7 +20,8 @@ In a live landscape match, tap a rival to see their holdings, then tap You to re
 When collecting targeted rent, tap the requested payer instead. A hand tap previews
 the legal plays on the right, even when there is only one. Tap another card to
 switch, or tap the selected card or board to cancel. Only an explicit choice plays
-the card. A long list scrolls in place. Follow-up prompts, Table School, replay
+the card. Targeted cards place Bank beside the title and multiple eligible rivals
+below it. A long list of other choices scrolls in place. Follow-up prompts, Table School, replay
 and iPad keep their own controls.
 
 ## Check it on a real device

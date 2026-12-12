@@ -2,6 +2,14 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-12: Make all player targets visible in the iPhone dock
+
+A live-room bar left the last Sly Deal target below the visible list. Keep Bank
+and up to four uniquely targeted options in a compact grid, each at least 44 pt
+high. Preserve action order, target IDs and risk badges; use the server's legal
+actions rather than inferring targets from the displayed set counts. Other long
+lists still scroll, now with an explicit count and cue. No rule changes.
+
 ## 2026-12-12 | Share verification and use free overflow on published code
 
 Separate worktrees used to repeat an identical gate and then wait behind the same simulator. A live claim now identifies the attempt by revision, environment, rules, base, selection and local constraint. Reuse a completed hosted pass only within its own evidence store. Explicit local runs, watcher deferrals and work in progress stay on the Mac.
