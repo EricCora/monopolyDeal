@@ -9,23 +9,26 @@ import { cardBackOptions, newlyUnlocked, tableStyleOptions } from '../ui/unlocka
 
 const NEW_PLAYER = { wins: 0, actions: 0, quickWins: 0 };
 
-describe('unlockables', () => {
-  it('keeps the original three table styles free', () => {
-    const free = tableStyleOptions(NEW_PLAYER).filter((option) => option.unlocked).map((option) => option.value);
-    expect(free).toEqual(['premium_tabletop', 'classic_green', 'neon_arcade']);
-    expect(cardBackOptions(NEW_PLAYER).filter((option) => option.unlocked).map((option) => option.value)).toEqual(['classic_red']);
+describe('appearance is independent of gameplay progress', () => {
+  it('offers all six tables and five backs on first launch', () => {
+    expect(tableStyleOptions(NEW_PLAYER).filter(item => item.unlocked).map(item => item.value)).toEqual([
+      'premium_tabletop', 'classic_green', 'neon_arcade', 'sunset_lounge', 'royal_velvet', 'midnight_vault',
+    ]);
+    expect(cardBackOptions(NEW_PLAYER).filter(item => item.unlocked).map(item => item.value)).toEqual([
+      'classic_red', 'ocean_blue', 'forest_green', 'midnight_gold', 'neon_grid',
+    ]);
   });
 
-  it('says what a locked item needs, and unlocks it once earned', () => {
-    const locked = tableStyleOptions(NEW_PLAYER).find((option) => option.value === 'midnight_vault');
-    expect(locked?.needs).toBe('Win 10 games');
-    const earned = tableStyleOptions({ wins: 10, actions: 0, quickWins: 0 }).find((option) => option.value === 'midnight_vault');
-    expect(earned?.unlocked).toBe(true);
+  it('never asks for a milestone to preview or change a cosmetic', () => {
+    const next = { wins: 10, actions: 100, quickWins: 1 };
+    expect(tableStyleOptions(NEW_PLAYER)).toEqual(tableStyleOptions(next));
+    expect(cardBackOptions(NEW_PLAYER)).toEqual(cardBackOptions(next));
+    expect([...tableStyleOptions(next), ...cardBackOptions(next)].every(item => !item.needs)).toBe(true);
   });
 
-  it('names only what this game just earned', () => {
-    expect(newlyUnlocked(NEW_PLAYER, { wins: 1, actions: 3, quickWins: 0 })).toEqual(['Sunset Lounge table style', 'Ocean Blue card back']);
-    expect(newlyUnlocked({ wins: 1, actions: 3, quickWins: 0 }, { wins: 2, actions: 6, quickWins: 0 })).toEqual([]);
+  it('does not announce existing styles as newly earned', () => {
+    expect(newlyUnlocked(NEW_PLAYER, { wins: 1, actions: 3, quickWins: 0 })).toEqual([]);
+    expect(newlyUnlocked(NEW_PLAYER, { wins: 10, actions: 100, quickWins: 1 })).toEqual([]);
   });
 });
 

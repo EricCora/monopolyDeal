@@ -39,25 +39,22 @@ final class UnlockablesAndReplayTests: XCTestCase {
         return (log, state)
     }
 
-    func testTheOriginalStylesStayFree() {
+    func testEveryStyleIsAvailableBeforePlaying() {
         let fresh = counters()
-        XCTAssertEqual(TableTheme.allCases.filter { $0.isUnlocked(fresh) }, [.premium_tabletop, .classic_green, .neon_arcade])
-        XCTAssertEqual(CardBackStyle.allCases.filter { $0.isUnlocked(fresh) }, [.classic_red])
+        XCTAssertEqual(TableTheme.allCases.filter { $0.isUnlocked(fresh) }, TableTheme.allCases)
+        XCTAssertEqual(CardBackStyle.allCases.filter { $0.isUnlocked(fresh) }, CardBackStyle.allCases)
     }
 
-    func testEachRuleMatchesTheWeb() {
-        XCTAssertTrue(TableTheme.sunset_lounge.isUnlocked(counters(wins: 1)))
-        XCTAssertTrue(TableTheme.royal_velvet.isUnlocked(counters(actions: 100)))
-        XCTAssertFalse(TableTheme.royal_velvet.isUnlocked(counters(actions: 99)))
-        XCTAssertTrue(TableTheme.midnight_vault.isUnlocked(counters(wins: 10)))
-        XCTAssertTrue(CardBackStyle.forest_green.isUnlocked(counters(wins: 5)))
-        XCTAssertTrue(CardBackStyle.neon_grid.isUnlocked(counters(quickWins: 1)))
-        XCTAssertTrue(CardBackStyle.midnight_gold.isUnlocked(counters(wins: 10)))
+    func testThemesStayAvailableRegardlessOfProgress() {
+        for progress in [counters(wins: 1), counters(actions: 99), counters(wins: 10, actions: 100, quickWins: 1)] {
+            XCTAssertTrue(TableTheme.allCases.allSatisfy { $0.isUnlocked(progress) })
+            XCTAssertTrue(CardBackStyle.allCases.allSatisfy { $0.isUnlocked(progress) })
+        }
     }
 
-    func testOnlyWhatThisGameEarnedIsNamed() {
-        XCTAssertEqual(Unlockables.newlyUnlocked(before: counters(), after: counters(wins: 1, actions: 3)), ["Sunset Lounge table style", "Ocean Blue card back"])
-        XCTAssertEqual(Unlockables.newlyUnlocked(before: counters(wins: 1), after: counters(wins: 2)), [])
+    func testAlreadyAvailableStylesAreNotAnnouncedAtGameEnd() {
+        XCTAssertEqual(Unlockables.newlyUnlocked(before: counters(), after: counters(wins: 1, actions: 3)), [])
+        XCTAssertEqual(Unlockables.newlyUnlocked(before: counters(), after: counters(wins: 10, actions: 100, quickWins: 1)), [])
     }
 
     func testPreferencesWithoutACardBackStillLoad() throws {
