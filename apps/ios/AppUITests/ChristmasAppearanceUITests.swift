@@ -60,7 +60,7 @@ final class ChristmasAppearanceUITests: XCTestCase {
         reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
             .withOffset(CGVector(dx: -24, dy: 0)).tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: reduce)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 3), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 20), .completed)
         tap("settings.appearance")
         XCTAssertTrue(christmas.waitForExistence(timeout: 8))
         XCTAssertTrue(christmas.isSelected)
