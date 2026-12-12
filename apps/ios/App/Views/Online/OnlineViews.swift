@@ -596,11 +596,23 @@ struct RoomLobbyView: View {
 
     private func roster(_ view: RoomView) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                CircuitHeading(text: "Players · \(view.players.count) of 5", tint: colors.accent)
-                if view.isHost && !view.started && view.players.count < 5 {
-                    addBot(view).frame(width: 134)
+            let heading = CircuitHeading(text: "Players · \(view.players.count) of 5", tint: colors.accent)
+            if view.isHost && !view.started && view.players.count < 5 {
+                let button = addBot(view).buttonStyle(RosterButtonStyle(tint: colors.accent))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        heading.fixedSize()
+                        Spacer(minLength: 0)
+                        button.fixedSize()
+                    }
+                    // Let large text use the whole row instead of squeezing either label.
+                    VStack(alignment: .leading, spacing: 4) {
+                        heading
+                        button
+                    }
                 }
+            } else {
+                heading
             }
             if view.isHost && !view.started {
                 let players = turnOrderShown(view.players, pending: pendingOrder)
@@ -815,7 +827,25 @@ struct RoomLobbyView: View {
                 .accessibilityLabel("Remove \(bot.name)")
             }
         }
-        if view.started || view.players.count >= 5 { addBot(view) }
+        if view.started || view.players.count >= 5 {
+            addBot(view).buttonStyle(CircuitButtonStyle(colors: colors))
+        }
+    }
+
+    /// Compact styling with at least 44 points of tappable height.
+    private struct RosterButtonStyle: ButtonStyle {
+        let tint: Color
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(tint.opacity(configuration.isPressed ? 0.25 : 0.12), in: RoundedRectangle(cornerRadius: 14))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
     }
 
     private func addBot(_ view: RoomView) -> some View {
@@ -824,7 +854,6 @@ struct RoomLobbyView: View {
         } label: {
             Label("Add a Bot", systemImage: "plus.circle.fill")
         }
-        .buttonStyle(CircuitButtonStyle(colors: colors))
         .disabled(view.players.count >= 5)
         .accessibilityIdentifier("room.addBot")
     }
