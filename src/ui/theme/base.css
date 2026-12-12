@@ -1,15 +1,15 @@
 /* Tokens, the table surface and shared controls. Mirrors apps/ios/App/Design/Theme.swift. */
 
 :root {
-  --paper: #fbf7ec;
-  --paper-shade: #efe7d2;
-  --ink: #14202f;
-  --gold: #f2c54f;
-  --gold-deep: #b9872a;
+  --paper: #fff9e9;
+  --paper-shade: #f2e8d3;
+  --ink: #10223b;
+  --gold: #ffce63;
+  --gold-deep: #c27532;
   --danger: #e5484d;
   --success: #30b47f;
-  --navy: #101b2d;
-  --solid-panel: #1b2a41;
+  --navy: #08172e;
+  --solid-panel: #152d4a;
   --accent: var(--gold);
 
   --soft-85: rgba(255, 255, 255, 0.85);
@@ -18,8 +18,8 @@
   --soft-50: rgba(255, 255, 255, 0.5);
   --hairline: rgba(255, 255, 255, 0.14);
 
-  --glass-bg: rgba(255, 255, 255, 0.075);
-  --glass-edge: rgba(255, 255, 255, 0.16);
+  --glass-bg: rgba(20, 48, 77, 0.88);
+  --glass-edge: rgba(159, 217, 230, 0.3);
   --glass-blur: blur(22px) saturate(115%);
 
   --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
@@ -62,13 +62,13 @@ body {
 
 /* The table surface: a mesh gradient, felt speckle and a vignette. */
 .game-shell {
-  --mesh-0: #0d1726; --mesh-1: #14283f; --mesh-2: #0e1b2e;
-  --mesh-3: #123246; --mesh-4: #17495a; --mesh-5: #12314a;
-  --mesh-6: #0a1320; --mesh-7: #10283a; --mesh-8: #09121f;
-  --felt-opacity: 0.12;
+  --mesh-0: #101b3c; --mesh-1: #142f51; --mesh-2: #142040;
+  --mesh-3: #0f3650; --mesh-4: #155161; --mesh-5: #112f52;
+  --mesh-6: #08132a; --mesh-7: #102645; --mesh-8: #080e26;
+  --felt-opacity: 0.055;
   --accent: var(--gold);
   /* The poker table's felt, lightest in the middle. Mirrors TableTheme.feltColors. */
-  --felt-0: #2b5c4a; --felt-1: #1d4537; --felt-2: #14332a;
+  --felt-0: #167677; --felt-1: #10545d; --felt-2: #0a3748;
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;

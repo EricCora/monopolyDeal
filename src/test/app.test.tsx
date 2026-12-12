@@ -104,10 +104,12 @@ const GROWTH_METRICS_KEY = 'monopolyDeal.growthMetrics.v1';
 const UI_PREFERENCES_KEY = 'monopolyDeal.uiPreferences.v1';
 const SAVED_GAMES_KEY = 'monopolyDeal.savedGames.v1';
 
-vi.mock('../engine', () => {
+vi.mock('../engine', async importOriginal => {
+  const { getRentAmount } = await importOriginal<typeof import('../engine')>();
   const clone = () => structuredClone(baseState);
 
   return {
+    getRentAmount,
     createGame: mockedCreateGame.mockImplementation(() => clone()),
     getNextPrompt: mockedGetNextPrompt.mockImplementation(() => ({ playerId: 'p1', text: 'Alpha turn', kind: 'main' })),
     getSetCompletionCount: vi.fn(() => 0),
@@ -2606,7 +2608,7 @@ describe('App', () => {
   it('keeps experimental settings collapsed by default and applies table style class changes', () => {
     render(<App />);
 
-    expect(document.querySelector('.game-shell')).toHaveClass('table-style-premium-tabletop');
+    expect(document.querySelector('.game-shell')).toHaveClass('table-style-carbon');
     fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
     const accordion = screen.getByRole('button', { name: /experimental features/i });
     expect(accordion).toHaveAttribute('aria-expanded', 'false');

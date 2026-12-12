@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var titleRight: CGFloat = 38
+    @ScaledMetric(relativeTo: .largeTitle) private var titleBottom: CGFloat = 17
     @State private var practiceOptions = false
     @State private var showRules = false
 
@@ -19,28 +21,28 @@ struct HomeView: View {
             TableBackground(style: style)
             GeometryReader { geometry in
                 ScrollView {
-                    VStack(spacing: 10) {
-                        if polishHome {
-                            HomeWordmark(accent: style.accent)
-                                .padding(.vertical, 5)
-                            playButtons
-                            resumeRoomRow
-                            preview(panel)
+                    let wide = polishHome && geometry.size.width >= 660 && !typeSize.isAccessibilitySize
+                    Group {
+                        if wide {
+                            HStack(spacing: 24) {
+                                VStack(spacing: 10) {
+                                    HomeWordmark(accent: style.accent, compact: geometry.size.height < 550)
+                                    playButtons
+                                    resumeRoomRow
+                                    modeList(panel)
+                                    utilityRow
+                                }
+                                .frame(maxWidth: .infinity)
+                                preview(panel)
+                                    .frame(maxWidth: .infinity)
+                            }
                         } else {
-                            Spacer(minLength: 0)
-                            hero(panel)
-                            Spacer(minLength: 0)
-                            playButtons
+                            circuitHome(panel, tall: geometry.size.height > 740)
                         }
-                        modeList(panel)
-                        if polishHome { Spacer(minLength: 0) }
-                        utilityRow
-                            .padding(.top, 8)
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
-                    .frame(maxWidth: 560)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: wide ? 1020 : 560)
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -51,14 +53,112 @@ struct HomeView: View {
         .sheet(isPresented: $showRules) { RulesView() }
     }
 
-    // MARK: Top
+    // MARK: Home
 
-    private func hero(_ panel: HomePanel) -> some View {
-        VStack(spacing: 16) {
-            HomeWordmark(accent: style.accent)
-            preview(panel)
+    private var colors: CircuitPalette { style.circuit }
+
+    private func circuitHome(_ panel: HomePanel, tall: Bool) -> some View {
+        VStack(spacing: tall ? 15 : 10) {
+            let masthead = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 12))
+            masthead {
+                VStack(alignment: .leading, spacing: -5) {
+                    Text("MONOPOLY")
+                        .font(.system(.caption, design: .rounded, weight: .black))
+                        .tracking(3.2).foregroundStyle(colors.accent)
+                    Text("DEAL").italic()
+                        .font(.system(.largeTitle, design: .rounded, weight: .black))
+                        .tracking(-1.4).foregroundStyle(colors.text)
+                        .scaleEffect(48.0 / 34, anchor: .topLeading)
+                        .padding(.trailing, titleRight)
+                        .padding(.bottom, titleBottom)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Monopoly Deal")
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("home.wordmark")
+                if !typeSize.isAccessibilitySize { Spacer() }
+                Button { app.path.append(.settings) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "paintpalette.fill")
+                        Text(style.label).font(.system(.footnote, design: .rounded, weight: .bold))
+                    }
+                    .foregroundStyle(colors.accent)
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(colors.seat, in: Capsule())
+                }
+                .accessibilityLabel("Table appearance: \(style.label)")
+                .accessibilityIdentifier("home.appearance")
+            }
+            if case let .deal(_, hand, turns) = panel {
+                Button { app.startDailyChallenge() } label: {
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text("DAILY DEAL").tracking(1.4)
+                            Spacer()
+                            Text(Date.now, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                        }
+                        .font(.system(.caption, design: .rounded, weight: .heavy))
+                        .foregroundStyle(colors.text)
+                        HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion || app.preferences.reducedEffects,
+                                      fitsCompactWidth: true)
+                            .padding(.top, 7)
+                        HStack {
+                            Text("Win within \(turns) turns")
+                                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                .foregroundStyle(colors.text)
+                            Spacer()
+                            Label("Play this hand", systemImage: "arrow.up.right")
+                                .font(.system(.footnote, design: .rounded, weight: .heavy))
+                                .foregroundStyle(colors.accent)
+                        }
+                    }
+                    .padding(.vertical, tall ? 19 : 12)
+                    .padding(.horizontal, 16)
+                    .background(CircuitMat(colors: colors))
+                    .contentShape(RoundedRectangle(cornerRadius: 21))
+                    .accessibilityElement(children: .ignore)
+                }
+                .buttonStyle(HomePressStyle())
+                .accessibilityLabel("Play this hand: Daily Challenge. \(dailyDetail)")
+                .accessibilityValue(hand.map {Engine.cardLabel($0, .classic)}.joined(separator: ", "))
+                .accessibilityIdentifier("home.playDeal")
+            } else {
+                preview(panel)
+            }
+            resumeRoomRow
+            if let active = app.activeGame {
+                Button { app.resumeActive() } label: {
+                    CircuitEntry(title: "Continue Game", detail: "\(active.gameState.resolvedVariant.label) · \(active.gameState.players.count) players · Turn \(active.gameState.turnCount)",
+                                 symbol: "play.fill", colors: colors, primary: true)
+                }
+                .buttonStyle(CircuitButtonStyle(colors: colors, primary: true))
+                .accessibilityIdentifier("home.continue")
+            }
+            VStack(spacing: 9) {
+                Button { app.path.append(.setup) } label: {
+                    CircuitEntry(title: "New Game", detail: "Pass & Play · 2–5 players", symbol: "rectangle.stack.fill",
+                                 colors: colors, primary: app.activeGame == nil)
+                }
+                .buttonStyle(CircuitButtonStyle(colors: colors, primary: app.activeGame == nil))
+                .accessibilityIdentifier("home.newGame")
+                Button { app.path.append(.online) } label: {
+                    CircuitEntry(title: "Play with friends", detail: "Online or Nearby", symbol: "person.2.fill", colors: colors)
+                }
+                .buttonStyle(CircuitButtonStyle(colors: colors))
+                .accessibilityIdentifier("home.online")
+                practiceRow
+                Button { app.path.append(.school) } label: {
+                    CircuitEntry(title: "Table School", detail: "Practice a decision", symbol: "book", colors: colors)
+                }
+                .buttonStyle(CircuitButtonStyle(colors: colors))
+                .accessibilityIdentifier("home.school")
+                if case .deal = panel { EmptyView() } else { dailyRow(app.dailyChallenge) }
+            }
+            Divider().padding(.top, 3)
+            utilityRow
         }
-        .padding(.bottom, 6)
     }
 
     private func preview(_ panel: HomePanel) -> some View {
@@ -177,7 +277,8 @@ struct HomeView: View {
             .foregroundStyle(Palette.ink)
             .background(
                 shape
-                    .fill(LinearGradient(colors: [Palette.gold, Palette.gold.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                    .fill(Palette.gold)
+                    .shadow(color: Palette.goldDeep, radius: 0, y: 3)
                     .shadow(color: .black.opacity(0.3), radius: 11, y: 8)
             )
             .overlay(shape.strokeBorder(.white.opacity(0.35), lineWidth: 1))
@@ -231,9 +332,9 @@ struct HomeView: View {
         Button {
             practiceOptions = true
         } label: {
-            HomeRow(title: "Practice", detail: "Play against a bot", icon: "cpu", accent: style.accent)
+            CircuitEntry(title: "Practice", detail: "Classic or No Mercy · vs. bot", symbol: "cpu", colors: colors)
         }
-        .buttonStyle(HomePressStyle())
+        .buttonStyle(CircuitButtonStyle(colors: colors))
         .accessibilityIdentifier("home.practice")
         .confirmationDialog("Practice Against a Bot", isPresented: $practiceOptions, titleVisibility: .visible) {
             Button("Classic, Easy") { app.startPractice() }
@@ -319,7 +420,7 @@ struct HomeView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(SoftWhite(0.85))
+            .foregroundStyle(colors.secondary)
             .frame(maxWidth: .infinity, minHeight: 52)
             .contentShape(Rectangle())
         }
@@ -418,7 +519,7 @@ struct SetupView: View {
                     } label: {
                         Label("Deal the Cards", systemImage: "suit.spade.fill")
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(CircuitButtonStyle(colors: app.preferences.tableStyle.circuit, primary: true))
                     .accessibilityIdentifier("setup.start")
                 }
                 .padding(18)
@@ -748,28 +849,6 @@ struct SettingsView: View {
         self.duringGame = duringGame
     }
 
-    private var counters: AchievementState.Counters { app.achievements.counters }
-
-    private func unlockableRow(_ label: String, unlocked: Bool, needs: String?, selected: Bool, choose: @escaping () -> Void) -> some View {
-        Button(action: choose) {
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(label).foregroundStyle(unlocked ? Color.white : Color.white.opacity(0.55))
-                    if !unlocked, let needs {
-                        Text(needs).font(.caption).foregroundStyle(SoftWhite(0.6))
-                    }
-                }
-                Spacer()
-                if selected {
-                    Image(systemName: "checkmark").foregroundStyle(Palette.gold).accessibilityLabel("Selected")
-                } else if !unlocked {
-                    Image(systemName: "lock.fill").foregroundStyle(SoftWhite(0.55)).accessibilityLabel("Locked")
-                }
-            }
-        }
-        .disabled(!unlocked)
-    }
-
     private func sendFeedback() {
         var parts = URLComponents()
         parts.scheme = "mailto"
@@ -800,19 +879,33 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var app = app
         Form {
-            if duringGame { quickPreferences }
-            Section("Table Style") {
-                ForEach(TableTheme.allCases, id: \.self) { style in
-                    unlockableRow(style.label, unlocked: style.isUnlocked(counters), needs: style.unlockRule?.needs, selected: app.preferences.tableStyle == style) {
-                        app.preferences.tableStyle = style
+            if duringGame {
+                Section {
+                    NavigationLink {
+                        ScrollView {
+                            CircuitAppearance().padding(16)
+                            Text("Only your view changes. The game continues.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .background(TableBackground(style: app.preferences.tableStyle))
+                        .navigationTitle("Appearance")
+                        .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        HStack {
+                            Label("Appearance", systemImage: "paintpalette.fill")
+                            Spacer()
+                            Text(app.preferences.tableStyle.label).foregroundStyle(app.preferences.tableStyle.accent)
+                        }
                     }
+                    .accessibilityIdentifier("settings.appearance")
                 }
-            }
-            Section("Card Back") {
-                ForEach(CardBackStyle.allCases, id: \.self) { back in
-                    unlockableRow(back.label, unlocked: back.isUnlocked(counters), needs: back.unlockRule?.needs, selected: app.preferences.cardBack == back) {
-                        app.preferences.cardBack = back
-                    }
+                quickPreferences
+            } else {
+                Section {
+                    CircuitAppearance()
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
             if !duringGame { quickPreferences }
@@ -855,6 +948,7 @@ struct SettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .tint(app.preferences.tableStyle.accent)
         .background(TableBackground(style: app.preferences.tableStyle))
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)

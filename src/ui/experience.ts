@@ -1,6 +1,8 @@
 import { DEFAULT_RULESET, type RulesetV1 } from '../engine';
 
 export const TABLE_STYLE_OPTIONS = [
+  { value: 'carbon', label: 'Carbon' },
+  { value: 'harbor', label: 'Harbor' },
   { value: 'premium_tabletop', label: 'Premium Tabletop' },
   { value: 'classic_green', label: 'Classic Felt' },
   { value: 'neon_arcade', label: 'Neon Arcade' },
@@ -11,7 +13,7 @@ export const TABLE_STYLE_OPTIONS = [
 
 export type TableStylePreset = typeof TABLE_STYLE_OPTIONS[number]['value'];
 
-export const DEFAULT_TABLE_STYLE: TableStylePreset = 'premium_tabletop';
+export const DEFAULT_TABLE_STYLE: TableStylePreset = 'carbon';
 
 export function normalizeTableStyle(input: unknown): TableStylePreset {
   if (typeof input !== 'string') return DEFAULT_TABLE_STYLE;

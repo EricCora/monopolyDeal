@@ -33,10 +33,12 @@ private struct RecoverableSavedSlots: Decodable {
 }
 
 public enum TableTheme: String, Codable, CaseIterable, Hashable, Sendable {
-    case premium_tabletop, classic_green, neon_arcade, sunset_lounge, royal_velvet, midnight_vault
+    case carbon, harbor, premium_tabletop, classic_green, neon_arcade, sunset_lounge, royal_velvet, midnight_vault
 
     public var label: String {
         switch self {
+        case .carbon: "Carbon"
+        case .harbor: "Harbor"
         case .premium_tabletop: "Premium Tabletop"
         case .classic_green: "Classic Felt"
         case .neon_arcade: "Neon Arcade"
@@ -48,7 +50,7 @@ public enum TableTheme: String, Codable, CaseIterable, Hashable, Sendable {
 }
 
 public struct Preferences: Codable, Hashable, Sendable {
-    public var tableStyle = TableTheme.premium_tabletop
+    public var tableStyle = TableTheme.carbon
     public var cardBack = CardBackStyle.classic_red
     public var reducedEffects = false
     public var confirmRiskyActions = true
@@ -73,7 +75,7 @@ public struct Preferences: Codable, Hashable, Sendable {
     /// Every field falls back to its default, so a newer build can add settings freely.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        tableStyle = (try? c.decodeIfPresent(TableTheme.self, forKey: .tableStyle)) ?? .premium_tabletop
+        tableStyle = (try? c.decodeIfPresent(TableTheme.self, forKey: .tableStyle)) ?? .carbon
         cardBack = (try? c.decodeIfPresent(CardBackStyle.self, forKey: .cardBack)) ?? .classic_red
         reducedEffects = (try? c.decodeIfPresent(Bool.self, forKey: .reducedEffects)) ?? false
         confirmRiskyActions = (try? c.decodeIfPresent(Bool.self, forKey: .confirmRiskyActions)) ?? true

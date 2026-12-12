@@ -164,6 +164,31 @@ describe('UI polish items 4, 6, and 7', () => {
     expect(onChoose).toHaveBeenCalledWith('steal');
   });
 
+  it('shows the card effect alongside the bank choice without changing keyboard order', () => {
+    const game = createGame({ seed: 3, players: [{ id: 'p1', name: 'Ann' }, { id: 'p2', name: 'Bo' }] });
+    const onRunAction = vi.fn();
+    const cardId = 'pass_go#3';
+    const play = { type: 'play_action' as const, playerId: 'p1', cardId };
+    render(
+      <GameTableScreen
+        {...makeBaseTableProps(game)}
+        onRunAction={onRunAction}
+        chooser={{
+          cardId,
+          cardLabel: 'Pass Go',
+          variants: [
+            { id: 'bank', label: 'Bank as $1', action: { type: 'play_to_bank', playerId: 'p1', cardId } },
+            { id: 'play', label: 'Play Pass Go', action: play },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Bank as \$1/ })).not.toHaveTextContent('Draw 2 extra cards.');
+    expect(screen.getByRole('button', { name: /Play Pass Go/ })).toHaveTextContent('Draw 2 extra cards.');
+    fireEvent.keyDown(document, { key: '2' });
+    expect(onRunAction).toHaveBeenCalledWith(play, expect.anything(), { skipConfirmation: true });
+  });
+
   it('passes skipConfirmation when choosing from PlayChooser in GameTableScreen', () => {
     const game = createGame({ seed: 2, players: [{ id: 'p1', name: 'Ann' }, { id: 'p2', name: 'Bo' }] });
     const base = makeBaseTableProps(game);

@@ -15,15 +15,16 @@ extension Color {
 }
 
 enum Palette {
-    static let paper = Color(hex: 0xFBF7EC)
-    static let paperShade = Color(hex: 0xEFE7D2)
-    static let ink = Color(hex: 0x14202F)
-    static let gold = Color(hex: 0xF2C54F)
-    static let goldDeep = Color(hex: 0xB9872A)
+    static let mint = Color(hex: 0x86E8D4)
+    static let paper = Color(hex: 0xFFF9E9)
+    static let paperShade = Color(hex: 0xF2E8D3)
+    static let ink = Color(hex: 0x10223B)
+    static let gold = Color(hex: 0xFFCE63)
+    static let goldDeep = Color(hex: 0xC27532)
     static let danger = Color(hex: 0xE5484D)
     static let success = Color(hex: 0x30B47F)
-    static let navy = Color(hex: 0x101B2D)
-    static let solidPanel = Color(hex: 0x1B2A41)
+    static let navy = Color(hex: 0x08172E)
+    static let solidPanel = Color(hex: 0x152D4A)
 }
 
 extension PropertyColor {
@@ -31,11 +32,11 @@ extension PropertyColor {
         switch self {
         case .brown: Color(hex: 0x8A5A33)
         case .light_blue: Color(hex: 0x8FD3F4)
-        case .pink: Color(hex: 0xE2559D)
+        case .pink: Color(hex: 0xB92268)
         case .orange: Color(hex: 0xF2902B)
-        case .red: Color(hex: 0xD92F3B)
+        case .red: Color(hex: 0xC02D40)
         case .yellow: Color(hex: 0xF7D13D)
-        case .green: Color(hex: 0x1FA45C)
+        case .green: Color(hex: 0x11734A)
         case .dark_blue: Color(hex: 0x204FA9)
         case .railroad: Color(hex: 0x2C323B)
         case .utility: Color(hex: 0xB9C7A5)
@@ -51,15 +52,49 @@ extension PropertyColor {
     }
 }
 
+/// Surface and interaction tokens only. Property bands and playable cards keep
+/// their real game colors. The color controls are shared by menus and the table.
+struct CircuitPalette {
+    let background, night, seat, field, highlight, text, secondary, accent, caution: Color
+    static let harbor = Self(
+        background: Color(hex: 0x112C38), night: Color(hex: 0x08171E),
+        seat: Color(hex: 0x173B48), field: Color(hex: 0x1A4D57), highlight: Color(hex: 0x215E66),
+        text: Color(hex: 0xFAFAF1), secondary: Color(hex: 0xBED4D9),
+        accent: Color(hex: 0xA3E9DB), caution: Color(hex: 0xFFCB79)
+    )
+    static let carbon = Self(
+        background: Color(hex: 0x2C292A), night: Color(hex: 0x1A1A1D),
+        seat: Color(hex: 0x373741), field: Color(hex: 0x414451), highlight: Color(hex: 0x555A6F),
+        text: Color(hex: 0xFFF9F0), secondary: Color(hex: 0xD8D4D3),
+        accent: Color(hex: 0xF9CA91), caution: Color(hex: 0xBFCFFF)
+    )
+}
+
 extension TableTheme {
+    var circuit: CircuitPalette {
+        switch self {
+        case .carbon: return .carbon
+        case .harbor: return .harbor
+        default:
+            let colors = feltColors
+            return CircuitPalette(background: colors[1], night: colors[2], seat: colors[1], field: colors[0],
+                                  highlight: colors[1], text: .white, secondary: Color.white.opacity(0.84),
+                                  accent: accent, caution: Color(hex: 0xFFE4A9))
+        }
+    }
+
     /// Nine colors for a 3x3 mesh, top-left to bottom-right.
     var meshColors: [Color] {
         switch self {
+        case .carbon, .harbor:
+            [circuit.background, circuit.seat, circuit.background,
+             circuit.background, circuit.field, circuit.background,
+             circuit.night, circuit.night, circuit.night]
         case .premium_tabletop:
             [
-                Color(hex: 0x0D1726), Color(hex: 0x14283F), Color(hex: 0x0E1B2E),
-                Color(hex: 0x123246), Color(hex: 0x17495A), Color(hex: 0x12314A),
-                Color(hex: 0x0A1320), Color(hex: 0x10283A), Color(hex: 0x09121F),
+                Color(hex: 0x101B3C), Color(hex: 0x142F51), Color(hex: 0x142040),
+                Color(hex: 0x0F3650), Color(hex: 0x155161), Color(hex: 0x112F52),
+                Color(hex: 0x08132A), Color(hex: 0x102645), Color(hex: 0x080E26),
             ]
         case .classic_green:
             [
@@ -97,7 +132,8 @@ extension TableTheme {
     /// The poker table's felt, lightest in the middle.
     var feltColors: [Color] {
         switch self {
-        case .premium_tabletop: [Color(hex: 0x2B5C4A), Color(hex: 0x1D4537), Color(hex: 0x14332A)]
+        case .carbon, .harbor: [circuit.highlight, circuit.seat, circuit.night]
+        case .premium_tabletop: [Color(hex: 0x167677), Color(hex: 0x10545D), Color(hex: 0x0A3748)]
         case .classic_green: [Color(hex: 0x2E7A50), Color(hex: 0x1E5A3A), Color(hex: 0x123D27)]
         case .neon_arcade: [Color(hex: 0x3B1A78), Color(hex: 0x2A115A), Color(hex: 0x170A38)]
         case .sunset_lounge: [Color(hex: 0x8A3A2C), Color(hex: 0x5E2230), Color(hex: 0x3A1424)]
@@ -108,6 +144,7 @@ extension TableTheme {
 
     var accent: Color {
         switch self {
+        case .carbon, .harbor: circuit.accent
         case .premium_tabletop: Palette.gold
         case .classic_green: Color(hex: 0xF4E3A1)
         case .neon_arcade: Color(hex: 0x4DE3FF)
@@ -135,7 +172,7 @@ struct TableBackground: View {
                 colors: style.meshColors
             )
             FeltTexture()
-                .opacity(style == .neon_arcade || style == .midnight_vault ? 0.05 : 0.12)
+                .opacity(style == .neon_arcade || style == .midnight_vault ? 0.05 : 0.055)
                 .blendMode(.overlay)
             RadialGradient(colors: [.clear, .black.opacity(0.45)], center: .center, startRadius: 180, endRadius: 720)
         }
@@ -210,7 +247,7 @@ private struct DealGlass<S: InsettableShape>: ViewModifier {
                 }
                 .overlay(shape.strokeBorder(.white.opacity(contrast == .increased ? 0.8 : 0.22), lineWidth: 1))
         } else {
-            let glass = tint.map { Glass.regular.tint($0) } ?? .regular
+            let glass = Glass.regular.tint(tint ?? Palette.solidPanel.opacity(0.78))
             content.glassEffect(interactive ? glass.interactive() : glass, in: shape)
         }
     }
@@ -240,7 +277,8 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(LinearGradient(colors: [tint, tint.opacity(0.82)], startPoint: .top, endPoint: .bottom))
+                    .fill(tint)
+                    .shadow(color: Palette.ink.opacity(0.72), radius: 0, y: 3)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -278,7 +316,7 @@ struct SectionTitle: View {
         Text(text.uppercased())
             .font(.caption.weight(.heavy))
             .tracking(1.1)
-            .foregroundStyle(SoftWhite(0.62))
+            .foregroundStyle(Palette.mint)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

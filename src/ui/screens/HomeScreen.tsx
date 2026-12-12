@@ -3,11 +3,12 @@ import type { GameVariant } from '../../cards/catalog';
 import type { BotDifficulty } from '../../engine/types';
 import type { HomePanelModel } from '../../stats/homePanel';
 import { Icon, type IconName } from '../components/icons';
-import { getMatchModeDefinition, HOME_PRIMARY_MATCH_MODES } from '../experience';
+import { DEFAULT_TABLE_STYLE, getMatchModeDefinition, HOME_PRIMARY_MATCH_MODES, TABLE_STYLE_OPTIONS, type TableStylePreset } from '../experience';
 import { releaseExperience } from '../releaseExperience';
 import { HomePanel } from './HomePanel';
 
 interface HomeScreenProps {
+  tableStyle?: TableStylePreset;
   error: string | null;
   showDailyChallenge: boolean;
   dailyChallenge: {
@@ -63,6 +64,7 @@ function ModeRow({ icon, title, detail, badge }: { icon: IconName; title: string
 }
 
 export function HomeScreen({
+  tableStyle = DEFAULT_TABLE_STYLE,
   error,
   showDailyChallenge,
   dailyChallenge,
@@ -84,6 +86,7 @@ export function HomeScreen({
   onOpenMultiplayer,
   onOpenRules,
 }: HomeScreenProps) {
+  const tableLabel = TABLE_STYLE_OPTIONS.find(style => style.value === tableStyle)?.label;
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [expiredRoomDeadline, setExpiredRoomDeadline] = useState<number>();
   const roomDeadline = roomResume?.deadlineMs;
@@ -131,10 +134,15 @@ export function HomeScreen({
   return (
     <section className={`home-screen card-enter ${reducedEffects ? 'is-still' : ''} ${homeHierarchy ? 'has-play-hierarchy' : ''}`}>
       <div className="home-hero">
-        <div className="home-wordmark" aria-hidden="true">
-          <span>MONOPOLY</span>
-          <strong>DEAL</strong>
-        </div>
+        <header className="circuit-brand">
+          <div className="home-wordmark" aria-hidden="true">
+            <span>MONOPOLY</span>
+            <strong>DEAL</strong>
+          </div>
+          <button type="button" onClick={onOpenSettings} aria-label={`Table appearance: ${tableLabel}`}>
+            <Icon name="cards" />{tableLabel}
+          </button>
+        </header>
         <h1 className="sr-only" aria-label="Monopoly Deal Local">Monopoly Deal</h1>
         {homeHierarchy ? primaryPlay : null}
         {roomResume && roomDeadline !== expiredRoomDeadline ? (

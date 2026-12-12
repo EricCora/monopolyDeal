@@ -5,7 +5,16 @@ export const LANDSCAPE_PHONE_QUERY = '(orientation: landscape) and (max-height: 
 
 /** Whether the table should use the landscape layout: opponents along the top, a large hand at the bottom. */
 export function useLandscapePhone(): boolean {
-  const query = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(LANDSCAPE_PHONE_QUERY) : null;
+  return useMedia(LANDSCAPE_PHONE_QUERY);
+}
+
+/** Wide web views also have space for the opponent strip and action dock. */
+export function useWideCircuit(): boolean {
+  return useMedia('(orientation: landscape) and (min-width: 900px) and (min-height: 521px)');
+}
+
+function useMedia(media: string): boolean {
+  const query = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(media) : null;
   const [matches, setMatches] = useState(() => query?.matches ?? false);
   useEffect(() => {
     if (!query) return undefined;

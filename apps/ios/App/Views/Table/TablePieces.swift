@@ -100,7 +100,7 @@ struct HandFan: View {
         let count = cards.count
         // The outer cards tilt, so they need some margin to stay on screen.
         let available = width - cardWidth - (isFanned ? 12 : 34)
-        let spacing = count > 1 ? min(cardWidth * (isFanned ? 0.95 : 0.8), available / CGFloat(count - 1)) : 0
+        let spacing = count > 1 ? min(cardWidth * (isFanned ? 1.0 : 0.93), available / CGFloat(count - 1)) : 0
         let total = spacing * CGFloat(max(count - 1, 0))
         return (0..<count).map { (width - total) / 2 + CGFloat($0) * spacing }
     }
@@ -136,10 +136,17 @@ struct HandFan: View {
                 }
             }
             .frame(width: width, height: geometry.size.height)
-            .contentShape(Rectangle())
-            .gesture(HandTouch { phase, location in
-                handleTouch(phase, at: location, width: width, playable: playable)
-            })
+            // A gesture on the card stack itself can make VoiceOver merge the
+            // first card with the entire hand. Keep touch tracking separate
+            // from the individual cards and their existing named actions.
+            .overlay {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(HandTouch { phase, location in
+                        handleTouch(phase, at: location, width: width, playable: playable)
+                    })
+                    .accessibilityHidden(true)
+            }
         }
         .frame(height: cardWidth * CardView.aspect + 8)
         .accessibilityElement(children: .contain)
@@ -700,7 +707,7 @@ struct OpponentSummary: View {
             .padding(scoreboard == nil ? 9 : 6)
             .frame(minHeight: rentChoice == nil ? nil : 44)
             .dealGlass(
-                tint: isPrompted ? Palette.gold.opacity(0.28) : nil,
+                tint: isPrompted ? Palette.gold.opacity(0.28) : Palette.navy.opacity(0.88),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .overlay(
@@ -903,13 +910,36 @@ struct ChooserSheet: View {
     var confirmRisky = false
     var onChoose: (CardOption) -> Void
 
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dismiss) private var dismiss
+
+    private func effect(_ option: CardOption) -> String? {
+        let type = option.legal.action.type
+        guard type == .play_action || type == .play_property,
+              let card = Catalog.lookup(content.cardId, variant) else { return nil }
+        let text = CardText.summary(card)
+        return text.isEmpty ? nil : text
+    }
+
     var body: some View {
-        VStack(spacing: 14) {
-            CardView(cardId: content.cardId, variant: variant, width: 124)
-                .shadow(radius: 8, y: 4)
-                .padding(.top, 18)
-            Text(content.title)
-                .font(.title3.weight(.bold))
+        let short = verticalSizeClass == .compact
+        VStack(spacing: short ? 8 : 14) {
+            HStack(spacing: 16) {
+                CardView(cardId: content.cardId, variant: variant, width: short ? 48 : 86)
+                    .shadow(radius: 6, y: 4)
+                Text(content.title)
+                    .font(.system(.title2, design: .rounded, weight: .black))
+                    .foregroundStyle(Palette.paper)
+                Spacer(minLength: 0)
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title2)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Cancel")
+                .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
             if let note = content.note {
                 Label(note, systemImage: "info.circle")
                     .font(.footnote)
@@ -923,6 +953,8 @@ struct ChooserSheet: View {
                     ForEach(Array(content.options.enumerated()), id: \.element.id) { index, option in
                         let showRisk = confirmRisky && option.legal.requiresConfirmation == true && !option.hidesRiskBadge
                         let isHigh = option.legal.riskLevel == .high
+                        let consequence = effect(option)
+                        let playsCard = consequence != nil
                         Button {
                             onChoose(option)
                         } label: {
@@ -939,20 +971,28 @@ struct ChooserSheet: View {
                                             .background(Capsule().fill((isHigh ? Palette.danger : Palette.gold).opacity(0.24)))
                                     }
                                 }
-                                if let detail = option.detail {
-                                    Text(detail).font(.caption).opacity(0.72)
+                                if let detail = option.detail ?? consequence {
+                                    Text(detail).font(.footnote.weight(.medium)).opacity(0.92)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .padding(.vertical, 2)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .padding(.vertical, 4)
+                            .background(RoundedRectangle(cornerRadius: 14).fill(playsCard ? Color(hex: 0x12525C) : Palette.solidPanel))
+                            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(playsCard ? Palette.mint : .white.opacity(0.24), lineWidth: playsCard ? 2 : 1))
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("chooser.\(index)")
                     }
                 }
                 .padding(.horizontal, 20)
+                .padding(.bottom, 16)
             }
         }
+        .background(Palette.navy.ignoresSafeArea())
     }
 }
 

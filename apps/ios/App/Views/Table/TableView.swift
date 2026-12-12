@@ -22,6 +22,7 @@ struct TableView: View {
     /// table shows only its felt, so the upright layout never flashes. If the turn never comes,
     /// this lapses and the upright table shows rather than an empty one.
     @State private var awaitingTurn = true
+    @State private var tableSize = CGSize.zero
     #if DEBUG
     /// For the UI tests: whether the upright layout showed on a phone before the table turned sideways.
     @State private var turnedSideways = false
@@ -112,6 +113,7 @@ struct TableView: View {
                 }
                 #endif
             }
+            .onChange(of: geometry.size, initial: true) { _, size in tableSize = size }
             // Holding the table still for five seconds switches god mode. See `TableHoldDetector`.
             .background { TableHoldDetector { if school == nil { toggleGodMode() } } }
             .overlay(alignment: .topTrailing) {
@@ -137,9 +139,26 @@ struct TableView: View {
         .animation(tableTransition, value: session.game?.updatedAt)
     }
 
+    /// Live phone play shares a compact board. Review, puzzle and spectator sessions
+    /// keep their own controls and never borrow another player's point of view.
+    private var circuitPlay: Bool {
+        school == nil && !session.isReplay && !session.isSpectating && session.viewer != nil
+    }
+
+    private var useCircuitDock: Bool {
+        guard isLandscape(tableSize), circuitPlay, let chooser = ui.chooser,
+              chooser.note == nil, !chooser.options.isEmpty else { return false }
+        // Long choices, named targets and risk confirmations keep the detailed sheet.
+        let limit = tableSize.height >= 380 && extras == nil ? 3 : 2
+        return chooser.options.count <= limit && chooser.options.allSatisfy {
+            $0.legal.action.targetPlayerId == nil && $0.legal.action.type != .repay_debt
+                && $0.legal.riskLevel != .high
+        }
+    }
+
     private var presentedTable: some View {
         tableSurface
-        .sheet(item: Binding(get: { ui.chooser }, set: { ui.chooser = $0 })) { chooser in
+        .sheet(item: Binding(get: { useCircuitDock ? nil : ui.chooser }, set: { ui.chooser = $0 })) { chooser in
             ChooserSheet(content: chooser, variant: session.variant, confirmRisky: app.preferences.confirmRiskyActions) { option in
                 ui.chooser = nil
                 actions.perform(option.legal.action)
@@ -238,14 +257,24 @@ struct TableView: View {
     @ViewBuilder
     private func tableContent(landscape: Bool, wide: Bool, size: CGSize) -> some View {
         if landscape {
-            landscapeTable
+            if circuitPlay, let game = session.game, let viewer = session.viewer {
+                CircuitTable(
+                    session: session, actions: actions, ui: ui, game: game, viewer: viewer,
+                    title: turnTitle, status: compactStatusText, formula: armedRentLabel ?? rentBreakdown,
+                    event: latestEventText?.text, chooser: useCircuitDock ? ui.chooser : nil,
+                    action: drawAction ?? passAction, endTurnLabel: endTurnLabel, extras: extras,
+                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach
+                ) { menuButton } hand: { width in hand(cardWidth: width, landscape: true) }
                 .onAppear(perform: noteTurnedSideways)
+            } else {
+                landscapeTable.onAppear(perform: noteTurnedSideways)
+            }
         } else {
             portraitTable(wide: wide, handWidth: min(118, size.width * 0.27))
                 .onAppear(perform: noteUprightLayout)
         }
 
-        tableMoments(wide: wide, height: size.height)
+        tableMoments(wide: wide, landscape: landscape, height: size.height)
 
         if !session.isReplay && !rentPayersOnTable {
             PromptPanel(session: session, actions: actions, ui: ui)
@@ -370,7 +399,7 @@ struct TableView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .dealGlass(tint: Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .dealGlass(tint: Palette.ink.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(session.isViewersPrompt ? app.preferences.tableStyle.accent.opacity(0.8) : .clear, lineWidth: 1.5)
@@ -623,7 +652,7 @@ struct TableView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .frame(minHeight: 46)
-            .dealGlass(tint: Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .dealGlass(tint: Palette.ink.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(session.isViewersPrompt ? app.preferences.tableStyle.accent.opacity(0.8) : .clear, lineWidth: 1.5)
@@ -925,7 +954,7 @@ struct TableView: View {
     }
 
     @ViewBuilder
-    private func tableMoments(wide: Bool, height: CGFloat) -> some View {
+    private func tableMoments(wide: Bool, landscape: Bool, height: CGFloat) -> some View {
         VStack(spacing: 0) {
             ZStack {
                 if !responseInFront, let spotlight = ui.spotlight {
@@ -938,6 +967,9 @@ struct TableView: View {
                 }
                 if !responseInFront, ReleaseExperience.cardFeedback, let cue = cardFeedback {
                     CardFeedbackBadge(cue: cue)
+                        // The overlay is centered in the top 70% of the screen. Keep
+                        // set completion above the cards, not over the set just made.
+                        .offset(y: landscape && cue.kind == .complete ? min(0, 34 - height * 0.35) : 0)
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
                         .task(id: cue.id) {
@@ -1137,7 +1169,7 @@ private struct PlaysPips: View {
     }
 }
 
-private struct CoachBubble: View {
+struct CoachBubble: View {
     var hint: CoachHint
     var onClose: () -> Void
 

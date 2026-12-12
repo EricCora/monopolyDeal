@@ -1,0 +1,96 @@
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { tableScoreboard } from './tableScoreboardModel';
+import { getCardDefinition, formatPropertyColor, getSetSize } from '../../cards/catalog';
+import { getRentAmount, getSetCompletionCount, type PlayerState } from '../../engine';
+import { boardLanes, bankTotal, cssColor, type BoardLane } from './boardModel';
+
+interface Props {
+  player: PlayerState;
+  me: boolean;
+  goal: number;
+  status?: string;
+  onOpen: () => void;
+  onBank: () => void;
+  onLane: (lane: BoardLane) => void;
+  laneClass: (color: BoardLane['color']) => string;
+}
+
+/** The face of each deed is its actual, standalone earning power, not the
+ * highest rent from another lane of the same color. Tap to see its full stack. */
+export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, laneClass }: Props) {
+  const lanes = boardLanes(player, 'classic');
+  lanes.sort((a, b) => Number(b.isComplete) - Number(a.isComplete));
+  const rail = useRef<HTMLDivElement>(null);
+  // iOS hides the scroll bar until a gesture starts. Expose the direction(s)
+  // in which the rail has more cards, without shrinking individual targets.
+  useEffect(() => {
+    const node = rail.current;
+    if (!node) return;
+    const update = () => {
+      node.toggleAttribute('data-before', node.scrollLeft > 2);
+      node.toggleAttribute('data-after', node.scrollWidth - node.clientWidth - node.scrollLeft > 2);
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(node);
+    node.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => {
+      node.removeEventListener('scroll', update);
+      observer?.disconnect();
+    };
+  }, [lanes.length]);
+  return (
+    <div className={`club-seat ${me ? 'mine' : ''}`} data-flip-origin={player.id}>
+      <button type="button" onClick={onOpen} className="club-identity" aria-label={me ? 'Your bank and cards' : `Show ${player.name}'s whole board`}>
+        <i aria-hidden="true">{player.name.slice(0, 1).toUpperCase()}</i>
+        <span><strong>{me ? 'You' : player.name}</strong>
+          <small>{getSetCompletionCount(player, 'classic')}/{goal} sets · {player.hand.length} {player.hand.length === 1 ? 'card' : 'cards'}</small>
+          {status && <small>{status}</small>}
+        </span>
+      </button>
+      <button type="button" className="club-bank" onClick={onBank} aria-label={`${player.name} bank $${bankTotal(player, 'classic')}`}>
+        Bank<b>${bankTotal(player, 'classic')}</b>
+      </button>
+      <div className="club-deeds" ref={rail}>
+        {lanes.length === 0 && <span className="club-empty">{me ? 'Play a property to start a set' : 'No properties yet'}</span>}
+        {lanes.map(lane => {
+          const count = lane.entries.filter(entry => ['property', 'wild'].includes(getCardDefinition(entry.cardId).kind)).length;
+          const rent = getRentAmount({ ...player, properties: { ...player.properties, [lane.color]: lane.entries } }, lane.color);
+          const size = getSetSize(lane.color);
+          const label = formatPropertyColor(lane.color);
+          const dark = ['light_blue', 'utility', 'orange', 'yellow'].includes(lane.color);
+          const tail = lane.isComplete ? 'Complete' : `${count}/${size}`;
+          return <button key={lane.id} type="button" onClick={() => onLane(lane)}
+            className={`club-deed ${laneClass(lane.color)}`}
+            style={{ '--suit': cssColor(lane.color), '--type': dark ? '#192d21' : 'white' } as CSSProperties}
+            aria-label={`${player.name}, ${label} · ${tail}, rent $${rent}`}>
+            <span>{label}</span><b>${rent}<small>{lane.isComplete ? '✓' : tail}</small></b>
+            {lane.entries.map(entry => <i aria-hidden="true" key={entry.cardId} data-flip-id={entry.cardId} />)}
+          </button>;
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Collate by completion only on the compact strip. A tap opens the full, scrollable
+ * deeds row without ever making the hand, active player, or dock disappear. */
+export function ClubOpponent({ player, goal, active, selected, status, onOpen }:
+  Pick<Props, 'player' | 'goal' | 'status' | 'onOpen'> & { active: boolean; selected: boolean }) {
+  const { complete, bank, lanes } = tableScoreboard(player, 'classic', goal, false);
+  return <button type="button" className="club-rival" aria-pressed={selected} onClick={onOpen}
+    aria-current={active ? 'true' : undefined}
+    aria-label={`Inspect ${player.name}, ${complete} of ${goal} sets, bank $${bank}, ${player.hand.length} cards${status ? ', ' + status : ''}`}>
+    <span><strong>{active ? '▶ ' : ''}{player.name}</strong><b>${bank}</b></span>
+    <small>{status ?? `${complete}/${goal} sets · ${player.hand.length} cards`}</small>
+    <span className="club-suits">
+      {lanes.length === 0 ? <em>No deeds</em> : null}
+      {lanes.slice(0, lanes.length > 7 ? 6 : 7).map(lane => {
+        const progress = lane.complete ? '✓' : `${lane.count}/${lane.required}`;
+        return <span key={lane.id} data-complete={lane.complete} title={`${lane.label} · ${progress}`}
+          style={{ '--suit': cssColor(lane.color) } as CSSProperties}>{progress}</span>;
+      })}
+      {lanes.length > 7 && <em>+{lanes.length - 6}</em>}
+    </span>
+  </button>;
+}

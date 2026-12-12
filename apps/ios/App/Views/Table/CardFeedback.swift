@@ -90,7 +90,7 @@ struct CardFeedbackBadge: View {
         .foregroundStyle(ink)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 13))
+        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 13))
         .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(ink.opacity(0.76), lineWidth: 1) }
         .shadow(color: .black.opacity(0.54), radius: 8, y: 4)
         .accessibilityElement(children: .combine)

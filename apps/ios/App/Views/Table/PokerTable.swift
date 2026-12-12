@@ -244,7 +244,7 @@ private struct FeltOval: View {
         let colors = app.preferences.tableStyle.feltColors
         ZStack {
             Ellipse()
-                .fill(LinearGradient(colors: [Color(hex: 0x9A5A30), Color(hex: 0x6E3B1F), Color(hex: 0x4E2913)], startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: [Color(hex: 0x5BB1AE), Color(hex: 0x122E46), Color(hex: 0x255873), Color(hex: 0x8AC3C0)], startPoint: .top, endPoint: .bottom))
                 .frame(width: felt.width + rail * 2, height: felt.height + rail * 2)
                 .shadow(color: .black.opacity(0.55), radius: 18, y: 12)
             Ellipse()

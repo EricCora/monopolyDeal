@@ -60,6 +60,16 @@ describe('HandFan gestures', () => {
     expect(onCardClick.mock.calls[0]).toEqual(['money_5#e', 'touch']);
   });
 
+  it('prevents touch clicks from landing on the chooser that opens on release', () => {
+    const { hand, onCardClick } = renderHand();
+    const touch = { touches: [touchAt(330)], cancelable: true };
+    expect(fireEvent.touchStart(hand, touch)).toBe(true);
+    fireEvent.pointerDown(hand, touchAt(330));
+    expect(fireEvent.touchStart(hand, touch)).toBe(false);
+    fireEvent.pointerUp(hand, touchAt(330));
+    expect(onCardClick).toHaveBeenCalledExactlyOnceWith('money_5#e', 'touch');
+  });
+
   it("doesn't play a card twice when the browser's click follows the tap", () => {
     const { hand, onCardClick } = renderHand();
     fireEvent.pointerDown(hand, touchAt(330));

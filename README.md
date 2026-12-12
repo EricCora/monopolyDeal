@@ -17,7 +17,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - Undo for reversible plays during the active turn
 - Match history and lifetime win stats
 - Dedicated Settings screen for display options and dev tooling
-- The same look and feel as the iOS app: a full-screen felt table, vector cards, glass panels and three table styles
+- The same look and feel as the iOS app: a full-screen felt table, vector cards and eight table styles
 - A hand you can tap to play from, drag up from, or hold and slide along to read each card, with a shake and a reason when a card can't be played. In landscape the whole fan clears the bottom edge; a narrow portrait table shortens the win condition rather than cutting it off.
 - Cards fly between hand, board and discard for every player's moves, with a spotlight on opponents' action cards and a gold burst for each completed set
 - A floating panel for every interruption, a bottom-sheet chooser, and sheets for an opponent's board, the discard pile, the game log and an inspected card
@@ -77,7 +77,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - **Best of three**, locally and in rooms.
 - **Match history you can open.** Any recent game has its full log and a replay, with the option to reveal any player's hand. The last 50 are kept on iOS, and the last 20 on the web.
 - **Retry This Turn.** Pause a finished local bot match replay on your turn to try a different play from its original draw step. The retry is untimed and separate from your saves and stats.
-- **Unlockable table styles and card backs**, earned from your stats and chosen in Settings.
+- **Table styles and card backs** are available immediately in Settings. Carbon is the default for new profiles; saved selections remain in place.
 - **Bots fill dropped seats** so a live room keeps playing.
 - **Bots beside people.** A room's host can add bots and pick each one's difficulty.
 - **A lobby between matches.** After a game, everyone stays in the room with chat, the roster and settings.
@@ -202,7 +202,7 @@ Use the full `Settings` screen from Home to control:
 - Experimental features toggle section (bots/replay/challenges/achievements/event log)
   - Collapsed by default to reduce settings clutter
   - Includes multiplayer rollback toggles for live push updates and reactions
-- Table style selector (`Premium Tabletop` / `Classic Felt` / `Neon Arcade`) persisted in local preferences
+- Table style and card back previews with selections saved in local preferences
 
 ## Saved Games
 

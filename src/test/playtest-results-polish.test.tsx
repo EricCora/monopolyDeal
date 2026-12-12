@@ -36,7 +36,12 @@ describe('playtest results polish', () => {
 
   it('shows the Daily goal verdict and a quiet defeat without losing recap and retry', () => {
     const game = match('p2');
+    game.players[1].properties.dark_blue = [
+      { cardId: 'dark_blue_1#1', assignedColor: 'dark_blue' },
+      { cardId: 'dark_blue_1#2', assignedColor: 'dark_blue' },
+    ];
     const summary = buildPostGameSummary(game, { version: 1, players: {} });
+    summary.momentumShift = summary.winningMove;
     const onStartRematch = vi.fn();
     const noop = () => undefined;
     const { container } = render(<PostGameScreen
@@ -50,6 +55,8 @@ describe('playtest results polish', () => {
     />);
     expect(screen.getByRole('heading', { name: 'Defeat' })).toBeVisible();
     expect(screen.getByText('Daily Rival won the match.')).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Winning sets: Dark Blue' })).toBeVisible();
+    expect(screen.queryByText('Momentum Shift')).toBeNull();
     expect(container.querySelector('.postgame-trophy, .has-celebration')).toBeNull();
     const outcome = screen.getByRole('region', { name: 'Daily Deal outcome' });
     expect(within(outcome).getByRole('heading', { name: 'Daily goal missed' })).toBeVisible();

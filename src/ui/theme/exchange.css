@@ -1,0 +1,439 @@
+/* Night Exchange. The same original print plate is in the iOS asset catalog.
+   Keep all the signal colors (turn, risk, set) independent of the surface. */
+.game-shell {
+  --mint: #86e8d4;
+  --press: 0 3px 0 #081429, 0 9px 18px #04102742;
+}
+.home-screen.has-play-hierarchy {
+  justify-content: center;
+  gap: clamp(10px, 1.8dvh, 18px);
+  max-width: 100%;
+}
+.home-screen.has-play-hierarchy .home-utility {
+  margin-top: 0;
+}
+.home-wordmark {
+  position: relative;
+  justify-content: center;
+  min-height: clamp(78px, 12dvh, 122px);
+  isolation: isolate;
+}
+.home-wordmark::before,
+.postgame-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('../../../apps/ios/App/Assets.xcassets/ExchangeSkyline.imageset/ExchangeSkyline.svg') center bottom / contain no-repeat;
+  pointer-events: none;
+}
+.home-wordmark strong {
+  font: italic 1000 clamp(2.6rem, min(13vw, 6dvh), 4.5rem)/0.98 var(--font-rounded);
+  letter-spacing: -.065em;
+  text-shadow: 0 3px 0 #2c9499, 0 5px 0 var(--ink), 0 8px 18px #051227aa;
+  transform: skewX(-7deg);
+  padding: 0 .08em .1em 0;
+}
+.home-wordmark span {
+  font-size: clamp(.65rem, 1.3dvh, .9rem);
+  letter-spacing: .33em;
+  text-shadow: 0 2px 4px #081429;
+}
+.home-screen .home-primary,
+.game-shell .primary-button.is-accent {
+  border-radius: 14px;
+  background: linear-gradient(#ffe5a4 0 2px, var(--gold) 2px 94%, #d9953f 94%);
+  box-shadow: var(--press);
+  color: var(--ink);
+  font-weight: 900;
+}
+.home-screen .home-primary:active, .game-shell .primary-button.is-accent:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.home-screen .home-list {
+  background: var(--glass-bg);
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--press);
+}
+.home-row-icon {
+  background: #82e4db22;
+  color: var(--mint);
+  border: 1px solid #82e4db44;
+  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+}
+.home-copy strong { font-family: var(--font-rounded); font-weight: 900; }
+.home-copy small { color: var(--soft-85); }
+.home-primary .home-copy small { color: var(--ink); }
+.home-row > .icon:last-child { color: var(--soft-85); }
+.home-utility .icon { color: var(--mint); }
+.home-screen .home-utility button { font-weight: 700; }
+.home-felt {
+  border-radius: 18px;
+  background:
+    repeating-linear-gradient(120deg, #ffffff05 0 1px, transparent 1px 7px),
+    radial-gradient(ellipse at 50% 53%, var(--felt-0), var(--felt-1) 56%, var(--felt-2));
+  box-shadow: inset 0 0 0 1px #8ad6d37a, inset 0 0 0 5px #08142945, var(--press);
+  padding: 16px;
+}
+.home-felt-title { font-weight: 950; letter-spacing: -.03em; }
+.home-eyebrow { font-family: var(--font-rounded); letter-spacing: .12em; }
+.home-felt-foot { border-color: #b5ffef44; padding-top: 5px; }
+.home-felt-foot button {
+  padding-inline: 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--mint);
+  font-weight: 850;
+}
+.home-felt-foot button .icon { color: inherit; }
+.home-screen .home-achievements { color: var(--soft-75); }
+@media (min-width: 700px), (min-width: 600px) and (orientation: landscape) {
+  /* Do not let the daily preview push Practice or Friends below the fold. */
+  .home-screen.has-play-hierarchy:has(.home-felt) {
+    display: grid;
+    width: min(100%, 1040px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto auto auto auto;
+    column-gap: clamp(16px, 4vw, 52px);
+    row-gap: 12px;
+    align-content: center;
+    align-items: center;
+  }
+  .home-screen.has-play-hierarchy .home-hero { display: contents; }
+  .home-screen.has-play-hierarchy:has(.home-felt) > *,
+  .home-screen.has-play-hierarchy .home-hero > * { grid-column: 1; }
+  .home-screen.has-play-hierarchy .home-hero .home-felt {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+    margin-bottom: 26px;
+  }
+  .home-screen.has-play-hierarchy .home-felt .home-dealt > span {
+    --hand-spread: clamp(22px, calc(12vw - 51px), 56px);
+  }
+  .home-screen.has-play-hierarchy .home-achievements {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: end;
+  }
+  .home-hero .home-wordmark { min-height: clamp(68px, 10vw, 116px); }
+}
+@media (min-width: 700px) and (min-height: 610px) {
+  .home-screen .home-primary { min-height: 68px; }
+  .home-screen .home-row { min-height: 72px; }
+  .home-felt { padding: 24px; }
+  .home-dealt { margin-block: 32px; }
+  .home-felt-title { font-size: 1.75rem; }
+  .home-wordmark strong { font-size: clamp(2.75rem, 5vw, 4rem); }
+  .home-felt-foot { padding-top: 14px; }
+}
+@media (min-width: 940px) and (min-height: 610px) {
+  .home-dealt { transform: scale(1.13); }
+}
+@media (max-height: 609px) and (orientation: landscape) {
+  .home-screen.has-play-hierarchy:has(.home-felt) {
+    row-gap: 8px;
+    padding-block: max(8px, var(--safe-top)) max(10px, var(--safe-bottom));
+  }
+  .home-screen .home-primary, .home-screen .home-primary.is-resume { min-height: 50px; }
+  .home-screen .home-row { min-height: 50px; padding-block: 6px; }
+  .home-screen .home-row-icon { width: 34px; height: 34px; }
+  .home-screen .home-hero .home-wordmark { min-height: clamp(60px, 20dvh, 84px); }
+  .home-screen .home-wordmark strong { font-size: clamp(2rem, 10dvh, 2.75rem); }
+  .home-screen .home-achievements { align-self: end; }
+  .home-felt { padding: 12px; }
+  .home-felt-foot button { padding-inline: 6px; }
+  .home-felt-foot { gap: 4px; padding-top: 4px; }
+  .home-screen .home-utility button { min-height: 46px; }
+}
+@media (max-width: 730px) {
+  .home-felt-foot { font-size: .75rem; gap: 4px; }
+  .home-felt-foot button { padding-inline: 5px; font-size: .8rem; }
+}
+
+/* Game furniture. A marked dealer well, a quiet felt surface, active seat in brass. */
+.poker-rail {
+  background: linear-gradient(160deg, #5bb1ae, #122e46 32%, #255873 72%, #8ac3c0);
+  box-shadow: 0 12px 22px #030b1a66, inset 0 0 0 1px #98e3e1aa;
+}
+.poker-felt {
+  box-shadow: inset 0 0 0 2px #08142988, inset 0 0 0 6px #ffffff16, inset 0 10px 20px #06112644;
+}
+.game-table-screen .table-status {
+  background: #0a1b34;
+  border-radius: 14px;
+}
+.game-table-screen .table-status.is-yours {
+  background: linear-gradient(110deg, #163653, #0b233c);
+  box-shadow: inset 4px 0 var(--accent), inset 0 0 0 1px #a9ded34d;
+}
+.game-table-screen .table-status-turn > strong,
+.game-table-screen .table-status-copy strong { font-family: var(--font-rounded); font-weight: 850; }
+.game-table-screen .table-status.is-yours .table-status-turn > strong { color: var(--accent); }
+.game-table-screen .poker-table .seat-pill,
+.game-table-screen .poker-table .viewer-pill {
+  background: #0b1b34;
+  color: white;
+  border-radius: 12px;
+}
+.game-table-screen .poker-table .seat-pill.is-prompted,
+.game-table-screen .poker-table .viewer-pill.is-current {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.game-table-screen .poker-table .seat-pill.is-rent-payer { box-shadow: inset 0 0 0 2px var(--accent); }
+.game-table-screen.is-landscape .player-board.viewer-board,
+.poker-table.is-desk {
+  background:
+    repeating-linear-gradient(120deg, #ffffff04 0 1px, transparent 1px 7px),
+    radial-gradient(ellipse at 50% 80%, var(--felt-0), var(--felt-1) 64%, var(--felt-2));
+  box-shadow: inset 0 0 0 1px #98e3e166, inset 0 0 0 4px #07142533;
+}
+.game-table-screen.is-landscape .viewer-board.active {
+  box-shadow: inset 0 0 0 1px var(--accent), inset 0 0 0 5px #07142533;
+}
+.landscape-board-head { color: var(--paper); }
+/* On a short phone a second property can push the count below the felt.
+   Keep it next to the pile and allow tall stacks to scroll into view. */
+.game-table-screen.is-landscape .viewer-board .player-board-scroll { overflow-y: auto; }
+.game-table-screen.is-landscape .viewer-board .property-lane {
+  grid-template-columns: auto auto;
+  align-items: start;
+  --reveal: calc(var(--lane-w) * .32);
+}
+.game-table-screen.is-landscape .viewer-board .property-lane-status {
+  margin-top: 4px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  white-space: normal;
+  max-width: 72px;
+  text-align: center;
+  color: var(--paper);
+  background: var(--navy);
+  font: 800 .75rem var(--font-rounded);
+}
+.game-table-screen.is-landscape .viewer-board .is-complete .property-lane-status {
+  color: var(--navy);
+  background: var(--accent);
+}
+.game-table-screen .primary-button.is-quiet {
+  background: #173650;
+  box-shadow: inset 0 0 0 1px #82dcda8a;
+  color: #e6ffff;
+}
+.game-table-screen .play-chooser {
+  background: var(--navy);
+  box-shadow: inset 0 1px 0 var(--glass-edge), 0 -10px 42px #0005;
+}
+.play-chooser .play-option.is-effect {
+  background: #0b3b49;
+  box-shadow: inset 0 0 0 2px var(--mint);
+  font-weight: 800;
+}
+.play-chooser .play-option small { font-size: .83rem; opacity: .96; }
+.play-chooser .play-option.is-effect .play-option-index { color: var(--mint); }
+.play-chooser .play-option.is-effect .action-color-token { text-decoration: underline; text-underline-offset: 3px; }
+.game-table-screen .play-chooser-head h3 { font-family: var(--font-rounded); font-weight: 900; color: var(--paper); }
+.game-table-screen:is(.is-landscape, :has(.poker-table.is-desk)) .card-feedback-cue[data-card-feedback="complete"] {
+  top: max(8px, var(--safe-top));
+  translate: -50% 0;
+  max-width: 36vw;
+  background: var(--navy);
+  padding-block: 6px;
+}
+
+/* Wide web: full-size upright piles, shared deck at left, no overlay on a player's cards.
+   Narrow windows continue to use the portrait oval. Each ledger pans independently. */
+@media (min-width: 790px) {
+  .game-table-screen:not(.is-landscape) .poker-table,
+  .game-table-screen:not(.is-landscape) .table-topbar,
+  .game-table-screen:not(.is-landscape) .table-status {
+    width: min(100%, 1180px);
+    margin-inline: auto;
+  }
+  .game-table-screen:not(.is-landscape) .poker-table { max-width: 1180px; }
+  .game-table-screen:not(.is-landscape) .action-bar:not(:has(.replay-bar)) {
+    width: min(100%, 436px);
+    margin-inline: auto;
+  }
+}
+.poker-table.is-desk {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 24px;
+}
+.poker-table.is-desk :is(.poker-rail,.poker-felt) { display: none; }
+.poker-table.is-desk .table-centre {
+  position: static;
+  transform: none;
+  grid-row: 1 / span 2;
+  align-self: center;
+  padding: 16px;
+}
+.poker-table.is-desk .opponents-area {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.poker-table.is-desk .table-seat {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  min-width: 0;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #01112857;
+  box-shadow: inset 0 0 0 1px #fff2;
+}
+.poker-table.is-desk .table-seat.is-bottom-seat { background: #091b3238; }
+.poker-table.is-desk .table-seat:has(.is-current, .seat-pill.active) {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.poker-table.is-desk :is(.seat-pill, .viewer-pill) {
+  order: -1;
+  flex: none;
+  position: relative;
+  transform: none;
+  min-height: 52px;
+  min-width: 155px;
+  max-width: min(230px, 32%);
+  justify-content: center;
+}
+.poker-table.is-desk .table-seat :is(.seat-piles, .viewer-board) {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  align-self: stretch;
+  justify-content: flex-start;
+  overflow: auto;
+}
+.poker-table.is-desk .seat-piles-rows,
+.poker-table.is-desk .player-board-lanes {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  margin-block: auto;
+  gap: 14px;
+  padding: 4px;
+}
+.poker-table.is-desk .player-board-scroll {
+  display: flex;
+  align-items: safe center;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.poker-table.is-desk :is(.count-3,.count-4) .table-seat {
+  flex-direction: column;
+  padding: 4px;
+  gap: 4px;
+}
+.poker-table.is-desk :is(.count-3,.count-4) .seat-pill {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  width: 100%;
+}
+.poker-table.is-desk :is(.count-3,.count-4) .seat-piles { align-self: stretch; }
+
+/* Empty felt is a destination, not a disabled control. */
+.game-table-screen.is-landscape .viewer-board::before,
+.poker-table.is-desk::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0 12px 0 0;
+  background: url('../../../apps/ios/App/Assets.xcassets/ExchangeSkyline.imageset/ExchangeSkyline.svg') right bottom / min(56%, 444px) auto no-repeat;
+  opacity: .13;
+}
+.game-table-screen.is-landscape .viewer-board { position: relative; }
+.board-empty {
+  align-self: center;
+  padding: 8px clamp(6px, 5vw, 75px);
+  text-align: center;
+  font-weight: 600;
+  font-size: .9rem;
+  color: #e0f9fa;
+}
+.play-chooser .play-option { align-content: center; }
+.play-chooser .play-option.is-effect.has-risk.is-high {
+  box-shadow: inset 0 0 0 2px #ff979e;
+}
+
+.game-shell .friends-entry-grid .multiplayer-entry-card {
+  padding: 18px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #153654, #0a1b34);
+  box-shadow: inset 0 0 0 1px #86e8d44d, var(--press);
+}
+.friends-entry-grid h3, .settings-section:not(.settings-danger-zone) > h3 {
+  color: var(--mint);
+  font-family: var(--font-rounded);
+  font-weight: 800;
+}
+.game-shell .friends-host button svg {
+  color: var(--mint);
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  background: #86e8d419;
+  border: 1px solid #86e8d455;
+  border-radius: 12px;
+}
+.settings-field .settings-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.settings-preview .felt-sample {
+  width: 34px;
+  height: 24px;
+  background: linear-gradient(135deg, var(--felt-0), var(--felt-1), var(--felt-2));
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+}
+.postgame-hero { isolation: isolate; align-content: center; }
+.postgame-hero::before {
+  inset: 0 0 auto;
+  height: 66px;
+  opacity: .46;
+}
+.victory-sets { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.victory-sets span {
+  height: 10px;
+  width: 32px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px #fff9;
+}
+@media (min-width: 660px) {
+  .menu-screen.postgame-panel {
+    width: min(100%, 960px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: max(var(--safe-top), 16px);
+    align-items: start;
+    gap: 12px;
+  }
+  .postgame-panel > *:not(.confetti-canvas) { grid-column: 1 / -1; }
+  .postgame-panel > .postgame-hero:not(.confetti-canvas) {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+  }
+  .postgame-panel > .postgame-actions:not(.confetti-canvas) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .postgame-panel > .postgame-hero + :is(.postgame-daily-goal, .postgame-series),
+  .postgame-panel > .postgame-hero + .postgame-actions + .postgame-recap {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}

@@ -1,0 +1,446 @@
+import DealEngine
+import DealStats
+import SwiftUI
+
+/// A public scoreboard and private hand for live, landscape phone matches.
+/// The actual hand, turn prompt, rules, bank, inspectors and action dispatch stay in TableView.
+struct CircuitTable<MenuButton: View, Hand: View>: View {
+    @Environment(AppModel.self) private var app
+    var session: any TableSession
+    var actions: TableActions
+    var ui: TableUI
+    var game: GameState
+    var viewer: PlayerState
+    var title: String
+    var status: String
+    var formula: String?
+    var event: String?
+    var chooser: ChooserContent?
+    var action: LegalAction?
+    var endTurnLabel: String
+    var extras: AnyView?
+    var goalLabel: String?
+    var coach: () -> Void
+    @ViewBuilder var menu: () -> MenuButton
+    @ViewBuilder var hand: (CGFloat) -> Hand
+
+    @State private var selected: PlayerId?
+    @State private var openLane: BoardLane?
+    private var palette: CircuitPalette { app.preferences.tableStyle.circuit }
+    private let cream = Color(hex: 0xFFF9EC)
+    private let ink = Color(hex: 0x172B33)
+    private var feltColors: [Color] {
+        [palette.background, palette.night]
+    }
+    private var goal: Int { Engine.ruleset(game).winCompleteSets }
+    private var rivals: [PlayerState] {
+        guard let start = game.players.firstIndex(where: { $0.id == viewer.id }) else { return [] }
+        return (1..<game.players.count).map { game.players[(start + $0) % game.players.count] }
+    }
+    private var focused: PlayerState? {
+        chooser == nil ? rivals.first { $0.id == selected } : nil
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let reserved: CGFloat = extras == nil ? 239 : 283
+            let handWidth = min(92, geo.size.height * 0.214, (width - 44) / 7,
+                                max(45, (geo.size.height - reserved) / CardView.aspect))
+            let dockWidth = min(225, max(164, width * 0.248))
+            VStack(spacing: 5) {
+                if let extras { extras.padding(.horizontal, 6) }
+                header
+                HStack(spacing: 11) {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 2) {
+                            ForEach(rivals, id: \.id) { rival in
+                                rivalSeat(rival)
+                            }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("table.opponents")
+                        Rectangle().fill(palette.secondary.opacity(0.22)).frame(height: 1)
+                        HStack(spacing: 7) {
+                            deeds(focused ?? viewer)
+                            piles
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(maxHeight: .infinity)
+                        .background(
+                            LinearGradient(colors: [palette.highlight, palette.field], startPoint: .leading, endPoint: .trailing)
+                        )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background(palette.night)
+                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(palette.secondary.opacity(0.15)))
+                    ViewThatFits(in: .vertical) {
+                        dock
+                        ScrollView { dock }.scrollBounceBehavior(.basedOnSize)
+                    }
+                    .frame(width: dockWidth)
+                    .overlay(alignment: .topTrailing) {
+                        if let hint = ui.coach {
+                            CoachBubble(hint: hint) { ui.coach = nil }.frame(width: 285)
+                        }
+                    }
+                }
+                .padding(.horizontal, 6)
+                .frame(maxHeight: .infinity)
+                hand(handWidth)
+                    .allowsHitTesting(chooser == nil)
+                    .padding(.bottom, 18)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .background {
+                LinearGradient(colors: feltColors,
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
+            }
+        }
+        .onChange(of: game.updatedAt) { _, _ in
+            selected = nil
+            openLane = nil
+        }
+        .onChange(of: session.viewerId) { _, _ in
+            selected = nil
+            openLane = nil
+        }
+        .onChange(of: ui.chooser?.id) { _, _ in selected = nil }
+        .sheet(item: $openLane) { lane in
+            VStack(spacing: 12) {
+                Text(lane.color.label).font(.headline)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 12) {
+                        ForEach(lane.entries, id: \.cardId) { entry in
+                            Button {
+                                openLane = nil
+                                actions.tapBoardCard(entry.cardId, in: lane.color)
+                            } label: {
+                                CardView(cardId: entry.cardId, variant: session.variant, width: 96)
+                            }
+                        }
+                    }
+                    .padding()
+                }
+                Button("Back to table") { openLane = nil }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            menu().padding(.leading, 4)
+            Button { ui.showLog = true } label: {
+                HStack(spacing: 10) {
+                    Text("TURN \(game.turnCount)")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(palette.secondary)
+                    Text(title)
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(palette.accent)
+                    HStack(spacing: 4) {
+                        ForEach(0..<Engine.ruleset(game).maxPlaysPerTurn, id: \.self) { index in
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(index < game.turn.playsUsed ? palette.secondary.opacity(0.28) : palette.accent)
+                                .frame(width: 8, height: 13)
+                        }
+                    }
+                    if let clock = session.turnClock { TurnClockPill(clock: clock) }
+                    Text(status).font(.system(size: 14, weight: .semibold))
+                    Spacer(minLength: 0)
+                    if let formula {
+                        Text(formula).foregroundStyle(palette.caution).font(.system(size: 13, weight: .heavy))
+                    } else if let event {
+                        Text(event).font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.secondary).layoutPriority(-1)
+                    }
+                    Image(systemName: "clock.arrow.circlepath").font(.subheadline.bold())
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("table.status")
+            Button { ui.showSettings = true } label: {
+                Image(systemName: "gearshape.fill").frame(width: 44, height: 44)
+            }.accessibilityLabel("Settings").accessibilityIdentifier("circuit.settings")
+        }
+        .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(palette.text)
+        .frame(height: 46)
+    }
+
+    private func score(_ player: PlayerState) -> TableScoreboard.Score {
+        TableScoreboard.Score(player, variant: session.variant, needed: goal, finished: false)
+    }
+
+    private func rivalSeat(_ player: PlayerState) -> some View {
+        let stats = score(player)
+        let active = (session.prompt?.playerId ?? game.players[game.currentPlayerIndex].id) == player.id
+        let automated = session.botSeatIds.contains(player.id)
+        let disconnected = (session as? OnlineMatch)?.view?.players.first { $0.id == player.id }?.connected == false
+        let inspecting = focused?.id == player.id
+        let payer = TableRentFlow.choices(session, enabled: true)?[player.id]
+        return Button {
+            if let payer { actions.perform(payer.action.action) }
+            else { selected = inspecting ? nil : player.id }
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 3) {
+                    if active { Image(systemName: "play.fill").font(.caption2) }
+                    if automated { Image(systemName: "cpu").accessibilityLabel("Bot playing") }
+                    else if disconnected { Image(systemName: "wifi.slash").accessibilityLabel("Disconnected") }
+                    Text(player.name)
+                    Spacer(minLength: 0)
+                    Text("$\(stats.bank)").monospacedDigit()
+                }
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                HStack(spacing: 3) {
+                    if let payer {
+                        Text("Charge $\(payer.amount)").foregroundStyle(palette.caution)
+                    } else {
+                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                        if session.variant == .no_mercy { DebtBadge(player: player) }
+                    }
+                }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.secondary)
+                HStack(spacing: 2) {
+                    ForEach(stats.lanes.prefix(stats.lanes.count > 7 ? 6 : 7)) { lane in
+                        VStack(spacing: 0) {
+                            Rectangle().fill(lane.board.color.tint).frame(height: 7)
+                            Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .foregroundStyle(lane.board.isComplete ? palette.night : palette.text)
+                                .frame(maxWidth: .infinity, minHeight: 15)
+                                .background(lane.board.isComplete ? palette.accent : palette.night.opacity(0.7))
+                        }
+                        .frame(maxWidth: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .shadow(color: ink.opacity(0.24), radius: 0.7, y: 1)
+                    }
+                    if stats.lanes.count > 7 { Text("+\(stats.lanes.count - 6)").font(.caption2.bold()) }
+                    if stats.lanes.isEmpty { Text("No properties").font(.caption2).frame(height: 22) }
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.74)
+            .padding(7).frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(active ? palette.caution : palette.text)
+            .background(active || inspecting ? palette.highlight : palette.seat)
+            .overlay(alignment: .bottom) {
+                if active || inspecting {
+                    Rectangle().fill(active ? palette.caution : palette.accent).frame(height: 3)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(payer?.label ?? "\(player.name). \(automated ? "Bot playing" : disconnected ? "Disconnected" : ""). \(stats.spoken(showLanes: true))")
+        .accessibilityHint(payer == nil ? "Show their properties" : "Choose this player to pay rent")
+        .accessibilityIdentifier(payer?.identifier ?? "circuit.seat.\(player.id)")
+    }
+
+    private func bank(total: Int) -> some View {
+        VStack(spacing: 0) {
+            Text("BANK").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.secondary)
+            Text("$\(total)").font(.system(size: 19, weight: .bold, design: .rounded))
+        }
+        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    }
+
+    private func deeds(_ player: PlayerState) -> some View {
+        let mine = player.id == viewer.id
+        let stats = score(player)
+        return HStack(spacing: 5) {
+            if mine {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 3) {
+                            Text("You").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(palette.accent)
+                            if session.variant == .no_mercy { DebtBadge(player: player) }
+                        }
+                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    if player.bank.isEmpty {
+                        bank(total: 0)
+                    } else {
+                        Button { ui.showBank = true } label: { bank(total: stats.bank) }
+                            .accessibilityLabel("Bank, \(stats.bank) \(stats.bank == 1 ? "dollar" : "dollars")")
+                            .accessibilityIdentifier("table.bank")
+                    }
+                }
+                .foregroundStyle(palette.text)
+            } else {
+                Button { selected = nil } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: "chevron.left")
+                        Text("You").font(.caption2.bold())
+                    }
+                    .frame(width: 44, height: 50).background(palette.night, in: RoundedRectangle(cornerRadius: 8)).foregroundStyle(palette.accent)
+                }
+                .accessibilityIdentifier("circuit.back")
+            }
+            GeometryReader { geo in
+                let count = CGFloat(max(1, stats.lanes.count))
+                let cardWidth = min(80, max(48, (geo.size.width + 5) / count - 5))
+                ScrollView(.horizontal) {
+                    HStack(spacing: 5) {
+                        ForEach(stats.lanes) { lane in
+                            deed(lane, player: player, width: cardWidth)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .overlay {
+                    if stats.lanes.isEmpty {
+                        Text(mine ? "Your properties go here" : "No properties yet")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(palette.secondary)
+                    }
+                }
+            }.frame(height: 64)
+        }
+        .buttonStyle(.plain).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.75)
+    }
+
+    private func deed(_ lane: TableScoreboard.Score.Lane, player: PlayerState, width: CGFloat) -> some View {
+        let color = lane.board.color
+        var individual = player
+        individual.properties[color] = lane.board.entries
+        let rent = Engine.getRentAmount(individual, color, session.variant)
+        return Button {
+            if player.id == viewer.id { openLane = lane.board }
+            else { ui.inspectedOpponent = player.id }
+        } label: {
+            VStack(spacing: 0) {
+                Text(color.label).font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(color.onTint).frame(maxWidth: .infinity, minHeight: 21).background(color.tint)
+                HStack(spacing: 2) {
+                    Text("$\(rent)").font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Spacer(minLength: 0)
+                    Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                }.padding(.horizontal, 5).frame(height: 28)
+            }
+            .frame(width: width).background(cream).clipShape(RoundedRectangle(cornerRadius: 5))
+            .shadow(color: ink.opacity(0.55), radius: 0, y: 1)
+            .shadow(color: cream, radius: 0, y: 2)
+            .shadow(color: ink.opacity(0.28), radius: 1, y: 4)
+        }
+        .rentSourceOutline(TableRentFlow.pending(game.pending)?.isSource(player, lane.board, session.variant) == true)
+        .accessibilityLabel("\(lane.detail). Rent $\(rent)")
+        .accessibilityIdentifier("circuit.deed.\(player.id).\(lane.id)")
+    }
+
+    private var piles: some View {
+        HStack(spacing: 3) {
+            VStack(spacing: 3) {
+                CardBack(width: 37).clipShape(RoundedRectangle(cornerRadius: 4))
+                Text("Draw \(game.drawPile.count)")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(game.drawPile.count) cards in the deck")
+            .accessibilityIdentifier("table.deck")
+
+            Button { ui.showDiscards = true } label: {
+                VStack(spacing: 3) {
+                    if let card = game.discardPile.last { CardView(cardId: card, variant: session.variant, width: 37) }
+                    else { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.text.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 37, height: 37 * CardView.aspect) }
+                    Text("Discard")
+                }
+                .frame(minWidth: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Discard pile, \(game.discardPile.count) cards")
+            .accessibilityHint("Shows every discarded card")
+            .accessibilityIdentifier("table.discards")
+        }
+        .font(.system(size: 10, weight: .bold))
+        .foregroundStyle(palette.text)
+    }
+
+    private var dock: some View {
+        VStack(spacing: 6) {
+            if let chooser {
+                HStack {
+                    Text(chooser.title).font(.system(size: 19, weight: .heavy, design: .rounded))
+                    Spacer(minLength: 0)
+                    Button { ui.clearSelection() } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Cancel")
+                }
+                ForEach(Array(chooser.options.enumerated()), id: \.element.id) { index, option in
+                    choice(option).accessibilityIdentifier("chooser.\(index)")
+                }
+            } else {
+                Text(goalLabel ?? "\(session.variant.label.uppercased()) · \(goal) SETS TO WIN").font(.system(size: 10, weight: .bold)).tracking(0.6)
+                    .foregroundStyle(palette.secondary)
+                Text(formula ?? (action?.action.type == .pass_turn ? "Choose a card" : status))
+                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(formula == nil ? palette.text : palette.caution)
+                if session.canUndo || (session.showsCoach && session.isViewersPrompt) {
+                    HStack {
+                        if session.canUndo {
+                            Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
+                                .accessibilityLabel("Undo").accessibilityIdentifier("action.undo")
+                            Button { session.resetTurn() } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
+                                .accessibilityLabel("Reset turn").accessibilityIdentifier("action.reset")
+                        }
+                        if session.showsCoach && session.isViewersPrompt {
+                            Button(action: coach) { Image(systemName: "lightbulb.fill").frame(width: 44, height: 44) }
+                                .accessibilityLabel("Coach hint").accessibilityIdentifier("action.coach")
+                        }
+                    }
+                }
+                if let action {
+                    let draw = action.action.type == .draw_cards
+                    Button { actions.perform(action.action) } label: {
+                        Label(draw ? "Draw" : endTurnLabel, systemImage: draw ? "arrow.down" : "checkmark")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(draw ? palette.night : palette.text)
+                            .background(draw ? palette.accent : palette.seat, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.3)))
+                    }.accessibilityIdentifier(draw ? "action.draw" : "action.pass")
+                }
+            }
+        }
+        .buttonStyle(.plain).foregroundStyle(palette.text).lineLimit(2).minimumScaleFactor(0.8)
+        .padding(.horizontal, 3).frame(maxWidth: .infinity)
+    }
+
+    private func choice(_ option: CardOption) -> some View {
+        let bank = option.legal.action.type == .play_to_bank
+        let quote = actions.rentQuote(option)
+        return Button { actions.perform(option.legal.action) } label: {
+            VStack(spacing: 3) {
+                if let quote, let color = option.legal.action.color {
+                    HStack(spacing: 3) {
+                        if actions.confirmRisky && option.legal.requiresConfirmation == true && !option.hidesRiskBadge {
+                            Image(systemName: "bolt.fill").font(.caption2).accessibilityLabel("Big play")
+                        }
+                        Text("Charge \(color.label) $\(quote.amount)")
+                        Image(systemName: "arrow.right")
+                    }
+                    if quote.multiplier > 1 {
+                        Text("$\(quote.amount / quote.multiplier) × \(quote.multiplier) = $\(quote.amount)")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                    }
+                } else {
+                    if let count = Engine.drawCount(for: option.legal.action, in: game) {
+                        Text("Draw \(count) extra \(count == 1 ? "card" : "cards")")
+                    } else {
+                        Text(option.label)
+                    }
+                }
+            }
+            .font(.system(size: 16, weight: .heavy, design: .rounded))
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: quote == nil ? 44 : 52)
+            .foregroundStyle(bank ? palette.text : palette.night)
+            .background(bank ? palette.seat : palette.accent, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.2)))
+        }
+        .accessibilityHint(option.detail ?? option.legal.previewText ?? "")
+    }
+}

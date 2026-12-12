@@ -223,7 +223,8 @@ export function bootSimulator(udid) {
 /** Shuts a simulator down only if it's verify's own (see ownsSimulator); returns whether it did. */
 export function shutdownSimulator(udid) {
   if (!ownsSimulator(udid)) return false;
-  simctl('shutdown', udid);
+  const shutdown = simctl('shutdown', udid);
+  if (shutdown.status !== 0) return false; // Preserve ownership if shutdown did not complete.
   bootedHere.delete(udid);
   const owned = readOwned();
   if (owned[udid]) { delete owned[udid]; writeOwned(owned); ar('sims', 'release', udid, OWNER); }
@@ -253,22 +254,28 @@ export function bootedDevice(names) {
 }
 
 /**
- * Leaves the last simulator booted for a few minutes, so a following run reuses it.
- * Measured 2026-11-29 (iPhone, one short test): about 130 to 200 s from a shut-down simulator, 54 s
- * from a booted one. But an idle booted simulator holds about 3.4 GB of the 8 GB, so it isn't kept long:
- * long enough for a session's verify to be followed by the watcher's gate, or one background chunk by the next.
- * `MD_SIM_KEEP_MINUTES` (default 10; 0 shuts it down at once). The keep is an AgentRunner keep lease
- * (`ar sims keep`); when it ends, AgentRunner's simulator reaper shuts the device down once it has stayed idle
- * (about 10 more minutes) and no session is using it. Without AgentRunner there is no reaper, so it shuts down at once.
- * `stateDir` is unused (kept for callers).
+ * Keep a verifier-owned simulator only between consecutive scheduled chunks on that device.
+ * Standalone checks shut down while still holding the heavy lock; a timed-out/killed job
+ * still relies on AgentRunner's normal idle reaper. Other owners' leases are always respected.
  */
-export function keepSimulatorBriefly(udid, stateDir) {
+export function finishSimulator(udid, { hasContinuation = false } = {}) {
+  if (!ownsSimulator(udid)) return;
   const minutes = Number(process.env.MD_SIM_KEEP_MINUTES ?? 10);
-  if (!ownsSimulator(udid)) return; // another session's device: it stays as it was
-  if (!minutes || !existsSync(arCli())) { shutdownSimulator(udid); return; }
+  if (!hasContinuation || !Number.isFinite(minutes) || minutes <= 0 || !existsSync(arCli())) {
+    shutdownSimulator(udid);
+    return;
+  }
   const lease = ar('sims', 'keep', udid, String(minutes), OWNER);
-  if (lease.status !== 0) console.log(`(simulator keep lease not taken: ${(lease.stderr || lease.stdout || '').trim().split('\n').at(-1)}; AgentRunner's reaper will shut it down when idle)`);
+  if (lease.status !== 0) {
+    console.log('(simulator keep lease not taken; shutting down the verifier-owned device)');
+    shutdownSimulator(udid);
+    return;
+  }
   writeOwned({ ...readOwned(), [udid]: new Date(Date.now() + minutes * 60_000).toISOString() });
+}
+
+export function hasSameDeviceContinuation(current, next) {
+  return current?.kind === 'ui' && next?.kind === 'ui' && current.device === next.device;
 }
 
 /**

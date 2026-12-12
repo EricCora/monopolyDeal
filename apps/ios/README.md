@@ -9,6 +9,18 @@ A native SwiftUI app with the same local and online features as the web app, plu
 
 Your signing team is already set in the project. To use a different one, change it under **Signing & Capabilities** for the MonopolyDeal target. With a free Apple ID, the install expires after 7 days; run it from Xcode again to renew it.
 
+## Choosing a table
+
+On iPhone, tap the palette on Home or open Settings during a game, then Appearance.
+A new profile starts in Carbon. All eight tables and five card backs are available.
+If your phone already has a preferred table, choose Carbon here to change it.
+The choices affect the surface, not the property colors, match clock or rules.
+
+In a live landscape match, tap a rival to see their holdings, then tap You to return.
+When collecting targeted rent, tap the requested payer instead. A short play menu
+opens next to the hand; longer decisions open a sheet. Table School keeps its
+instructions and reset controls. Replay and iPad keep their own layouts.
+
 ## Check it on a real device
 
 Automated tests can't cover touch and feel, so try these on the phone:
@@ -24,7 +36,7 @@ Automated tests can't cover touch and feel, so try these on the phone:
 - [ ] **Online with a friend or a browser:** host a room, share the invite, finish a match, and tap Rematch.
 - [ ] **Dropped connection:** switch to Airplane Mode for a minute mid-match, then back. The app rejoins your seat.
 - [ ] **Invite link:** open `monopolydeal://join/CODE` from Messages. The code is filled in.
-- [ ] **Nearby, no internet:** with both phones in Airplane Mode but Bluetooth and Wi-Fi turned back on, one taps Play Nearby and Host a Table, the other joins it. Allow the Local Network prompt on each phone the first time. Finish a game and tap Rematch.
+- [ ] **Nearby, no internet:** with both phones in Airplane Mode but Bluetooth and Wi-Fi turned back on, one taps Play with friends → Nearby → Host a Table, the other joins it. Allow the Local Network prompt on each phone the first time. Finish a game and tap Rematch.
 - [ ] **Nearby drop:** lock the joining phone mid-game for a minute. The host pauses with the player shown as away. Unlock it: it rejoins its seat by itself. Then try Let a Bot Play on the host while the other phone is locked.
 - [ ] **Nearby host closed:** force-quit the host mid-game. Reopen it, open Nearby and tap Continue. The other phone rejoins.
 - [ ] **Nearby range:** walk apart until the link drops, then come back. Note roughly how far it reached.

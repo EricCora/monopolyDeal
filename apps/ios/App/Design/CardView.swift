@@ -164,7 +164,13 @@ private struct RentLadder: View {
         let s = Scale(width: width)
         VStack(spacing: s(2.5)) {
             ForEach(Array(color.rentScale.enumerated()), id: \.offset) { index, rent in
-                HStack(spacing: s(3)) {
+                HStack(spacing: s(4)) {
+                    // The next card covers our right edge; lead with the rent.
+                    Text("$\(rent)")
+                        .font(.system(size: s(11), weight: .black, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.ink)
+                        .frame(width: s(23), alignment: .leading)
                     HStack(spacing: s(1.5)) {
                         ForEach(0...index, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: s(1))
@@ -174,9 +180,6 @@ private struct RentLadder: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Text("$\(rent)")
-                        .font(.system(size: s(10.5), weight: .bold, design: .rounded))
-                        .foregroundStyle(Palette.ink)
                 }
             }
         }
@@ -194,7 +197,7 @@ private struct PropertyFace: View {
             PaperBackground()
             VStack(spacing: s(5)) {
                 ZStack {
-                    LinearGradient(colors: [color.tint, color.tint.opacity(0.82)], startPoint: .top, endPoint: .bottom)
+                    color.tint.overlay(alignment: .bottom) { Color.black.opacity(0.13).frame(height: s(3)) }
                     Text(CardText.colorName(color))
                         .font(.system(size: s(11.5), weight: .heavy, design: .rounded))
                         .foregroundStyle(color.onTint)
@@ -205,19 +208,21 @@ private struct PropertyFace: View {
                 .frame(height: s(32))
 
                 Text("SET OF \(color.setSize)")
-                    .font(.system(size: s(7), weight: .bold, design: .rounded))
-                    .tracking(0.6)
-                    .foregroundStyle(Palette.ink.opacity(0.55))
+                    .font(.system(size: s(7.5), weight: .black, design: .rounded))
+                    .tracking(s(0.6))
+                    .foregroundStyle(Palette.ink.opacity(0.78))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, s(10))
 
                 RentLadder(color: color, width: width)
                     .padding(.horizontal, s(10))
 
                 Spacer(minLength: 0)
                 HStack {
-                    Spacer()
                     ValueBadge(value: card.value, width: width)
+                    Spacer()
                 }
-                .padding(.horizontal, s(6))
+                .padding(.horizontal, s(8))
                 .padding(.bottom, s(6))
             }
         }
@@ -349,6 +354,8 @@ private struct ActionFace: View {
         let s = Scale(width: width)
         ZStack {
             PaperBackground()
+            LinearGradient(colors: [accent.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom)
+                .overlay(alignment: .bottom) { accent.frame(height: s(3)) }
             VStack(spacing: s(4)) {
                 HStack(alignment: .top) {
                     ValueBadge(value: card.value, width: width)
@@ -360,7 +367,8 @@ private struct ActionFace: View {
                 }
 
                 emblem(s)
-                    .frame(width: s(60), height: s(60))
+                    .frame(width: s(55), height: s(55))
+                    .shadow(color: Palette.ink, radius: 0, y: s(2))
 
                 Spacer(minLength: 0)
 
@@ -467,12 +475,26 @@ struct CardBack: View {
         let s = Scale(width: width)
         ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+            Canvas { context, size in
+                var pattern = Path()
+                for i in -10...10 {
+                    let x = CGFloat(i) * size.width * 0.14
+                    pattern.move(to: CGPoint(x: x, y: 0))
+                    pattern.addLine(to: CGPoint(x: x + size.height, y: size.height))
+                    pattern.move(to: CGPoint(x: x, y: size.height))
+                    pattern.addLine(to: CGPoint(x: x + size.height, y: 0))
+                }
+                context.stroke(pattern, with: .color(.white.opacity(0.14)), lineWidth: s(1))
+            }
+            Circle().fill(colors[1]).overlay(Circle().stroke(edge, lineWidth: s(1.5)))
+                .frame(width: s(76), height: s(76))
             RoundedRectangle(cornerRadius: s(6), style: .continuous)
                 .strokeBorder(edge, lineWidth: s(1.5))
                 .padding(s(6))
             Text("DEAL")
                 .font(.system(size: s(21), weight: .black, design: .rounded))
-                .tracking(1)
+                .italic()
+                .tracking(s(1))
                 .foregroundStyle(mark)
                 .rotationEffect(.degrees(-24))
         }

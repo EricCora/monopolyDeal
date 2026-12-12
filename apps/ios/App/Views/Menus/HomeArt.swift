@@ -2,9 +2,11 @@ import DealEngine
 import DealStats
 import SwiftUI
 
-/// The small wordmark above the panel.
+/// The same city print as the web home; one asset, no repeated background animation.
 struct HomeWordmark: View {
     var accent: Color
+    var compact = false
+    @ScaledMetric(relativeTo: .largeTitle) private var titleBottom: CGFloat = 17
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,11 +17,19 @@ struct HomeWordmark: View {
                 .foregroundStyle(accent)
             Text("DEAL")
                 .font(.system(.largeTitle, design: .rounded, weight: .black))
+                .tracking(compact ? -1.9 : -1.4)
                 .italic()
+                .scaleEffect((compact ? 36.0 : 48.0) / 34, anchor: .top)
+                .padding(.bottom, compact ? titleBottom / 7 : titleBottom)
+                .shadow(color: Color(hex: 0x2C9499), radius: 0, y: 3)
                 .foregroundStyle(Palette.paper)
                 .padding(.trailing, 2)
         }
-        .frame(maxWidth: .infinity)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, minHeight: compact ? 72 : 96)
+        .background(alignment: .bottom) {
+            Image("ExchangeSkyline").resizable().scaledToFit().accessibilityHidden(true)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Monopoly Deal")
         .accessibilityAddTraits(.isHeader)
@@ -53,7 +63,7 @@ struct HomePanelView: View {
                 ))
                 .shadow(color: .black.opacity(0.5), radius: 14, y: 10)
         )
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.26), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.mint.opacity(0.48), lineWidth: 1))
     }
 
     @ViewBuilder
@@ -181,14 +191,17 @@ private struct HomePanelFooter: View {
                         Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
                     }
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 9)
                     .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.mint))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HomePressStyle())
                 .accessibilityLabel(spokenAction ?? action)
                 .accessibilityIdentifier(identifier)
             }
+            .padding(.top, 5)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
@@ -197,7 +210,7 @@ private struct HomePanelFooter: View {
 }
 
 /// Today's opening hand, fanned. It deals in from above once, unless motion is off.
-private struct HomeDealtHand: View {
+struct HomeDealtHand: View {
     var cardIds: [String]
     var reduceMotion: Bool
     var fitsCompactWidth: Bool
@@ -369,13 +382,13 @@ struct HomeRow: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(accent)
-                .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.08)))
+                .foregroundStyle(Palette.mint)
+                .frame(width: 36, height: 36)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.mint.opacity(0.14)))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.callout.weight(.bold))
+                    .font(.system(.callout, design: .rounded, weight: .heavy))
                     .foregroundStyle(.white)
                 Text(detail)
                     .font(.footnote)

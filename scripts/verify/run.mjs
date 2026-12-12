@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkS
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
-import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, keepSimulatorBriefly, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownSimulator, simulatorId, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
+import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow } from './ios.mjs';
 import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
@@ -276,10 +276,8 @@ if (deviceTests.length) {
     if (still.length) result.failures[name] = still;
   }
   server.stop();
-  // The last simulator stays up for a few minutes (the gate or the next run reuses it), then shuts down.
-  const last = DEVICES[deviceTests.at(-1)[0]];
-  for (const name of Object.values(DEVICES)) if (name !== last) shutdownSimulator(simulatorId(name).udid);
-  keepSimulatorBriefly(simulatorId(last).udid, state);
+  // A standalone verify has no reserved next chunk; return memory before releasing the lock.
+  shutdownOtherSimulators();
 
   // The runner itself is broken: no comparison with master can excuse that.
   if (runnerProblems.length) fail(`the runner's check on itself failed: ${runnerProblems.join('; ')}`);
@@ -350,7 +348,7 @@ async function notOnMaster(failures) {
     }
   }
   bServer.stop();
-  shutdownSimulator(simulatorId(Object.keys(toRun).at(-1)).udid);
+  shutdownOtherSimulators();
   writeJson('master-results.json', trimMaster(known));
   return fresh;
 }
