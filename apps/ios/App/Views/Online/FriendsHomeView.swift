@@ -1,4 +1,5 @@
 import DealOnline
+import DealStats
 import SwiftUI
 
 /// One front door for remote rooms and same-room multiplayer. Choosing Nearby is
@@ -11,7 +12,7 @@ struct FriendsHomeView: View {
     @FocusState private var focusedField: Field?
     @State private var joinCode = ""
 
-    private var accent: Color { app.preferences.tableStyle.accent }
+    private var colors: CircuitPalette { app.preferences.tableStyle.circuit }
     private var nameIsSet: Bool { !app.preferences.onlineName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var canJoin: Bool { !code.isEmpty && nameIsSet && !app.onlineBusy }
 
@@ -38,9 +39,14 @@ struct FriendsHomeView: View {
                         if app.onlineBusy || app.onlineError != nil { connectionStatus }
                         nameField
                         joinPanel
+                            .padding(15)
+                            .background(CircuitMat(colors: colors))
                             .id("friends.joinSection")
                         hostPanel
-                        nearbyPanel
+                        VStack(spacing: 8) {
+                            CircuitHeading(text: "In the same room", tint: colors.accent)
+                            nearbyPanel
+                        }
                     }
                     .padding(18)
                     .frame(maxWidth: 560)
@@ -66,7 +72,7 @@ struct FriendsHomeView: View {
         let nearbySeat = NearbyVault.loadGuestSession()
         if app.storedRoom != nil || app.savedNearbyTable != nil || nearbySeat != nil {
             VStack(spacing: 8) {
-                SectionTitle(text: "Your Games")
+                CircuitHeading(text: "Your games", tint: colors.accent)
                 if let room = app.storedRoom {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Room \(room.roomCode)")
@@ -79,7 +85,7 @@ struct FriendsHomeView: View {
                             focusedField = nil
                             Task { await app.resumeStoredRoom() }
                         }
-                        .buttonStyle(PrimaryButtonStyle())
+                        .buttonStyle(CircuitButtonStyle(colors: colors, primary: true))
                         .disabled(app.onlineBusy)
                         .accessibilityIdentifier("online.resume")
                         Button("Forget this seat", role: .destructive) { app.forgetStoredRoom() }
@@ -109,7 +115,7 @@ struct FriendsHomeView: View {
     private var nameField: some View {
         @Bindable var app = app
         return VStack(spacing: 8) {
-            SectionTitle(text: "Your Name")
+            CircuitHeading(text: "Your name", tint: colors.accent)
             TextField("Name", text: $app.preferences.onlineName)
                 .textInputAutocapitalization(.words)
                 .submitLabel(.done)
@@ -119,14 +125,15 @@ struct FriendsHomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(14)
-                .glassPanel(cornerRadius: 14)
+                .background(colors.night.opacity(0.76), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(colors.text.opacity(0.16)))
                 .accessibilityIdentifier("online.name")
         }
     }
 
     private var joinPanel: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Join a Game")
+            CircuitHeading(text: "Join a game", tint: colors.text)
             let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             row {
                 TextField("Room code", text: $joinCode)
@@ -137,17 +144,18 @@ struct FriendsHomeView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 50)
-                    .glassPanel(cornerRadius: 14)
+                    .background(colors.night.opacity(0.76), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(colors.text.opacity(0.16)))
                     .focused($focusedField, equals: .code)
                     .accessibilityIdentifier("online.code")
                     .onSubmit { join() }
                 Button("Join") { join() }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(CircuitButtonStyle(colors: colors, primary: true))
                     .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 96)
                     .disabled(!canJoin)
                     .accessibilityIdentifier("online.join")
             }
-            Text("Enter the 5- or 6-character code from your invite.")
+            Text("Enter a 5- or 6-character room code or paste an invite.")
                 .font(.footnote)
                 .foregroundStyle(SoftWhite(0.8))
             Button("Watch Room", systemImage: "eye") {
@@ -172,20 +180,18 @@ struct FriendsHomeView: View {
 
     private var hostPanel: some View {
         VStack(spacing: 8) {
-            SectionTitle(text: "Host a Game")
-            VStack(spacing: 0) {
+            CircuitHeading(text: "Host online", tint: colors.accent)
+            VStack(spacing: 8) {
                 modeButton(title: "Play now", detail: "Everyone plays online together", icon: "bolt.fill", id: "online.host") {
                     focusedField = nil
                     Task { await app.hostRoom() }
                 }
-                Rectangle().fill(.white.opacity(0.13)).frame(height: 1)
                 modeButton(title: "Take turns later", detail: "Play on your own time", icon: "calendar.badge.clock", id: "online.hostTurn") {
                     focusedField = nil
                     Task { await app.hostTurnRoom() }
                 }
             }
             .disabled(!nameIsSet || app.onlineBusy)
-            .glassPanel(cornerRadius: 16)
         }
     }
 
@@ -196,36 +202,13 @@ struct FriendsHomeView: View {
             icon: "antenna.radiowaves.left.and.right",
             id: "friends.nearby"
         ) { app.path.append(.nearby) }
-            .glassPanel(cornerRadius: 16)
     }
 
     private func modeButton(title: String, detail: String, icon: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.headline)
-                    .foregroundStyle(Palette.mint)
-                    .frame(width: 38, height: 38)
-                    .background(Palette.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.mint.opacity(0.35)))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(.white)
-                    Text(detail).font(.footnote).foregroundStyle(SoftWhite(0.82))
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(SoftWhite(0.68))
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
+            CircuitEntry(title: title, detail: detail, symbol: icon, colors: colors)
         }
-        .buttonStyle(FriendsModeButtonStyle())
+        .buttonStyle(CircuitButtonStyle(colors: colors))
         .accessibilityLabel(title)
         .accessibilityHint(detail)
         .accessibilityIdentifier(id)
@@ -250,15 +233,5 @@ struct FriendsHomeView: View {
                 .glassPanel(cornerRadius: 14, tint: Palette.danger.opacity(0.45))
                 .accessibilityIdentifier("online.error")
         }
-    }
-}
-
-private struct FriendsModeButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(.white.opacity(configuration.isPressed ? 0.1 : 0))
-            .opacity(isEnabled ? 1 : 0.55)
     }
 }

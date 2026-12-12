@@ -502,6 +502,8 @@ struct RoomLobbyView: View {
     @State private var pendingOrder: [PlayerId]?
     private var you: RoomPlayer? { view.flatMap { room in room.players.first { $0.id == room.yourPlayerId } } }
 
+    private var colors: CircuitPalette { app.preferences.tableStyle.circuit }
+
     var body: some View {
         ZStack {
             TableBackground(style: app.preferences.tableStyle)
@@ -509,8 +511,8 @@ struct RoomLobbyView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         header(view)
-                        actions(view)
                         roster(view)
+                        actions(view)
                         if view.isHost { hostControls(view) } else { guestSummary(view) }
                         Button("Forget Room", role: .destructive, action: onForget)
                             .font(.footnote.weight(.semibold))
@@ -565,20 +567,26 @@ struct RoomLobbyView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("room.turnBased")
             }
-            Text("ROOM CODE")
-                .font(.caption.weight(.heavy))
-                .tracking(1.2)
-                .foregroundStyle(SoftWhite(0.6))
-            Text(view.roomCode)
-                .font(.system(size: 46, weight: .black, design: .monospaced))
-                .foregroundStyle(Palette.gold)
-                .textSelection(.enabled)
-                .accessibilityIdentifier("room.code")
-            ShareLink(item: inviteText(view), subject: Text("Join my Monopoly Deal room")) {
-                Label("Invite Friends", systemImage: "square.and.arrow.up")
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    CircuitHeading(text: "Room code", tint: colors.secondary)
+                    Text(view.roomCode)
+                        .font(.system(size: 37, weight: .black, design: .monospaced))
+                        .minimumScaleFactor(0.62).lineLimit(1)
+                        .foregroundStyle(colors.text)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("room.code")
+                }
+                ShareLink(item: inviteText(view), subject: Text("Join my Monopoly Deal room")) {
+                    Label("Invite", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(CircuitButtonStyle(colors: colors))
+                .frame(maxWidth: 130)
+                .accessibilityLabel("Invite Friends")
+                .accessibilityIdentifier("room.invite")
             }
-            .buttonStyle(SecondaryButtonStyle())
-            .accessibilityIdentifier("room.invite")
+            .padding(17)
+            .background(CircuitMat(colors: colors))
         }
     }
 
@@ -588,7 +596,12 @@ struct RoomLobbyView: View {
 
     private func roster(_ view: RoomView) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Players (\(view.players.count)/5)")
+            HStack {
+                CircuitHeading(text: "Players · \(view.players.count) of 5", tint: colors.accent)
+                if view.isHost && !view.started && view.players.count < 5 {
+                    addBot(view).frame(width: 134)
+                }
+            }
             if view.isHost && !view.started {
                 let players = turnOrderShown(view.players, pending: pendingOrder)
                 VStack(alignment: .leading, spacing: 8) {
@@ -634,7 +647,7 @@ struct RoomLobbyView: View {
             if player.isHost {
                 Image(systemName: "crown.fill")
                     .font(.caption2)
-                    .foregroundStyle(Palette.gold)
+                    .foregroundStyle(colors.accent)
                     .accessibilityLabel("Host")
             }
             if player.id == view.yourPlayerId {
@@ -773,7 +786,7 @@ struct RoomLobbyView: View {
 
     @ViewBuilder
     private func botSeats(_ view: RoomView) -> some View {
-        SectionTitle(text: "Bots")
+        if view.players.contains(where: { $0.isBot == true }) { SectionTitle(text: "Bots") }
         ForEach(view.players.filter { $0.isBot == true }) { bot in
             HStack(spacing: 8) {
                 BotNameField(name: bot.name) { name in
@@ -802,12 +815,16 @@ struct RoomLobbyView: View {
                 .accessibilityLabel("Remove \(bot.name)")
             }
         }
+        if view.started || view.players.count >= 5 { addBot(view) }
+    }
+
+    private func addBot(_ view: RoomView) -> some View {
         Button {
             Task { await match.connection.run { client, session, _ in try await client.addBot(session, difficulty: .easy) } }
         } label: {
             Label("Add a Bot", systemImage: "plus.circle.fill")
         }
-        .buttonStyle(SecondaryButtonStyle())
+        .buttonStyle(CircuitButtonStyle(colors: colors))
         .disabled(view.players.count >= 5)
         .accessibilityIdentifier("room.addBot")
     }
@@ -853,7 +870,7 @@ struct RoomLobbyView: View {
                 let ready = !(you?.ready ?? false)
                 Task { await match.connection.run { client, session, revision in try await client.setReady(session, ready: ready, expectedRevision: revision) } }
             }
-            .buttonStyle(SecondaryButtonStyle())
+            .buttonStyle(CircuitButtonStyle(colors: colors, primary: you?.ready != true))
             .accessibilityIdentifier("room.ready")
             if view.isHost {
                 Button {
@@ -871,7 +888,7 @@ struct RoomLobbyView: View {
                 } label: {
                     Label(view.isFinished ? "Start Next Game" : "Start Match", systemImage: "play.fill")
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(CircuitButtonStyle(colors: colors, primary: view.canStart || view.canRematch))
                 .disabled(!(view.canStart || view.canRematch))
                 .accessibilityIdentifier("room.start")
             }

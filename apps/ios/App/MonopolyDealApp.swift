@@ -52,7 +52,7 @@ struct RootView: View {
                     }
                 }
         }
-        .tint(Palette.gold)
+        .tint(app.preferences.tableStyle.accent)
         .environment(\.cardBackStyle, app.preferences.cardBack)
         .fullScreenCover(item: $app.replayToWatch) { request in
             ReplayView(log: request.log, isLocal: request.isLocal, modeLabel: request.modeLabel)

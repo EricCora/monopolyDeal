@@ -24,8 +24,22 @@ struct NearbyHomeView: View {
             TableBackground(style: app.preferences.tableStyle)
             ScrollView {
                 VStack(spacing: 16) {
+                    HStack(spacing: 16) {
+                        Image(systemName: "antenna.radiowaves.left.and.right")
+                            .font(.system(size: 32, weight: .semibold))
+                            .foregroundStyle(app.preferences.tableStyle.accent)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Play side by side").font(.system(.title3, design: .rounded, weight: .heavy))
+                            Text("Turn on Bluetooth and Wi-Fi on both phones. No internet needed.")
+                                .font(.subheadline).foregroundStyle(SoftWhite(0.86))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(18)
+                    .background(CircuitMat(colors: app.preferences.tableStyle.circuit))
                     VStack(spacing: 8) {
-                        SectionTitle(text: "Your Name")
+                        CircuitHeading(text: "Your name", tint: app.preferences.tableStyle.accent)
                         TextField("Name", text: $app.preferences.onlineName)
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
@@ -46,7 +60,7 @@ struct NearbyHomeView: View {
                     if let held = heldSeat { heldSeatCard(held) }
 
                     VStack(spacing: 8) {
-                        SectionTitle(text: "Host a Table")
+                        if app.savedNearbyTable != nil { CircuitHeading(text: "Your table", tint: app.preferences.tableStyle.accent) }
                         if let saved = app.savedNearbyTable {
                             VStack(spacing: 10) {
                                 Text(saved.game == nil ? "Your table is still open" : "Your game is waiting")
@@ -71,14 +85,14 @@ struct NearbyHomeView: View {
                             } label: {
                                 Label("Host a Table", systemImage: "antenna.radiowaves.left.and.right")
                             }
-                            .buttonStyle(PrimaryButtonStyle())
+                            .buttonStyle(CircuitButtonStyle(colors: app.preferences.tableStyle.circuit, primary: true))
                             .disabled(!nameIsSet)
                             .accessibilityIdentifier("nearby.host")
                         }
                     }
 
                     VStack(spacing: 8) {
-                        SectionTitle(text: "Tables Close By")
+                        CircuitHeading(text: "Tables close by", tint: app.preferences.tableStyle.accent)
                         if tables.isEmpty {
                             HStack(spacing: 10) {
                                 ProgressView().tint(.white)
@@ -118,7 +132,7 @@ struct NearbyHomeView: View {
                             .accessibilityIdentifier("nearby.error")
                     }
 
-                    Text("Phones connect over Bluetooth and Wi-Fi directly, with no internet or router. Keep both turned on, and stay within about 10 metres. Everyone needs this same version of the app.")
+                    Text("Stay within about 10 metres. Everyone needs the same app version.")
                         .font(.footnote)
                         .foregroundStyle(SoftWhite(0.65))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -288,7 +302,7 @@ private struct NearbyLobbyView: View {
             TableBackground(style: app.preferences.tableStyle)
             ScrollView {
                 VStack(spacing: 14) {
-                    header
+                    header.padding(14).background(CircuitMat(colors: app.preferences.tableStyle.circuit))
                     roster
                     if let host { hostControls(host) } else { guestNote }
                     Button(isHost ? "Close Table" : "Leave Table", role: .destructive, action: onClose)
@@ -320,7 +334,7 @@ private struct NearbyLobbyView: View {
             }
             Image(systemName: "antenna.radiowaves.left.and.right")
                 .font(.system(size: 40, weight: .bold))
-                .foregroundStyle(Palette.gold)
+                .foregroundStyle(app.preferences.tableStyle.accent)
             Text("\(view.hostSeat?.name ?? "Host")'s Table")
                 .font(.title.weight(.black))
                 .foregroundStyle(.white)
@@ -368,7 +382,7 @@ private struct NearbyLobbyView: View {
             if seat.isHost {
                 Image(systemName: "crown.fill")
                     .font(.caption2)
-                    .foregroundStyle(Palette.gold)
+                    .foregroundStyle(app.preferences.tableStyle.accent)
                     .accessibilityLabel("Host")
             }
             if seat.id == view.yourSeatId {
@@ -420,7 +434,7 @@ private struct NearbyLobbyView: View {
             } label: {
                 Label("Deal", systemImage: "play.fill")
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(CircuitButtonStyle(colors: app.preferences.tableStyle.circuit, primary: true))
             .disabled(view.seats.count < 2)
             .accessibilityIdentifier("nearby.start")
             if view.seats.count < 2 {

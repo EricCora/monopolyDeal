@@ -52,10 +52,44 @@ extension PropertyColor {
     }
 }
 
+/// Surface and interaction tokens only. Property bands and playable cards keep
+/// their real game colors. The color controls are shared by menus and the table.
+struct CircuitPalette {
+    let background, night, seat, field, highlight, text, secondary, accent, caution: Color
+    static let harbor = Self(
+        background: Color(hex: 0x112C38), night: Color(hex: 0x08171E),
+        seat: Color(hex: 0x173B48), field: Color(hex: 0x1A4D57), highlight: Color(hex: 0x215E66),
+        text: Color(hex: 0xFAFAF1), secondary: Color(hex: 0xBED4D9),
+        accent: Color(hex: 0xA3E9DB), caution: Color(hex: 0xFFCB79)
+    )
+    static let carbon = Self(
+        background: Color(hex: 0x2C292A), night: Color(hex: 0x1A1A1D),
+        seat: Color(hex: 0x373741), field: Color(hex: 0x414451), highlight: Color(hex: 0x555A6F),
+        text: Color(hex: 0xFFF9F0), secondary: Color(hex: 0xD8D4D3),
+        accent: Color(hex: 0xF9CA91), caution: Color(hex: 0xBFCFFF)
+    )
+}
+
 extension TableTheme {
+    var circuit: CircuitPalette {
+        switch self {
+        case .carbon: return .carbon
+        case .harbor: return .harbor
+        default:
+            let colors = feltColors
+            return CircuitPalette(background: colors[1], night: colors[2], seat: colors[1], field: colors[0],
+                                  highlight: colors[1], text: .white, secondary: Color.white.opacity(0.84),
+                                  accent: accent, caution: Color(hex: 0xFFE4A9))
+        }
+    }
+
     /// Nine colors for a 3x3 mesh, top-left to bottom-right.
     var meshColors: [Color] {
         switch self {
+        case .carbon, .harbor:
+            [circuit.background, circuit.seat, circuit.background,
+             circuit.background, circuit.field, circuit.background,
+             circuit.night, circuit.night, circuit.night]
         case .premium_tabletop:
             [
                 Color(hex: 0x101B3C), Color(hex: 0x142F51), Color(hex: 0x142040),
@@ -98,6 +132,7 @@ extension TableTheme {
     /// The poker table's felt, lightest in the middle.
     var feltColors: [Color] {
         switch self {
+        case .carbon, .harbor: [circuit.highlight, circuit.seat, circuit.night]
         case .premium_tabletop: [Color(hex: 0x167677), Color(hex: 0x10545D), Color(hex: 0x0A3748)]
         case .classic_green: [Color(hex: 0x2E7A50), Color(hex: 0x1E5A3A), Color(hex: 0x123D27)]
         case .neon_arcade: [Color(hex: 0x3B1A78), Color(hex: 0x2A115A), Color(hex: 0x170A38)]
@@ -109,6 +144,7 @@ extension TableTheme {
 
     var accent: Color {
         switch self {
+        case .carbon, .harbor: circuit.accent
         case .premium_tabletop: Palette.gold
         case .classic_green: Color(hex: 0xF4E3A1)
         case .neon_arcade: Color(hex: 0x4DE3FF)

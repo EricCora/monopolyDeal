@@ -3,24 +3,6 @@ import DealEngine
 import DealStats
 import SwiftUI
 
-/// Surface and interaction tokens only. Property bands and playable cards keep
-/// their real game colors. The palette argument only exists for the simulator.
-private struct CircuitPalette {
-    let background, night, seat, field, highlight, text, secondary, accent, caution: Color
-    static let harbor = Self(
-        background: Color(hex: 0x112C38), night: Color(hex: 0x08171E),
-        seat: Color(hex: 0x173B48), field: Color(hex: 0x1A4D57), highlight: Color(hex: 0x215E66),
-        text: Color(hex: 0xFAFAF1), secondary: Color(hex: 0xBED4D9),
-        accent: Color(hex: 0xA3E9DB), caution: Color(hex: 0xFFCB79)
-    )
-    static let carbon = Self(
-        background: Color(hex: 0x2C292A), night: Color(hex: 0x1A1A1D),
-        seat: Color(hex: 0x373741), field: Color(hex: 0x414451), highlight: Color(hex: 0x555A6F),
-        text: Color(hex: 0xFFF9F0), secondary: Color(hex: 0xD8D4D3),
-        accent: Color(hex: 0xF9CA91), caution: Color(hex: 0xBFCFFF)
-    )
-}
-
 /// A native design trial, scoped to the isolated five-seat practice game.
 /// The actual hand, turn prompt, rules, bank, inspectors and action dispatch stay in TableView.
 struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
@@ -42,11 +24,11 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
 
     @State private var selected: PlayerId?
     @State private var openLane: BoardLane?
-    private let palette: CircuitPalette = UserDefaults.standard.string(forKey: "circuitPalette") == "carbon" ? .carbon : .harbor
+    private var palette: CircuitPalette { app.preferences.tableStyle.circuit }
     private let cream = Color(hex: 0xFFF9EC)
     private let ink = Color(hex: 0x172B33)
     private var feltColors: [Color] {
-        app.preferences.tableStyle == .premium_tabletop ? [palette.background, palette.night] : app.preferences.tableStyle.feltColors
+        [palette.background, palette.night]
     }
     private var goal: Int { Engine.ruleset(game).winCompleteSets }
     private var rivals: [PlayerState] { game.players.filter { $0.id != viewer.id } }
@@ -156,7 +138,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
             .buttonStyle(.plain)
             Button { ui.showSettings = true } label: {
                 Image(systemName: "gearshape.fill").frame(width: 44, height: 44)
-            }.accessibilityLabel("Settings")
+            }.accessibilityLabel("Settings").accessibilityIdentifier("circuit.settings")
         }
         .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(palette.text)
         .frame(height: 46)

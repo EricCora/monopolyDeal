@@ -243,7 +243,11 @@ enum SessionVault {
         ]
     }
 
+    // A simulator design review uses an ephemeral loopback room, not a resumable account.
     static func load() -> RoomSession? {
+        #if DEBUG && targetEnvironment(simulator)
+        if LaunchOptions().circuitMenuPreview { return nil }
+        #endif
         var search = query
         search[kSecReturnData as String] = true
         search[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -253,6 +257,9 @@ enum SessionVault {
     }
 
     static func save(_ session: RoomSession) {
+        #if DEBUG && targetEnvironment(simulator)
+        if LaunchOptions().circuitMenuPreview { return }
+        #endif
         guard let data = try? JSONEncoder().encode(session) else { return }
         clear()
         var attributes = query
@@ -262,6 +269,9 @@ enum SessionVault {
     }
 
     static func clear() {
+        #if DEBUG && targetEnvironment(simulator)
+        if LaunchOptions().circuitMenuPreview { return }
+        #endif
         SecItemDelete(query as CFDictionary)
     }
 }

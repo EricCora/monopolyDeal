@@ -207,7 +207,7 @@ private struct HomePanelFooter: View {
 }
 
 /// Today's opening hand, fanned. It deals in from above once, unless motion is off.
-private struct HomeDealtHand: View {
+struct HomeDealtHand: View {
     var cardIds: [String]
     var reduceMotion: Bool
     var fitsCompactWidth: Bool

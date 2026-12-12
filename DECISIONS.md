@@ -2,6 +2,15 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-11: Native Circuit menu review (preview only)
+
+A new iOS profile opens in Carbon. Existing table and card-back choices remain valid, and
+all cosmetic options, including Harbor, can be selected straight away. The live preview
+shows the felt and card back together, without changing property colors or match rules.
+Home and room setup keep their normal phone orientation. The five-seat Circuit board
+remains an isolated simulator review, not a production route. CircuitMenuUITests uses
+an isolated profile and a loopback room server for the host lobby, not a real invite.
+
 ## 2026-12-10: Keep iOS in-match Settings to device preferences
 
 Open Settings from the game menu without leaving the table, changing the match's rules, pausing a room, or bypassing Pass & Play handoff. Match setup, developer and data controls remain in Home Settings.

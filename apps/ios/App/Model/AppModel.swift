@@ -172,7 +172,13 @@ final class AppModel {
         if let role = UserDefaults.standard.string(forKey: "autoplayNearby") { startNearbyAutoplay(role) }
         #endif
         #if DEBUG && targetEnvironment(simulator)
+        if LaunchOptions().circuitMenuPreview && preferences.onlineName.isEmpty {
+            preferences.onlineName = "Alex"
+        }
         if ClubFixture.enabled {
+            if let raw = UserDefaults.standard.string(forKey: "circuitPalette"), let style = TableTheme(rawValue: raw) {
+                preferences.tableStyle = style
+            }
             let (table, log) = ClubFixture.replay()
             preferences.landscapeTable = true
             open(table, mode: .practice, log: log)
@@ -718,6 +724,13 @@ final class AppModel {
 struct LaunchOptions {
     private let defaults = UserDefaults.standard
 
+    #if DEBUG && targetEnvironment(simulator)
+    var circuitMenuPreview: Bool {
+        defaults.bool(forKey: "circuitMenus")
+            && defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true
+            && serverURL?.host == "127.0.0.1"
+    }
+    #endif
     var serverURL: URL? { defaults.string(forKey: "serverURL").flatMap(URL.init(string:)) }
     var seed: Int? { defaults.object(forKey: "seed") == nil ? nil : defaults.integer(forKey: "seed") }
     var storeDirectory: URL? {

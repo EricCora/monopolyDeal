@@ -39,6 +39,17 @@ final class UnlockablesAndReplayTests: XCTestCase {
         return (log, state)
     }
 
+    func testCarbonDefaultDoesNotOverwritePreviousChoices() throws {
+        XCTAssertEqual(Preferences().tableStyle, .carbon)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).tableStyle, .carbon)
+        for style in TableTheme.allCases {
+            var prefs = Preferences()
+            prefs.tableStyle = style
+            let data = try JSONEncoder().encode(prefs)
+            XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: data).tableStyle, style)
+        }
+    }
+
     func testEveryStyleIsAvailableBeforePlaying() {
         let fresh = counters()
         XCTAssertEqual(TableTheme.allCases.filter { $0.isUnlocked(fresh) }, TableTheme.allCases)
