@@ -7,7 +7,7 @@ import { DEVICES } from '../../scripts/verify/select.mjs';
 const head = 'a'.repeat(40);
 const flags = { base: 'b'.repeat(40), only: [], also: [] };
 const payload = { plan: 'c'.repeat(64), flags, tree: 'd'.repeat(40), toolchain: { build: '27B52' } };
-const test = 'Examples/testOne';
+const test: string = 'Examples/testOne';
 const plan = { tier: 'targeted', dealkit: true, ui: { phone: [test], pad: [test] } };
 const expected = { payload, head, plan, index: {} };
 function valid() {
