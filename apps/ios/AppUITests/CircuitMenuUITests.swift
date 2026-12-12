@@ -51,8 +51,8 @@ final class CircuitMenuUITests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 10))
         XCTAssertTrue(button.isHittable)
         XCTAssertEqual(button.label, "Add a Bot")
-        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-        XCTAssertLessThan(button.frame.height, 48)
+        // AX converts screen pixels to points, e.g. 43.99999999999997 for 44 pt.
+        XCTAssertEqual(button.frame.height, 44, accuracy: 0.0001)
         XCTAssertLessThan(button.frame.width, 134)
         XCTAssertLessThan(count.frame.maxX, button.frame.minX)
         XCTAssertEqual(count.frame.midY, button.frame.midY, accuracy: 1)
