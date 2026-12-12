@@ -16,6 +16,7 @@ import {
   multiplayerErrorMessage,
   pauseMultiplayerRoom,
   reconnectMultiplayerRoom,
+  renameMultiplayerSelf,
   rematchMultiplayerRoom,
   resetMultiplayerRoomTurn,
   resumeMultiplayerRoom,
@@ -120,6 +121,12 @@ export function computeReconnectDelayMs(
   const normalizedSample = Number.isFinite(sampled) ? Math.min(1, Math.max(0, sampled)) : 0.5;
   const jitterMultiplier = 1 + ((normalizedSample * 2) - 1) * RECONNECT_JITTER_RATIO;
   return Math.max(0, Math.round(baseDelay * jitterMultiplier));
+}
+
+// A retry after a lost leave acknowledgement may report the old seat already gone.
+function seatGone(error: unknown): boolean {
+  return error instanceof Error && ['invalid_session', 'invalid_token', 'seat_not_found', 'seat_timed_out',
+    'room_closed', 'room_not_found', 'reconnect_expired'].includes(error.message);
 }
 
 function sanitizeName(input: string): string {
@@ -261,6 +268,8 @@ export function useMultiplayerRoom({
   /** Set once a room loads, which proves the service answers. */
   const serviceReachedRef = useRef(false);
   const actionInFlight = useRef(false);
+  const joining = useRef(false);
+  const latestSeat = useRef<{ view: MultiplayerRoomView; seat: MultiplayerSession } | null>(null);
   const legacyReconnectAttemptRef = useRef(0);
   const reconnectLoopActiveRef = useRef(false);
   const reconnectLoopAttemptRef = useRef(0);
@@ -374,6 +383,7 @@ export function useMultiplayerRoom({
     reconnectLastErrorCodeRef.current = null;
     reconnectAutoRetryBlockedRef.current = false;
     setSession(null);
+    latestSeat.current = null;
     markRoomLiveInTab(null);
     setRoomView(null);
     setHostChangeNotice(null);
@@ -413,6 +423,18 @@ export function useMultiplayerRoom({
   }, [clearError, clearSession, markRecoveryEntryState, roomView?.roomRuntimeState, roomView?.status]);
 
   const applyHydratedRoomView = useCallback((loaded: MultiplayerRoomView, activeSession: MultiplayerSession) => {
+    // A poll sent before a rename can return after the new authoritative state.
+    const previous = latestSeat.current;
+    if (previous?.seat.sessionToken === activeSession.sessionToken && previous.view.roomCode === loaded.roomCode
+      && previous.view.revision > loaded.revision) return previous.seat;
+    const confirmed = loaded.players.find(player => player.id === activeSession.playerId)?.name;
+    if (confirmed && confirmed !== activeSession.playerName) {
+      activeSession = { ...activeSession, playerName: confirmed };
+      setSession(activeSession);
+      setPlayerName(confirmed);
+      if (isTurnRoomCode(activeSession.roomCode)) rememberTurnRoom(activeSession);
+    }
+    latestSeat.current = { view: loaded, seat: activeSession };
     if (lastHostPlayerIdRef.current && lastHostPlayerIdRef.current !== loaded.hostPlayerId) {
       const hostName = loaded.players.find((player) => player.id === loaded.hostPlayerId)?.name ?? loaded.hostPlayerId;
       setHostChangeNotice(`${hostName} is now host.`);
@@ -937,7 +959,34 @@ export function useMultiplayerRoom({
     }
   }, [apiBase, clearError, refreshRoom, session, setErrorFromCode]);
 
+  const renameSelf = useCallback(async (draft: string): Promise<boolean> => {
+    const latest = latestSeat.current;
+    const name = draft.trim();
+    if (!latest || !name || name.length > 28 || latest.view.status === 'active' || latest.view.role === 'spectator') return false;
+    const { seat, view } = latest;
+    if (name === seat.playerName) return true;
+    const version = sessionOperationVersionRef.current;
+    setLoading(true);
+    clearError();
+    try {
+      await renameMultiplayerSelf(seat, name, apiBase, view.revision);
+      if (version !== sessionOperationVersionRef.current) return false;
+      const confirmed = await refreshRoom(seat);
+      return Boolean(confirmed && confirmed.revision > view.revision);
+    } catch (error) {
+      if (version !== sessionOperationVersionRef.current) return false;
+      const code = error instanceof Error ? error.message : 'request_failed';
+      await refreshOnRevisionConflict(code, seat);
+      setErrorFromCode(code);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase, clearError, refreshOnRevisionConflict, refreshRoom, setErrorFromCode]);
+
   const joinRoom = useCallback(async (): Promise<boolean> => {
+    if (joining.current) return false;
+    joining.current = true;
     setLoading(true);
     setConnectionState('connecting');
     setConnectionUiStateOverride(null);
@@ -956,10 +1005,13 @@ export function useMultiplayerRoom({
       ) ?? findRecoveryEntryForRoom(roomCode);
       if (reconnectEntry && canResumeRecoveryEntry(reconnectEntry)) {
         const reconnected = await resumeRecoveryEntry(reconnectEntry);
-        if (reconnected) {
-          return true;
+        const restored = latestSeat.current;
+        if (reconnected && restored?.seat.roomCode === roomCode && restored.view.status !== 'active'
+          && nextName && nextName !== 'Player' && nextName !== reconnectEntry.playerName
+          && restored.seat.playerName === reconnectEntry.playerName) {
+          await renameSelf(nextName);
         }
-        return false;
+        return reconnected;
       }
       const joined = await joinMultiplayerRoom(roomCode, nextName, apiBase);
       const identities = resolveSessionIdentityFields(joined);
@@ -993,6 +1045,7 @@ export function useMultiplayerRoom({
       onMetricEvent?.('multiplayer_join_failed');
       return false;
     } finally {
+      joining.current = false;
       setLoading(false);
     }
   }, [
@@ -1002,6 +1055,7 @@ export function useMultiplayerRoom({
     onMetricEvent,
     playerName,
     findRecoveryEntryForRoom,
+    renameSelf,
     refreshRoom,
     roomView?.roomRuntimeState,
     roomView?.status,
@@ -1033,35 +1087,41 @@ export function useMultiplayerRoom({
       if (!changesNothing) {
         await leaveMultiplayerRoom(current, apiBase, false, dropSession ? undefined : expectedRevision, forgetSession);
       }
-    } catch {
-      // Best-effort leave; local cleanup still proceeds.
-    } finally {
-      const staleOperation = operationVersion !== sessionOperationVersionRef.current;
-      if (!staleOperation) {
-        if (dropSession) {
-          deleteRecoveryEntry({
-            roomCode: current.roomCode,
-            seatId: current.seatId,
-            playerId: current.playerId,
-          });
-          clearSession();
-          setRecoveryNotice(null);
-        } else {
-          markRoomLiveInTab(null);
-          upsertRecoveryFromSession(current, {
-            recoveryState: 'resumable',
-            lastKnownStatus: roomView?.status,
-            lastKnownRuntimeState: roomView?.roomRuntimeState ?? null,
-            userExited: true,
-          });
-          setRoomView(null);
+    } catch (error) {
+      if (dropSession && !seatGone(error)) {
+        if (operationVersion === sessionOperationVersionRef.current) {
+          setError("Couldn’t confirm you left. Your seat is saved. Try Forget Room again.");
         }
-        setConnectionState('idle');
-        setConnectionUiStateOverride(null);
-        clearError();
+        setLoading(false);
+        return;
       }
-      setLoading(false);
     }
+    const staleOperation = operationVersion !== sessionOperationVersionRef.current;
+    if (!staleOperation) {
+      if (dropSession) {
+        if (isTurnRoomCode(current.roomCode)) forgetTurnRoom(current.roomCode);
+        deleteRecoveryEntry({
+          roomCode: current.roomCode,
+          seatId: current.seatId,
+          playerId: current.playerId,
+        });
+        clearSession();
+        setRecoveryNotice(null);
+      } else {
+        markRoomLiveInTab(null);
+        upsertRecoveryFromSession(current, {
+          recoveryState: 'resumable',
+          lastKnownStatus: roomView?.status,
+          lastKnownRuntimeState: roomView?.roomRuntimeState ?? null,
+          userExited: true,
+        });
+        setRoomView(null);
+      }
+      setConnectionState('idle');
+      setConnectionUiStateOverride(null);
+      clearError();
+    }
+    setLoading(false);
   }, [
     apiBase,
     clearError,
@@ -1707,13 +1767,23 @@ export function useMultiplayerRoom({
     }
   }, [clearError, primaryRecoveryEntry, resumeRecoveryEntry]);
 
-  const forgetStoredRoom = useCallback(() => {
+  const forgetStoredRoom = useCallback(async () => {
     const target = primaryRecoveryEntry;
     if (!target) return;
     const storedSession = canResumeRecoveryEntry(target) ? recoveryEntryToSession(target) : null;
     if (storedSession) {
-      // Best effort, as the seat times out anyway. Forgetting shouldn't make the others wait.
-      leaveMultiplayerRoom(storedSession, apiBase, false, undefined, true).catch(() => undefined);
+      setLoading(true);
+      try {
+        await leaveMultiplayerRoom(storedSession, apiBase, false, undefined, true);
+      } catch (error) {
+        if (!seatGone(error)) {
+          setError("Couldn’t confirm you left. Your seat is saved. Try again.");
+          return;
+        }
+      } finally {
+        setLoading(false);
+      }
+      if (isTurnRoomCode(storedSession.roomCode)) forgetTurnRoom(storedSession.roomCode);
     }
     deleteRecoveryEntry({
       roomCode: target.roomCode,
@@ -1761,6 +1831,7 @@ export function useMultiplayerRoom({
     isHost,
     hostRoom,
     manageBots,
+    renameSelf,
     watchRoom,
     openTurnRoom,
     setRoomOptions,

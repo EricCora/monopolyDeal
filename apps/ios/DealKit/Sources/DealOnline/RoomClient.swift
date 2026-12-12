@@ -232,6 +232,16 @@ public struct RoomClient: Sendable {
         try await command(session, "bots", expectedRevision: nil, extra: ["op": "remove", "targetSeatId": seatId])
     }
 
+    /// Only the authenticated seat can change its own name.
+    public func renameSelf(_ session: RoomSession, name: String, expectedRevision: Int?) async throws {
+        do {
+            try await command(session, "name", expectedRevision: expectedRevision, extra: ["name": name])
+        } catch let error as OnlineError where error.code == "not_found" {
+            // An older server lacks this endpoint. Don't discard a valid seat.
+            throw OnlineError.updateRequired
+        }
+    }
+
     /// The host names a bot seat before a match or between matches. The server keeps names distinct at the table.
     public func renameBot(_ session: RoomSession, seatId: PlayerId, name: String) async throws {
         try await command(session, "bots", expectedRevision: nil, extra: ["op": "rename", "targetSeatId": seatId, "name": name])

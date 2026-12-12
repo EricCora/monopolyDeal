@@ -32,6 +32,18 @@ final class RoomConnectionCostTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: view)
     }
 
+    func testUnconfirmedLeaveCanBeRetriedWithTheSameSeat() async {
+        let room = connection(code: "ABCDE")
+        RecordingServer.replies["leave"] = (503, Data("{}".utf8))
+        let first = await room.leave(abandon: true)
+        XCTAssertFalse(first)
+        XCTAssertNil(room.endedReason)
+        RecordingServer.replies["leave"] = (200, Data("{}".utf8))
+        let second = await room.leave(abandon: true)
+        XCTAssertTrue(second)
+        XCTAssertEqual(RecordingServer.paths, ["leave", "leave"])
+    }
+
     func testTypingInATurnRoomSendsNothing() async throws {
         RecordingServer.replies["typing"] = (200, Data("{}".utf8))
         RecordingServer.replies["state"] = (200, try Self.view(code: "ABCDEF"))

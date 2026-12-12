@@ -78,7 +78,7 @@ struct FriendsHomeView: View {
                         Text("Room \(room.roomCode)")
                             .font(.headline.weight(.bold))
                             .foregroundStyle(.white)
-                        Text(RoomClient.isTurnRoom(room.roomCode) ? "Take turns later" : "Play now")
+                        Text("Your seat: \(room.playerName)")
                             .font(.subheadline)
                             .foregroundStyle(SoftWhite(0.8))
                         Button("Resume Room", systemImage: "play.fill") {
@@ -88,7 +88,7 @@ struct FriendsHomeView: View {
                         .buttonStyle(CircuitButtonStyle(colors: colors, primary: true))
                         .disabled(app.onlineBusy)
                         .accessibilityIdentifier("online.resume")
-                        Button("Forget this seat", role: .destructive) { app.forgetStoredRoom() }
+                        Button("Forget this seat", role: .destructive) { Task { await app.releaseStoredRoom() } }
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(SoftWhite(0.85))
                             .frame(minHeight: 44)

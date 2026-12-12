@@ -186,6 +186,10 @@ public final class RoomConnection {
         // Replies can arrive out of order, so an older revision never replaces a newer one.
         if let view, next.revision < view.revision, next.roomCode == view.roomCode { return }
         view = next
+        if let confirmed = next.yourSeat?.name, confirmed != session.playerName {
+            session.playerName = confirmed
+            onSessionChange?(session)
+        }
         serverClockOffsetMs = next.serverTime - Date().timeIntervalSince1970 * 1000
         if status == .disconnected || status == .reconnecting || status == .connecting {
             status = pollTask == nil ? .live : .polling
@@ -336,9 +340,33 @@ public final class RoomConnection {
         await run { client, session, _ in try await client.setTyping(session, typing: typing) }
     }
 
-    public func leave(abandon: Bool) async {
+    /// Don't overwrite a more recent edit on another connection. A fresh read, not
+    /// the draft, supplies the saved name (including any collision suffix).
+    public func renameSelf(_ name: String) async -> Bool {
+        guard let view, !view.isSpectator, !view.hasEnded, view.status != "active" else { return false }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if trimmed == view.yourSeat?.name { return true }
+        let sent = await run(retryIfStale: false) { client, session, revision in
+            try await client.renameSelf(session, name: trimmed, expectedRevision: revision)
+        }
+        return sent && lastError == nil && (self.view?.revision ?? -1) > view.revision
+    }
+
+    /// Give up a seat regardless of stale Ready/Join events. A lost response
+    /// is retryable: retain the credential until the server confirms it's gone.
+    @discardableResult
+    public func leave(abandon: Bool) async -> Bool {
+        do {
+            try await client.leave(session, abandon: abandon, expectedRevision: abandon ? nil : revision)
+        } catch let error as OnlineError where error.endsSession {
+            // A previous attempt may already have freed this seat.
+        } catch {
+            lastError = error as? OnlineError ?? .networkUnavailable
+            return false
+        }
         stop()
-        _ = try? await client.leave(session, abandon: abandon, expectedRevision: revision)
+        return true
     }
 }
 

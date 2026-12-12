@@ -17,6 +17,9 @@ and up to four uniquely targeted options in a compact grid, each at least 44 pt
 high. Preserve action order, target IDs and risk badges; use the server's legal
 actions rather than inferring targets from the displayed set counts. Other long
 lists still scroll, now with an explicit count and cue. No rule changes.
+## 2026-12-12 | Online names follow seats
+
+A host or guest can edit their own name in a live or turn-room lobby. Never infer identity from a name. Preserve turn order, host, readiness, completed games and seat tokens. Re-entering the same code on iPhone reclaims the saved seat first, even with a new name. An explicit leave waits for confirmation; a network failure keeps the credential for a retry. No additional polling or writes on keystrokes.
 
 ## 2026-12-12 | Share verification and use free overflow on published code
 

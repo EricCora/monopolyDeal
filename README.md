@@ -290,6 +290,7 @@ Game state and stats are stored in browser `localStorage` under versioned keys:
 - Room presets are host-selectable in `lobby` and `finished`: `Standard` (default), `Fast` (2 complete sets to win), and `Teaching` (standard rules with clearer support copy).
 - Finished multiplayer matches support same-room `Play Rematch` with the same roster, host, and selected preset.
 - Lobby includes `Copy Room Code` and `Copy Invite Link` actions.
+- **Edit name** in the Online lobby changes just your display name and keeps your seat and ready status. On iPhone, Back keeps your seat; joining the same code reclaims it. Forget Room gives it up. Retry a failed leave before switching rooms.
 - `Copy Invite Link` resolves a LAN-shareable URL when hosting from `localhost`; if LAN origin discovery fails, room code is copied instead.
 - Opening an explicit `/join/:roomCode` invite link now prefers join intent over silently auto-resuming an unrelated stored room session from the same browser profile.
 - Multiplayer recovery is browser-local today: the screen shows one resumable live room from this browser profile, backed by a collection-ready recovery registry so recent/joined-room expansion can build on the same model later.

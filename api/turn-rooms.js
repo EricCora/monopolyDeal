@@ -3398,15 +3398,18 @@ function randomToken() {
 function randomCheckpointId() {
   return randomBytes(8).toString("hex");
 }
+function namePrefix(name, length) {
+  return name.slice(0, length).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
+}
 function sanitizeName(name, fallback) {
   const trimmed = name.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, 28) : fallback;
+  return trimmed.length > 0 ? namePrefix(trimmed, 28) : fallback;
 }
 function uniqueSeatName(room, name, exceptId) {
   const taken = new Set(room.players.filter((player) => player.id !== exceptId).map((player) => player.name.toLowerCase()));
   if (!taken.has(name.toLowerCase())) return name;
   for (let suffix = 2; ; suffix += 1) {
-    const candidate = `${name.slice(0, 24)} (${suffix})`;
+    const candidate = `${namePrefix(name, 24)} (${suffix})`;
     if (!taken.has(candidate.toLowerCase())) return candidate;
   }
 }
@@ -3735,11 +3738,12 @@ function roomPlayerSummary(room) {
       ...botSummary(room, entry)
     }));
   }
-  const inGame = room.game.players.map((player) => {
+  const roster = room.status === "finished" ? room.game.players.filter((player) => findPlayer(room, player.id)) : room.game.players;
+  const inGame = roster.map((player) => {
     const entry = findPlayer(room, player.id);
     return {
       id: player.id,
-      name: player.name,
+      name: room.status === "finished" && entry ? entry.name : player.name,
       handCount: player.hand.length,
       bankCount: player.bank.length,
       completeSets: getSetCompletionCount(player, room.game?.variant ?? room.variant),
@@ -4256,6 +4260,20 @@ function createRoom(rooms, hostName, createOptions = {}) {
       reconnectDeadlineMs: room.players[0].reconnectDeadlineMs
     }
   };
+}
+function renameRoomPlayer(room, playerId, sessionToken, name, expectedRevision) {
+  const player = requireSession(room, playerId, sessionToken);
+  ensureExpectedRevision(room, expectedRevision);
+  if (room.status === "active" || room.roomRuntimeState === "ended_timeout") throw new Error("room_started");
+  if (!player.connected || player.isBot) throw new Error("invalid_session");
+  const trimmed = typeof name === "string" ? sanitizeName(name, "") : "";
+  if (!trimmed) throw new Error("invalid_payload");
+  const next = uniqueSeatName(room, trimmed, playerId);
+  if (next === player.name) return false;
+  appendActivity(room, "lobby", `${player.name} is now ${next}.`, { playerId });
+  player.name = next;
+  commitMutation(room);
+  return true;
 }
 function joinRoom(room, playerName2) {
   if (room.status === "active" || room.status === "lobby" && room.game) {
@@ -5046,7 +5064,7 @@ async function handleTurnRoomRequest(request, store, notifier2) {
       return await createTurnRoom(store, optionalTrimmedString(body.playerName) ?? "Host");
     }
     const match = path.match(
-      /^\/api\/multiplayer\/rooms\/([^/]+)\/(join|watch|reconnect|start|preset|variant|options|bots|rematch|action|leave|state|replay|pause|resume|undo|reset-turn|checkpoints|ready|reaction|chat|typing|push)(?:\/(save|load|delete))?$/
+      /^\/api\/multiplayer\/rooms\/([^/]+)\/(join|watch|reconnect|start|preset|variant|options|name|bots|rematch|action|leave|state|replay|pause|resume|undo|reset-turn|checkpoints|ready|reaction|chat|typing|push)(?:\/(save|load|delete))?$/
     );
     if (!match) return fail(404, "not_found");
     const code = decodeURIComponent(match[1]).toUpperCase();
@@ -5123,6 +5141,8 @@ async function handleTurnRoomRequest(request, store, notifier2) {
             ...body.bestOf !== void 0 ? { bestOf: body.bestOf } : {}
           }, expectedRevision);
           return null;
+        case "name":
+          return renameRoomPlayer(room, playerId, sessionToken, body.name, expectedRevision) ? null : NO_CHANGE;
         case "bots": {
           const op = optionalTrimmedString(body.op);
           const difficulty = optionalTrimmedString(body.difficulty) ?? "easy";

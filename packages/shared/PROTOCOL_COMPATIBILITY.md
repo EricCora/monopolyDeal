@@ -48,3 +48,7 @@ Additive. The `bots` route takes `op: 'order'` with `seatOrder`, every seat id i
 ## Renaming a bot (2026-12-03)
 
 Additive. The `bots` route takes `op: 'rename'` with `targetSeatId` and `name`. Host only, bot seats only, and refused while a match is in progress. The server trims the name to 28 characters, refuses a blank one with `invalid_payload`, and adds " (2)" and so on if another seat already has it. Older clients never send it and see the new name in the player list they already read.
+
+## Renaming your seat (2026-12-12)
+
+Additive. POST `name` on live and turn rooms with the caller's existing identity, `name`, and `expectedRevision`. No target seat. Identical names are no-ops. The server trims to 28 UTF-16 units, rejects blank names and disambiguates collisions as on join. The next room view supplies the authoritative name. Allowed only in the lobby or between games; previously dealt names remain in the completed game state. Older clients need no new fields.

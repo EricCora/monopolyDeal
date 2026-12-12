@@ -78,7 +78,10 @@ extension RoomBotNameUITests {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
         app.typeText("my")
         app.alerts.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["Sammy"].waitForExistence(timeout: 10))
+        let roster = app.descendants(matching: .any).matching(identifier: "room.player")
+        let me = roster.firstMatch
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "Sammy"), evaluatedWith: me)
+        waitForExpectations(timeout: 10)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Own name saved in the lobby"
         shot.lifetime = .keepAlways
@@ -93,9 +96,11 @@ extension RoomBotNameUITests {
         for _ in 0..<4 where !input.isHittable { app.swipeUp() }
         input.tap()
         input.typeText(code + "\n")
-        XCTAssertTrue(app.staticTexts["Sammy B"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["room.editName"].waitForExistence(timeout: 15))
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "Sammy B"), evaluatedWith: me)
+        waitForExpectations(timeout: 10)
         XCTAssertTrue(app.buttons["room.start"].exists, "A new seat would not be the host")
         XCTAssertEqual(app.staticTexts["room.code"].label, code)
-        XCTAssertFalse(app.staticTexts["Sammy"].exists)
+        XCTAssertEqual(roster.count, 1)
     }
 }

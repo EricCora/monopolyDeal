@@ -542,6 +542,7 @@ function App() {
     openTurnRoom: openTurnMultiplayerRoom,
     setRoomOptions: setMultiplayerRoomOptions,
     manageBots: manageMultiplayerBots,
+    renameSelf: renameMultiplayerSelf,
     joinRoom: joinMultiplayerRoom,
     startMatch: startMultiplayerMatch,
     runAction: runMultiplayerAction,
@@ -2815,6 +2816,7 @@ function App() {
           onJoinRoom={onJoinMultiplayerRoom}
           onStartMatch={backInLobby ? () => void rematchMultiplayerMatch() : startMultiplayerMatch}
           onManageBots={(change) => manageMultiplayerBots(change)}
+          onRenameSelf={renameMultiplayerSelf}
           onRunAction={runMultiplayerAction}
           onSetReady={(ready) => {
             void setMultiplayerReadyState(ready);

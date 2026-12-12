@@ -58,6 +58,21 @@ describe('the lobby name belongs to the seat, not the other way around', () => {
     expect(names(replacement)).toEqual(['Eric', 'V']);
   });
 
+  it('updates the next lobby roster, not the completed game, and hides people who left', () => {
+    const { room, host, guest, names, rename } = setup();
+    startRoom(room, host.playerId, host.sessionToken, 55);
+    room.game!.winnerId = host.playerId;
+    room.game!.turn.phase = 'finished';
+    room.status = 'finished';
+    rename(guest, 'Anna');
+    expect(names()).toEqual(['Eric', 'Anna']);
+    expect(room.game?.players[1].name).toBe('Ana');
+    leaveRoom(room, guest.playerId, guest.sessionToken, undefined, { abandon: true });
+    expect(names()).toEqual(['Eric']);
+    joinRoom(room, 'V');
+    expect(names()).toEqual(['Eric', 'V']);
+  });
+
   it('also saves a turn-room rename for both players on refresh', async () => {
     const store = createMemoryTurnStore();
     const path = '/api/multiplayer/rooms';

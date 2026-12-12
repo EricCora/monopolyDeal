@@ -6,6 +6,7 @@ import {
   addRoomBot,
   removeRoomBot,
   renameRoomBot,
+  renameRoomPlayer,
   setSeatOrder,
   setSeatBotDifficulty,
   applyRoomAction,
@@ -1019,7 +1020,7 @@ const httpServer = createServer(async (req, res) => {
     }
 
     const match = path.match(
-      /^\/api\/multiplayer\/rooms\/([^/]+)(?:\/(join|watch|reconnect|start|preset|variant|options|bots|rematch|action|leave|state|replay|pause|resume|undo|reset-turn|checkpoints|events|ready|reaction|chat|typing))?(?:\/(save|load|delete))?$/,
+      /^\/api\/multiplayer\/rooms\/([^/]+)(?:\/(join|watch|reconnect|start|preset|variant|options|name|bots|rematch|action|leave|state|replay|pause|resume|undo|reset-turn|checkpoints|events|ready|reaction|chat|typing))?(?:\/(save|load|delete))?$/,
     );
     if (!match) {
       writeJson(res, 404, { error: 'not_found' });
@@ -1318,6 +1319,15 @@ const httpServer = createServer(async (req, res) => {
       }, expectedRevision);
       snapshotAll();
       broadcastRoomEvent(room, 'options_changed');
+      writeJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (operation === 'name') {
+      if (renameRoomPlayer(room, playerId, sessionToken, payload.name, expectedRevision)) {
+        snapshotAll();
+        broadcastRoomEvent(room, 'options_changed');
+      }
       writeJson(res, 200, { ok: true });
       return;
     }
