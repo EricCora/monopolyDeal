@@ -441,6 +441,7 @@ describe('the real UI tests', () => {
     expect(only).toEqual({
       'GameplayUITests/testIPadTableWorksInLandscape': 'pad',
       'GameplayUITests/testHandCardNamesStayOnScreen': 'phone',
+      'GameplayUITests/testLandscapeHandPreviewsStayInDockUntilExplicitPlay': 'phone',
       'GameplayUITests/testPhoneTableNeverShowsTheUprightLayoutWhileTurning': 'phone',
     });
   });
