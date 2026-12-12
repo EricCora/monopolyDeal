@@ -107,8 +107,9 @@ if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is
 
 // Independent clean worktrees can join. Keep jobs inside an inherited heavy lease
 // separate so they can never wait for someone blocked on that same lease.
+const needsHeavy = plan.dealkit || deviceTests.length > 0;
 const inherited = process.env.AR_WHERE || process.env.MD_HEAVY_HELD || /(?:^|,)heavy(?:@|,|$)/.test(process.env.AR_HELD ?? '');
-claim = dirty || inherited ? null : await claimRun(state, [runKey, planKey, flag('--local')], { defer: flag('--defer-heavy'), log });
+claim = dirty || (needsHeavy && inherited) ? null : await claimRun(state, [runKey, planKey, flag('--local')], { defer: flag('--defer-heavy'), log });
 const attempt = claim?.attempt ?? randomUUID();
 if (claim?.joined) finish({ ...claim.joined, reused: claim.joined.at });
 if (recordable && !flag('--force')) {
@@ -166,7 +167,6 @@ for (const entry of alsoTests) {
 }
 if (plan.tier === 'none') finish(result);
 
-const needsHeavy = plan.dealkit || deviceTests.length > 0;
 let release;
 if (needsHeavy && flag('--defer-heavy')) {
   // The report watcher should leave room for other work, rather than waiting or repeating quality.
@@ -212,7 +212,7 @@ if (!flag('--defer-heavy')) {
     }
   }
   catch (error) { fail(error.message, true); }
-  if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
+  if (!release) fail('could not confirm Mac availability within the lock deadline', true);
 }
 const { dir: cache, port } = cacheFor(checkout);
 let server;

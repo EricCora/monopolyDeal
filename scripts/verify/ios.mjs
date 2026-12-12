@@ -61,7 +61,7 @@ export function verifierObserver() {
  * Returns a release function, or null when the lock stayed taken for `waitMinutes`: then nothing may run
  * (Eric's rule, shared with AgentRunner: a busy resource means "not run yet", never "run anyway").
  */
-export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60, observer, overflow } = {}) {
+export async function takeHeavyLock(meta, { log = console.log, waitMinutes, observer, overflow } = {}) {
   const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
   if (process.env.AR_WHERE || process.env.MD_HEAVY_HELD || !existsSync(lockModule)) return () => {};
   try {
@@ -99,9 +99,12 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60,
           return { remote };
         }
       }
-      if (Date.now() - started > waitMinutes * 60_000) {
+      // A real simulator suite can last longer than an hour. Keep polling a live
+      // owner, but don't wait forever on an unreadable lease or a caller's deadline.
+      const limit = waitMinutes ?? (got.state === 'held' && got.holder ? Infinity : 60);
+      if (Date.now() - started > limit * 60_000) {
         observer?.deferred();
-        log(`The heavy lock stayed taken for ${waitMinutes} minutes (${got.why}); not running.`);
+        log(`The heavy lock stayed taken for ${limit} minutes (${got.why}); not running.`);
         return null;
       }
       await new Promise((r) => setTimeout(r, 10_000));
