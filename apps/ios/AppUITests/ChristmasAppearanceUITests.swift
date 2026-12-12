@@ -56,11 +56,20 @@ final class ChristmasAppearanceUITests: XCTestCase {
         tap("table.settings")
         let reduce = app.switches["settings.reducedEffects"]
         XCTAssertTrue(reduce.waitForExistence(timeout: 5))
+        XCTAssertTrue(reduce.isHittable)
         let before = try XCTUnwrap(reduce.value as? String)
-        reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-            .withOffset(CGVector(dx: -24, dy: 0)).tap()
+        if phone {
+            // The phone exposes the full row. Tap the trailing switch, not its label.
+            reduce.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -24, dy: 0)).tap()
+        } else {
+            // On the iPad sheet use the switch's resolved accessibility hit point.
+            // A fixed offset from the trailing frame edge can miss the compact control.
+            reduce.tap()
+        }
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: reduce)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 20), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 20), .completed,
+                       "The visible Reduce Effects switch must actually change its value.")
         tap("settings.appearance")
         XCTAssertTrue(christmas.waitForExistence(timeout: 8))
         XCTAssertTrue(christmas.isSelected)
