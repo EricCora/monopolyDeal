@@ -1,0 +1,38 @@
+name: AgentRunner public verification
+run-name: AgentRunner ${{ inputs.key }} ${{ inputs.nonce }}
+on:
+  workflow_dispatch:
+    inputs:
+      sha: { required: true, type: string }
+      key: { required: true, type: string }
+      nonce: { required: true, type: string }
+      request: { required: true, type: string }
+permissions:
+  contents: read
+concurrency:
+  group: agentrunner-${{ inputs.key }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.event.repository.visibility == 'public' && github.repository_id == '1154223152' && github.sha == inputs.sha
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      AR_KEY: ${{ inputs.key }}
+      AR_NONCE: ${{ inputs.nonce }}
+      AR_REQUEST: ${{ inputs.request }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Confirm toolchain
+        run: node scripts/verify/hosted.mjs --preflight
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify exact selection
+        run: node scripts/verify/hosted.mjs

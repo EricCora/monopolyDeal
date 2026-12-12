@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const developerDir = '/Applications/Xcode.app/Contents/Developer';
+export const developerDir = (process.env.GITHUB_ACTIONS && process.env.DEVELOPER_DIR) || '/Applications/Xcode.app/Contents/Developer';
 // MD_SIMCTL is for tests only (a fake simctl), so they never touch the Mac's real simulators.
 const directSimctl = process.env.MD_SIMCTL ?? '/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl';
 const seconds = (start) => Math.round((Date.now() - start) / 100) / 10;
@@ -61,12 +61,16 @@ export function verifierObserver() {
  * Returns a release function, or null when the lock stayed taken for `waitMinutes`: then nothing may run
  * (Eric's rule, shared with AgentRunner: a busy resource means "not run yet", never "run anyway").
  */
-export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60, observer } = {}) {
+export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60, observer, overflow } = {}) {
   const lockModule = process.env.AR_LOCK_MODULE ?? join(homedir(), 'Library/Application Support/AgentRunner/bin/lock.mjs');
   if (process.env.AR_WHERE || process.env.MD_HEAVY_HELD || !existsSync(lockModule)) return () => {};
   try {
     const locks = await import(lockModule);
     const { tryAcquire, adoptFromAncestor } = locks;
+    if (overflow) {
+      const previous = await overflow.resume();
+      if (previous) return { remote: previous };
+    }
     await observer?.open(locks, meta.task);
     const started = Date.now();
     for (let said = false; ;) {
@@ -79,6 +83,7 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60,
         let released = false;
         const release = () => { if (!released) { released = true; clearInterval(beat); got.release(); } };
         process.on('exit', release);
+        overflow?.local();
         observer?.running();
         if (said) log(`(AgentRunner heavy lock acquired after ${seconds(started)} s)`);
         // Children (xcodebuild reruns, baseline runs) know the lock is held by us.
@@ -87,6 +92,13 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes = 60,
       }
       observer?.waiting();
       if (!said) { log(`Waiting for another heavy job on this Mac to finish (${got.why}).`); said = true; }
+      if (overflow) {
+        const remote = await overflow.offer(got);
+        if (remote) {
+          observer?.deferred(); // no local workload
+          return { remote };
+        }
+      }
       if (Date.now() - started > waitMinutes * 60_000) {
         observer?.deferred();
         log(`The heavy lock stayed taken for ${waitMinutes} minutes (${got.why}); not running.`);
@@ -215,12 +227,27 @@ export function simulatorProblem(checkout) {
 
 const simctl = (...args) => spawnSync(directSimctl, args, { encoding: 'utf8', env: { ...process.env, DEVELOPER_DIR: developerDir } });
 
+// Match a hosted worker to the actual compiler and runtime used by each requested device.
+export function verificationToolchain(devices) {
+  const output = spawnSync('xcodebuild', ['-version'], { encoding: 'utf8', timeout: 15000 });
+  const version = /^Xcode ([\d.]+)\s+Build version (\w+)/.exec(output.stdout);
+  if (output.status !== 0 || !version) throw Error('Cannot confirm Xcode version');
+  const runtimes = devices.length ? JSON.parse(simctl('list', 'runtimes', '-j').stdout).runtimes : [];
+  const builds = devices.map(device => {
+    const runtime = simulatorId(device).runtime;
+    const build = runtimes.find(r => r.isAvailable && r.identifier === runtime)?.buildversion;
+    if (!build) throw Error('Cannot confirm simulator runtime');
+    return build;
+  });
+  return { version: version[1], build: version[2], devices, builds };
+}
+
 export function simulatorId(deviceName) {
   const devices = JSON.parse(simctl('list', 'devices', 'available', '-j').stdout).devices;
   const runtimes = Object.keys(devices).filter((name) => name.includes('iOS-27')).sort().reverse();
   for (const runtime of runtimes) {
     const device = devices[runtime].find((candidate) => candidate.name === deviceName);
-    if (device) return { udid: device.udid, booted: device.state === 'Booted' };
+    if (device) return { udid: device.udid, booted: device.state === 'Booted', runtime };
   }
   throw new Error(`No iOS 27 simulator named ${deviceName}.`);
 }

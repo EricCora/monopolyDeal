@@ -20,6 +20,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { digest, hostedResult, overflowFor, unchanged } from './overflow.mjs';
 import { claimRun } from './claim.mjs';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
@@ -86,7 +87,7 @@ if (flag('--plan')) {
 // Keyed by the exact tree, the master it's measured against, and these rules: the same code checked by
 // the same rules gives the same answer, so a fix session's run counts for the report watcher's gate too.
 const toolHash = createHash('sha256');
-for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs']) toolHash.update(readFileSync(join(tools, file)));
+for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs', 'scripts/verify/overflow.mjs', 'scripts/verify/hosted.mjs']) toolHash.update(readFileSync(join(tools, file)));
 // The environment counts too: an Xcode, simulator runtime, macOS, Node or Swift update reruns everything.
 const env = environmentFingerprint();
 const runKey = reuseKey({ tree, base, rules: toolHash.digest('hex').slice(0, 12), env });
@@ -96,7 +97,7 @@ const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30
 const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
 const recordable = !dirty && !onlyTests;
 const observer = verifierObserver();
-let claim;
+let claim, overflow;
 const runs = readJson('runs.json', {});
 if (recordable && !flag('--force') && reusable(runs[runKey], planKey)) {
   log(`Already verified: this exact code against this master passed the same checks at ${runs[runKey].at} (${runs[runKey].seconds} s then). --force reruns them.`);
@@ -121,7 +122,7 @@ const markActivity = () => { if (!flag('--background')) writeJson('activity.json
 markActivity();
 process.on('exit', markActivity);
 
-const result = { ok: true, tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
+const result = { ok: true, selection: digest(planKey), tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
 const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s${fields.boot !== undefined ? `, simulator ready after ${fields.boot} s` : ''})` : ''}`); };
 
 function fail(reason, infra = false) {
@@ -133,7 +134,11 @@ function fail(reason, infra = false) {
 
 function finish(summary) {
   summary.seconds = seconds(started);
-  if (recordable && summary.reused === undefined && !summary.infra && !summary.deferred) {
+  overflow?.finish(summary.ok);
+  if (summary.ok && !dirty && !unchanged(checkout, head)) {
+    summary = { ok: false, infra: true, reason: 'The checkout changed during verification', seconds: summary.seconds };
+  }
+  if (recordable && !summary.route && summary.reused === undefined && !summary.infra && !summary.deferred) {
     const all = readJson('runs.json', {});
     all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky };
     // Keep the newest 200.
@@ -147,7 +152,7 @@ function finish(summary) {
   claim?.publish?.({ ...summary, at: new Date().toISOString() });
   if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
   log(`\n${summary.ok ? 'verify passed' : summary.deferred ? `verify deferred: ${summary.reason}` : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
-  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
+  log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, route: summary.route, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
   observer.finish(summary);
   process.exit(summary.ok ? 0 : summary.deferred ? 75 : summary.infra ? 2 : 1);
 }
@@ -195,7 +200,17 @@ if (!onlyTests) {
 if (!needsHeavy) finish(result);
 
 if (!flag('--defer-heavy')) {
-  try { release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer }); }
+  try {
+    overflow = await overflowFor({ checkout, head, tree, plan, planKey, log,
+      flags: { base, full: flag('--full'), only: onlyTests ?? [], device: option('--device'), also: alsoTests },
+      localOnly: dirty || flag('--local') || flag('--background') || tools !== checkout });
+    release = await takeHeavyLock({ task: `verify:${plan.tier}` }, { log, observer, overflow });
+    if (release?.remote) {
+      const summary = hostedResult(release.remote, { payload: overflow.payload, head, plan, requiredUi, checkout });
+      if (summary.route.run) log('Hosted verification: https://github.com/EricCora/monopolyDeal/actions/runs/' + summary.route.run);
+      finish(summary);
+    }
+  }
   catch (error) { fail(error.message, true); }
   if (!release) fail('another heavy job held the Mac for an hour, so the iOS checks did not run yet', true);
 }
