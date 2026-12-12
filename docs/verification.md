@@ -5,6 +5,16 @@ Measured on Eric's M1 MacBook Pro, 8 GB, Xcode 27 and iOS 27 simulators, 2026-11
 ## In one paragraph
 `npm run verify` reads a change and runs what it needs. A web change gets `quality` (about 40 s). An iOS screen change gets `quality`, then the UI tests that reach the changed code plus a five-test smoke set, on iPhone and then iPad. Rules, multiplayer and saves add DealKit. Rule changes add the whole UI suite on iPhone. Build settings, the verification tooling, and anything the rules can't place get everything. Ordinary sessions and the report watcher's gate use the same command. Report fix sessions run focused checks while editing and hand committed fixes to the watcher. An existing exact pass can still be reused. After a fix ships, the watcher runs the whole suite on `master` in the background, a chunk at a time between reports, and files a report if something newly breaks.
 
+## When the Mac is busy
+
+Run `npm run verify` or `npm run ios:verify` directly. Each command protects its own local simulator work. A surrounding heavy lock reserves the Mac before the verifier can see the queue. Use `-- --local` to require local execution, and `npm run verify -- --force --local` to require fresh local evidence.
+
+- Identical clean `verify` requests in separate worktrees can share one live attempt. Each waiter receives the same outcome, including a failure. A dead owner can be replaced. An active owner keeps its place even during a long suite.
+- An available Mac goes first. A compatible AgentRunner can move a waiting iOS plan to this public repository's standard GitHub macOS runner when the expected time saved justifies startup. An unpublished commit, a dirty checkout, a background or deferred gate, and a job already holding the Mac stay local. There is no push, new account or billing setup.
+- GitHub checks the exact committed tree, requested tests, Xcode build, iOS runtime and device models. The local verifier checks the returned evidence, including runner self-tests and required tests. Public results and logs are visible on GitHub. The workflow uploads no artifacts or build caches. Local result bundles stay on the Mac.
+- A hosted pass can be reused separately for up to 24 hours for the same commit, base, selection, rules and local environment. A cancellation or failed test remains visible. Unavailable capacity or incompatible tools leave the local queue open. After a lost connection the next matching request looks up the original run before trying to run anywhere.
+- `npm run verify -- --plan` is local and never dispatches. A hosted result includes the run link and `route` in the JSON. Exit 75 means deferred. Exit 2 means there was no reliable verdict.
+
 ## Before (the pipeline as handed over)
 Measured 2026-11-29: the full `npm run ios:verify` as handed over (`ff2ab61`, which is `master` plus the watcher fixes), in a new checkout, with nothing else running.
 
@@ -130,7 +140,7 @@ Chosen by `scripts/verify/select.mjs` from the diff against where the branch lef
 
 **Sharing the Mac:**
 - With a compatible AgentRunner, standalone `verify`, `ios:verify` and background regression chunks report heavy-lock waits, acquisition and the final verdict to the local Compute Queue. A chunk is not a whole sweep. A busy lock is deferred, not failed; missing proof never earns a pass. Only fixed task tags are passed to the observer. Older installations work unchanged.
-- Simulators and Swift builds take AgentRunner's `heavy` lock. A lock that stays busy for an hour means "not run yet", never "run anyway".
+- Simulators and Swift builds take AgentRunner's `heavy` lock. A known live owner can run for over an hour. Work waits for a valid lease, moves to an eligible hosted runner, or explicitly defers. An unreadable installed lock cannot grant permission to run.
 - One of verify's simulators is booted at a time. Verify only shuts down simulators it booted itself; another session's simulator is left alone. Standalone checks shut down their verifier-owned simulator before releasing the heavy lock. Background verification keeps it warm only when the next scheduled chunk uses that same device, for up to 10 minutes (`MD_SIM_KEEP_MINUTES`). AgentRunner's idle reaper timing is unchanged and is the fallback for abandoned jobs.
 - The background run never waits for the lock, steps aside for 10 minutes after any `npm run verify`, and runs only on power without memory pressure.
 
