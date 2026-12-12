@@ -60,7 +60,8 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         }
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("table.opponents")
-                        Rectangle().fill(palette.secondary.opacity(0.22)).frame(height: 1)
+                        Rectangle().fill(palette.isChristmas ? palette.accent.opacity(0.65) : palette.secondary.opacity(0.22))
+                            .frame(height: 1)
                         HStack(spacing: 7) {
                             deeds(focused ?? viewer)
                             piles
@@ -69,12 +70,20 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         .frame(maxHeight: .infinity)
                         .background(
                             LinearGradient(colors: [palette.highlight, palette.field], startPoint: .leading, endPoint: .trailing)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if palette.isChristmas {
+                                        Image("ChristmasVillage").resizable().scaledToFit()
+                                            .frame(maxWidth: 355).opacity(0.14)
+                                            .allowsHitTesting(false).accessibilityHidden(true)
+                                    }
+                                }
                         )
                     }
                     .frame(maxWidth: .infinity)
                     .background(palette.night)
                     .clipShape(RoundedRectangle(cornerRadius: 15))
-                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(palette.secondary.opacity(0.15)))
+                    .overlay(RoundedRectangle(cornerRadius: 15)
+                        .strokeBorder(palette.isChristmas ? palette.accent.opacity(0.48) : palette.secondary.opacity(0.15)))
                     .overlay {
                         // A tap on the board dismisses only an uncommitted preview.
                         // Never mask a requested payer or a follow-up selection.
@@ -117,9 +126,11 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .background {
-                LinearGradient(colors: feltColors,
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .ignoresSafeArea()
+                // The seasonal sky already lives underneath this entire table.
+                if !palette.isChristmas {
+                    LinearGradient(colors: feltColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .ignoresSafeArea()
+                }
             }
         }
         .onChange(of: game.updatedAt) { _, _ in

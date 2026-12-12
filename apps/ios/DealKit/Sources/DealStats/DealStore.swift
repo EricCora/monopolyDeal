@@ -33,12 +33,13 @@ private struct RecoverableSavedSlots: Decodable {
 }
 
 public enum TableTheme: String, Codable, CaseIterable, Hashable, Sendable {
-    case carbon, harbor, premium_tabletop, classic_green, neon_arcade, sunset_lounge, royal_velvet, midnight_vault
+    case carbon, harbor, christmas, premium_tabletop, classic_green, neon_arcade, sunset_lounge, royal_velvet, midnight_vault
 
     public var label: String {
         switch self {
         case .carbon: "Carbon"
         case .harbor: "Harbor"
+        case .christmas: "Christmas"
         case .premium_tabletop: "Premium Tabletop"
         case .classic_green: "Classic Felt"
         case .neon_arcade: "Neon Arcade"

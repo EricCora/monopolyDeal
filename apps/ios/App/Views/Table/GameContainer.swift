@@ -187,7 +187,7 @@ struct PostGameView: View {
     var body: some View {
         ZStack {
             TableBackground(style: app.preferences.tableStyle)
-            if showConfetti { ConfettiView().ignoresSafeArea() }
+            if showConfetti && app.preferences.tableStyle != .christmas { ConfettiView().ignoresSafeArea() }
             ScrollView {
                 VStack(spacing: 16) {
                     ViewThatFits(in: .horizontal) {
@@ -263,9 +263,13 @@ struct PostGameView: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
         .background(alignment: .top) {
-            Image("ExchangeSkyline").resizable().scaledToFit().frame(height: 68)
-                .opacity(0.46)
-                .accessibilityHidden(true)
+            if app.preferences.tableStyle == .christmas {
+                ChristmasVillage().frame(height: 68)
+            } else {
+                Image("ExchangeSkyline").resizable().scaledToFit().frame(height: 68)
+                    .opacity(0.46)
+                    .accessibilityHidden(true)
+            }
         }
     }
 

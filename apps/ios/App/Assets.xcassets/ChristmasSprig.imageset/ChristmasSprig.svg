@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="92" viewBox="0 0 172 92">
+  <!-- A hand-cut sprig with three spun-glass ornaments. -->
+  <path fill="none" stroke="#b99455" stroke-width="1.7" d="M2 6Q76 44 170 6M86 23V45M38 16V36M137 16V32"/>
+  <path fill="#1b6a55" d="m2 6 16-1 21 8-6-8 20 5 16 9-6-9 23 10 24-10-6 9 22-10 13-4-4 7 25-8 10 2-20 14 3-6-22 10 4-5-25 12 4-7-22 8 4-6-10 5-13-5 6 7-22-10 4 8-26-12 4 5-21-10 3 6Z"/>
+  <path fill="#7cae7c" d="m17 7 24 8-4-6 20 8-6-7 19 10-17-2 4 4-21-6 3 4Zm147-1-31 10 5-7-20 8 6-7-19 10 17-2-4 4 21-6-3 4Z"/>
+  <path fill="#ded49b" d="M33 32H43V39H33ZM132 29H142V36H132ZM80 40H92V49H80Z"/>
+  <circle cx="38" cy="49" r="13" fill="#b93943"/><circle cx="137" cy="45" r="13" fill="#e0b761"/>
+  <path fill="#f5cf86" d="M25 47Q38 53 51 47V51Q38 57 25 51Z"/>
+  <path fill="#eaf2d2" d="m137 35 2 7 7 3-7 2-2 8-2-8-7-2 7-3Z"/>
+  <circle cx="86" cy="64" r="20" fill="#ac263d"/>
+  <path fill="#d94c4f" d="M74 80Q58 57 80 45A20 20 0 0 1 101 77Q84 89 74 80Z"/>
+  <path fill="none" stroke="#ffe4a2" stroke-width="2" stroke-linecap="round" d="M86 50V78M74 57L98 71M74 71L98 57M82 52L86 56 90 52M82 76L86 72 90 76M74 62L79 60 78 55M98 66L93 68 94 73M74 66L79 68 78 73M98 62L93 60 94 55"/>
+  <path fill="none" stroke="#fff3ca" stroke-opacity=".68" stroke-width="2" stroke-linecap="round" d="M30 45Q31 41 35 41M130 41Q131 38 134 38M70 61Q71 55 76 52"/>
+  <g fill="#dd5654">
+    <circle cx="61" cy="20" r="3.5"/><circle cx="67" cy="24" r="3.5"/>
+    <circle cx="106" cy="24" r="3.5"/><circle cx="111" cy="19" r="3.5"/>
+  </g>
+  <path fill="#a12534" d="M85 20Q63 39 61 42L73 40 76 47 86 24 97 47 102 40 112 42 88 20Z"/>
+  <path fill="#d94a49" d="M86 21Q57 4 72 4Q81 5 86 17 93 1 102 5Q113 9 86 21Z"/>
+  <circle cx="86" cy="20" r="5.5" fill="#ffd581"/>
+  <path fill="#ffd581" d="M13 24 15 30 21 32 15 34 13 40 11 34 5 32 11 30ZM159 48 161 54 167 56 161 58 159 64 157 58 151 56 157 54ZM53 64 54 68 59 69 54 70 53 75 52 70 47 69 52 68ZM120 62 121 66 126 67 121 68 120 73 119 68 114 67 119 66Z"/>
+</svg>

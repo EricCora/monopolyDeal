@@ -2390,6 +2390,7 @@ function App() {
       screenClassName={`screen-${screen}`}
       textScale={uiPreferences.textScale}
       highContrast={uiPreferences.highContrast}
+      reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
       tableStyle={uiPreferences.tableStyle}
       cardBack={uiPreferences.cardBack}
     >

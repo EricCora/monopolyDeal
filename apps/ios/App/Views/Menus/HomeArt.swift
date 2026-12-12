@@ -6,6 +6,7 @@ import SwiftUI
 struct HomeWordmark: View {
     var accent: Color
     var compact = false
+    var christmas = false
     @ScaledMetric(relativeTo: .largeTitle) private var titleBottom: CGFloat = 17
 
     var body: some View {
@@ -21,14 +22,15 @@ struct HomeWordmark: View {
                 .italic()
                 .scaleEffect((compact ? 36.0 : 48.0) / 34, anchor: .top)
                 .padding(.bottom, compact ? titleBottom / 7 : titleBottom)
-                .shadow(color: Color(hex: 0x2C9499), radius: 0, y: 3)
+                .shadow(color: Color(hex: christmas ? 0xA63447 : 0x2C9499), radius: 0, y: 3)
                 .foregroundStyle(Palette.paper)
                 .padding(.trailing, 2)
         }
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, minHeight: compact ? 72 : 96)
         .background(alignment: .bottom) {
-            Image("ExchangeSkyline").resizable().scaledToFit().accessibilityHidden(true)
+            Image(christmas ? "ChristmasVillage" : "ExchangeSkyline")
+                .resizable().scaledToFit().accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Monopoly Deal")
@@ -55,6 +57,11 @@ struct HomePanelView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity)
+        .background {
+            if style == .christmas, case .deal = panel {
+                ChristmasMat(bottomInset: 61).clipShape(RoundedRectangle(cornerRadius: 20))
+            }
+        }
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(RadialGradient(
@@ -63,7 +70,7 @@ struct HomePanelView: View {
                 ))
                 .shadow(color: .black.opacity(0.5), radius: 14, y: 10)
         )
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.mint.opacity(0.48), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder((style == .christmas ? style.accent : Palette.mint).opacity(0.48), lineWidth: 1))
     }
 
     @ViewBuilder

@@ -64,6 +64,7 @@ struct CircuitEntry: View {
 
 struct CircuitMat: View {
     var colors: CircuitPalette
+    var villageInset: CGFloat? = nil
     var body: some View {
         ZStack {
             LinearGradient(colors: [colors.highlight, colors.field, colors.seat],
@@ -79,6 +80,16 @@ struct CircuitMat: View {
             }.accessibilityHidden(true)
             Capsule().stroke(colors.text.opacity(0.10), lineWidth: 1.5).padding(12)
             Capsule().stroke(colors.text.opacity(0.055), lineWidth: 8).padding(22)
+            if colors.isChristmas {
+                if let villageInset {
+                    ChristmasMat(bottomInset: villageInset)
+                } else {
+                    Image("ChristmasSprig").resizable().scaledToFit().opacity(0.18)
+                        .frame(maxWidth: 126, maxHeight: 64)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 21))
         .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(colors.text.opacity(0.13)))
@@ -92,7 +103,7 @@ struct CircuitLook: View {
     var size: CGFloat
     var body: some View {
         ZStack {
-            CircuitMat(colors: style.circuit)
+            CircuitMat(colors: style.circuit, villageInset: 0)
             HStack(spacing: -size * 0.26) {
                 CardBack(width: size).environment(\.cardBackStyle, back)
                     .rotationEffect(.degrees(-12)).offset(y: 5)
@@ -146,7 +157,7 @@ struct CircuitAppearance: View {
     }
 
     private var choices: some View {
-        let columns = typeSize.isAccessibilitySize ? 1 : 2
+        let columns = typeSize.isAccessibilitySize ? 1 : (compact ? 3 : 2)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
             ForEach(TableTheme.allCases, id: \.self) { style in
                 let selected = app.preferences.tableStyle == style
@@ -157,7 +168,13 @@ struct CircuitAppearance: View {
                         RoundedRectangle(cornerRadius: 8)
                             .fill(LinearGradient(colors: style.feltColors, startPoint: .topLeading, endPoint: .bottomTrailing))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(style.accent.opacity(0.6)))
-                            .overlay { if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
+                            .overlay {
+                                if selected {
+                                    Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+                                } else if style == .christmas {
+                                    Image(systemName: "snowflake").font(.headline).foregroundStyle(style.accent)
+                                }
+                            }
                             .frame(width: 32, height: 32)
                         Text(style.label)
                             .font(.system(.footnote, design: .rounded, weight: .bold))

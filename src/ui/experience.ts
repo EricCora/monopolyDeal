@@ -3,6 +3,7 @@ import { DEFAULT_RULESET, type RulesetV1 } from '../engine';
 export const TABLE_STYLE_OPTIONS = [
   { value: 'carbon', label: 'Carbon' },
   { value: 'harbor', label: 'Harbor' },
+  { value: 'christmas', label: 'Christmas' },
   { value: 'premium_tabletop', label: 'Premium Tabletop' },
   { value: 'classic_green', label: 'Classic Felt' },
   { value: 'neon_arcade', label: 'Neon Arcade' },

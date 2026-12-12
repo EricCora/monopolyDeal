@@ -2,6 +2,14 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-12: Christmas is a table style, not a timed event
+
+The same original village, train and gift ribbon ship in both apps. Keep Carbon
+as the default; Christmas is always available, remembers the independent deck
+choice and never changes play, property colors, audio or room state. Motion
+stays behind content; the train runs only in previews and celebrations. Reduce
+Effects and system Reduce Motion park it. No new sound or tracking.
+
 ## 2026-12-12: Make all player targets visible in the iPhone dock
 
 A live-room bar left the last Sly Deal target below the visible list. Keep Bank

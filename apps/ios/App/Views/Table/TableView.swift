@@ -108,7 +108,7 @@ struct TableView: View {
             let wide = geometry.size.width > 700
             let landscape = isLandscape(geometry.size)
             ZStack(alignment: .bottom) {
-                TableBackground(style: app.preferences.tableStyle)
+                TableBackground(style: app.preferences.tableStyle, playing: true)
 
                 if isTurningSideways(geometry.size) {
                     Color.clear
