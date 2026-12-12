@@ -2,6 +2,29 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-12: Christmas is a table style, not a timed event
+
+The same original village, train and gift ribbon ship in both apps. Keep Carbon
+as the default; Christmas is always available, remembers the independent deck
+choice and never changes play, property colors, audio or room state. Motion
+stays behind content; the train runs only in previews and celebrations. Reduce
+Effects and system Reduce Motion park it. No new sound or tracking.
+
+## 2026-12-12: Make all player targets visible in the iPhone dock
+
+A live-room bar left the last Sly Deal target below the visible list. Keep Bank
+and up to four uniquely targeted options in a compact grid, each at least 44 pt
+high. Preserve action order, target IDs and risk badges; use the server's legal
+actions rather than inferring targets from the displayed set counts. Other long
+lists still scroll, now with an explicit count and cue. No rule changes.
+## 2026-12-12 | Auto-Select doesn't spend cash it doesn't need
+
+When the bank can cover a payment, use the existing bank-only suggestion. Otherwise, if that suggestion overpays, look for a cheaper legal mix without giving up more properties, another Wild, an attached building or any new card in a complete set. A $2 Orange alone covers $2 even when the bank contains $1. This is a human payment-sheet refinement only: the engine, bots, replays, compulsory shortfalls and manual selection stay unchanged.
+
+## 2026-12-12 | Online names follow seats
+
+A host or guest can edit their own name in a live or turn-room lobby. Never infer identity from a name. Preserve turn order, host, readiness, completed games and seat tokens. Re-entering the same code on iPhone reclaims the saved seat first, even with a new name. An explicit leave waits for confirmation; a network failure keeps the credential for a retry. No additional polling or writes on keystrokes.
+
 ## 2026-12-12 | Share verification and use free overflow on published code
 
 Separate worktrees used to repeat an identical gate and then wait behind the same simulator. A live claim now identifies the attempt by revision, environment, rules, base, selection and local constraint. Reuse a completed hosted pass only within its own evidence store. Explicit local runs, watcher deferrals and work in progress stay on the Mac.

@@ -16,6 +16,7 @@ const clientMocks = vi.hoisted(() => ({
     throw new Error('not_implemented');
   }),
   leaveMultiplayerRoom: vi.fn(async () => undefined),
+  renameMultiplayerSelf: vi.fn(async () => undefined),
   listMultiplayerCheckpoints: vi.fn(async () => []),
   loadMultiplayerCheckpoint: vi.fn(async () => undefined),
   loadMultiplayerRoomState: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock('../network/multiplayerClient', () => ({
   getMultiplayerTransportMode: clientMocks.getMultiplayerTransportMode,
   joinMultiplayerRoom: clientMocks.joinMultiplayerRoom,
   leaveMultiplayerRoom: clientMocks.leaveMultiplayerRoom,
+  renameMultiplayerSelf: clientMocks.renameMultiplayerSelf,
   listMultiplayerCheckpoints: clientMocks.listMultiplayerCheckpoints,
   loadMultiplayerCheckpoint: clientMocks.loadMultiplayerCheckpoint,
   loadMultiplayerRoomState: clientMocks.loadMultiplayerRoomState,
@@ -638,6 +640,41 @@ describe('useMultiplayerRoom reconnect + sync behavior', () => {
     sessionStorage.clear();
   });
 
+  it('persists only a confirmed lobby name and ignores an older refresh', async () => {
+    vi.useFakeTimers();
+    const initial = makeRoomView(2);
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(initial);
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => { await result.current.hostRoom(); });
+    const stale = deferred<MultiplayerRoomView>();
+    clientMocks.loadMultiplayerRoomState.mockReturnValueOnce(stale.promise);
+    const poll = result.current.refreshRoom();
+    const update = makeRoomView(3);
+    update.players[0].name = 'Guest (2)';
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(update);
+    await act(async () => { expect(await result.current.renameSelf('Guest')).toBe(true); });
+    await act(async () => { stale.resolve(initial); await poll; });
+    expect(result.current.roomView?.players[0].name).toBe('Guest (2)');
+    expect(result.current.session?.playerName).toBe('Guest (2)');
+    expect(result.current.recoveryEntry?.playerName).toBe('Guest (2)');
+    expect(clientMocks.joinMultiplayerRoom).not.toHaveBeenCalled();
+  });
+
+  it('keeps the lobby session on an unconfirmed leave and clears it only after a retry', async () => {
+    vi.useFakeTimers();
+    clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(1, { status: 'lobby', started: false }));
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    await act(async () => { await result.current.hostRoom(); });
+    const seat = result.current.session;
+    clientMocks.leaveMultiplayerRoom.mockRejectedValueOnce(new Error('request_failed'));
+    await act(async () => { await result.current.leaveRoom(); });
+    expect(result.current.session).toEqual(seat);
+    expect(result.current.recoveryEntry?.sessionToken).toBe(seat?.sessionToken);
+    expect(result.current.error).toBeTruthy();
+    await act(async () => { await result.current.leaveRoom(); });
+    expect(result.current.recoveryEntry).toBeNull();
+  });
+
   it('offers no Resume after exiting a lobby, where exiting gives up the seat', async () => {
     vi.useFakeTimers();
     clientMocks.loadMultiplayerRoomState.mockResolvedValue(makeRoomView(1, { status: 'lobby', started: false }));
@@ -799,8 +836,8 @@ describe('useMultiplayerRoom reconnect + sync behavior', () => {
     }));
     const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
     await advanceAndFlush(0, 4);
-    act(() => {
-      result.current.forgetStoredRoom();
+    await act(async () => {
+      await result.current.forgetStoredRoom();
     });
     expect(clientMocks.leaveMultiplayerRoom).toHaveBeenCalledWith(
       expect.objectContaining({ roomCode: 'ABCDE', playerId: 'p2' }), expect.anything(), false, undefined, true,
@@ -894,8 +931,8 @@ describe('useMultiplayerRoom reconnect + sync behavior', () => {
     await advanceAndFlush(0, 4);
     expect(result.current.recoveryEntry?.roomCode).toBe('ABCDE');
 
-    act(() => {
-      result.current.forgetStoredRoom();
+    await act(async () => {
+      await result.current.forgetStoredRoom();
     });
 
     expect(result.current.recoveryEntry).toBeNull();

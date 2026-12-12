@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="152" viewBox="0 0 480 152">
+  <!-- A paper-cut village on a snowy embankment. The low centre is intentional:
+       the Daily Deal and table previews fan the real cards out in front of it. -->
+  <path fill="#467f78" d="M0 49 17 64 45 38 71 63 95 27 155 84 191 69 235 95 282 76 306 90 368 42 395 71 435 28 480 56V152H0Z"/>
+  <path fill="#90bcb2" d="m32 50 13-12 14 14-11-5-4 4-3-5Zm43 5 20-28 23 22-18-8-6 6-5-6Zm275 1 18-14 14 15-12-6-4 4-3-4Zm64-5 21-23 25 16-23-6-5 6-4-4Z"/>
+  <path fill="#285d58" d="M0 52 30 77 81 64 148 97 207 87 307 109 369 68 405 80 435 56 480 81V152H0Z"/>
+  <path fill="#174b48" d="M0 80 13 51 19 77 26 59 43 88 69 77 81 39 88 72 94 54 101 74 117 37 126 67 131 49 148 82 154 62 188 112 320 108 335 60 343 70 358 39 372 73 382 60 390 82 416 64 423 44 433 68 452 41 471 75 480 49V152H0Z"/>
+  <path fill="#57948a" d="M0 109Q72 91 145 108T282 118Q370 89 480 106V152H0Z"/>
+  <path fill="#e4ebd8" d="M0 109Q72 91 145 108T282 118Q370 89 480 106V111Q372 94 281 123Q224 133 144 112T0 115Z"/>
+  <!-- Toy shop, frosted dormers and a clock tower. -->
+  <path fill="#a33e49" d="M8 107V52L31 31 53 51V107Z"/>
+  <path fill="#752f42" d="M53 107V51L77 58 80 102ZM13 43V29H21V45Z"/>
+  <path fill="#f5e6c8" d="M8 28H23V33H9ZM3 52 30 25 58 51 54 56 31 34 7 57Z"/>
+  <path fill="#f3b558" d="M14 60H22V71H14ZM27 60H35V71H27ZM40 60H48V71H40ZM13 83H24V98H13ZM38 83H49V98H38ZM58 63H64V73H58ZM68 65H74V75H68ZM59 84H65V95H59Z"/>
+  <path fill="#fff1bd" d="M14 60H17V71H14ZM27 60H30V71H27ZM40 60H43V71H40ZM13 83H19V98H13ZM38 83H44V98H38Z"/>
+  <path fill="#5a2335" d="M26 105V87A5 5 0 0 1 36 87V105Z"/>
+  <path fill="#f6dfb0" d="M9 74H53V80H9Z"/>
+  <path fill="#c8404d" d="M11 74H16V81H11ZM21 74H26V81H21ZM31 74H36V81H31ZM41 74H46V81H41Z"/>
+  <circle cx="31" cy="48" r="6" fill="#ffc965"/>
+  <path stroke="#762d36" stroke-width="1.6" d="M31 42V54M25 48H37"/>
+  <path fill="#246560" d="M82 104V65L98 51 115 65V106Z"/>
+  <path fill="#f6efd7" d="M77 65 98 46 120 65 117 69 98 54 80 70Z"/>
+  <path fill="#ffcd75" d="M86 73H92V82H86ZM95 73H101V82H95ZM104 73H110V82H104ZM94 90H102V104H94Z"/>
+  <path fill="#923447" d="M361 102V68L384 46 408 68V99ZM415 103V35H439V103Z"/>
+  <path fill="#612e3a" d="M408 102V68L423 76V103ZM439 103V35L449 40V104Z"/>
+  <path fill="#f4e8d4" d="M356 67 384 40 413 67 409 72 384 49 360 72ZM411 34H443V39H411ZM412 63H443V67H412Z"/>
+  <path fill="#f6bd63" d="M366 74H372V83H366ZM378 74H385V83H378ZM391 74H398V83H391ZM366 89H372V100H366ZM378 89H385V100H378ZM391 89H398V100H391ZM419 73H425V84H419ZM430 73H436V84H430ZM422 89H432V104H422Z"/>
+  <path fill="#123836" d="M411 34 427 7 443 34Z"/>
+  <path fill="#e8edd9" d="M411 34 427 7 431 14 424 17 422 23 417 25 417 34Z"/>
+  <circle cx="427" cy="50" r="9.5" fill="#ffdb87"/>
+  <path fill="none" stroke="#73363c" stroke-width="2" stroke-linecap="round" d="M427 43V50L432 52"/>
+  <path stroke="#f7c977" stroke-width="1.8" d="M427 11V2"/>
+  <path fill="#d64b4e" d="M427 1H442L437 4 442 7H427Z"/>
+  <path fill="#267268" d="M450 104V65L469 48 489 65V106Z"/>
+  <path fill="#f5ecd6" d="M445 64 469 42 493 64 490 69 469 51 448 69Z"/>
+  <path fill="#ffe3a6" d="M455 72H462V82H455ZM466 72H473V82H466ZM477 72H484V82H477ZM467 88H474V105H467Z"/>
+  <!-- Snow-dusted, decorated firs frame both sides. -->
+  <path fill="#0b3c36" d="M43 113 58 84H48L61 63H54L69 32 83 63H76L89 84H80L95 113ZM420 111 433 91H425L435 74H431L444 49 457 74H452L463 91H455L469 111Z"/>
+  <path fill="#a0cbb5" d="M49 84 61 63 67 65 61 70 60 76ZM54 63 69 32 75 45 67 42 66 51 62 53ZM43 113 57 85 63 87 55 93 56 101ZM431 74 444 49 449 59 444 57 440 64 438 64ZM425 91 435 74 442 76 434 81 434 86ZM420 111 433 91 439 93 431 98 429 105Z"/>
+  <path fill="none" stroke="#eab865" stroke-width="1.6" d="M60 57Q65 63 77 58M54 77Q70 85 84 76M49 99Q73 106 88 99M436 72Q442 75 454 70M430 86Q444 92 459 86M428 101Q444 108 462 100"/>
+  <g fill="#fad17c">
+    <path d="m69 20 2.5 7 7.5.4-5.7 4.5 1.8 7.1-6.1-4.1-6.1 4.1 1.8-7.1L59 27.4l7.5-.4ZM444 38l2 5.5 6 .2-4.7 3.5 1.6 5.8-4.9-3.3-4.9 3.3 1.6-5.8-4.7-3.5 6-.2Z"/>
+    <circle cx="73" cy="60" r="2.5"/><circle cx="64" cy="80" r="2.5"/><circle cx="83" cy="101" r="2.5"/><circle cx="448" cy="72" r="2.5"/><circle cx="438" cy="89" r="2.5"/><circle cx="450" cy="104" r="2.5"/>
+  </g>
+  <g fill="#f6635b">
+    <circle cx="67" cy="52" r="3"/><circle cx="75" cy="73" r="3"/><circle cx="60" cy="94" r="3"/><circle cx="447" cy="81" r="3"/><circle cx="440" cy="99" r="3"/>
+  </g>
+  <path fill="#0b3c36" d="M0 106Q50 98 103 109T215 117Q304 109 366 111T480 103V152H0Z"/>
+  <path fill="#bcd8c1" d="M0 106Q50 98 103 109T215 117Q304 109 366 111T480 103V108Q433 118 366 116T215 121Q161 128 103 114T0 111Z"/>
+  <path stroke="#c6945f" stroke-width="1.5" d="M0 146H480M0 149H480"/>
+</svg>

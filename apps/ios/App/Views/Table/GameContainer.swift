@@ -34,7 +34,13 @@ struct LocalGameView: View {
 
     var body: some View {
         ZStack {
-            TableView(session: match, extras: nil) {
+            #if DEBUG && targetEnvironment(simulator)
+            // Reserve the live room bar at this isolated fixture's real height.
+            let roomBar = ClubFixture.slySeats == nil ? nil : AnyView(Text("Local room fixture").font(.caption).frame(height: 44))
+            #else
+            let roomBar: AnyView? = nil
+            #endif
+            TableView(session: match, extras: roomBar) {
                 app.closeLocalMatch()
             }
             .allowsHitTesting(match.winningPlay == nil && !match.shouldShowShield && match.summary == nil)
@@ -181,7 +187,7 @@ struct PostGameView: View {
     var body: some View {
         ZStack {
             TableBackground(style: app.preferences.tableStyle)
-            if showConfetti { ConfettiView().ignoresSafeArea() }
+            if showConfetti && app.preferences.tableStyle != .christmas { ConfettiView().ignoresSafeArea() }
             ScrollView {
                 VStack(spacing: 16) {
                     ViewThatFits(in: .horizontal) {
@@ -257,9 +263,13 @@ struct PostGameView: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
         .background(alignment: .top) {
-            Image("ExchangeSkyline").resizable().scaledToFit().frame(height: 68)
-                .opacity(0.46)
-                .accessibilityHidden(true)
+            if app.preferences.tableStyle == .christmas {
+                ChristmasVillage().frame(height: 68)
+            } else {
+                Image("ExchangeSkyline").resizable().scaledToFit().frame(height: 68)
+                    .opacity(0.46)
+                    .accessibilityHidden(true)
+            }
         }
     }
 

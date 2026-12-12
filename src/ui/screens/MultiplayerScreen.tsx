@@ -40,6 +40,35 @@ function BotNameField({ name, disabled, onRename }: { name: string; disabled?: b
   );
 }
 
+function LobbyNameEditor({ name, disabled, save }: { name: string; disabled: boolean; save: (name: string) => Promise<boolean> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (draft === null) {
+    return <button type="button" disabled={disabled} onClick={() => { setDraft(name); setFailed(false); }}>Edit name</button>;
+  }
+  const trimmed = draft.trim();
+  return (
+    <form className="lobby-name-editor" onSubmit={async event => {
+      event.preventDefault();
+      if (!trimmed || disabled || saving) return;
+      setSaving(true);
+      setFailed(false);
+      const ok = await save(trimmed).catch(() => false);
+      setSaving(false);
+      if (ok) setDraft(null);
+      else setFailed(true);
+    }}>
+      <input aria-label="Your name" maxLength={28} value={draft} disabled={saving} autoFocus
+        onChange={event => setDraft(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Escape') setDraft(null); }} />
+      <button type="submit" aria-label="Save name" disabled={disabled || !trimmed || saving}>{saving ? 'Saving…' : 'Save'}</button>
+      <button type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
+      {failed && <small role="alert">Couldn’t confirm the change. Check your name and try again.</small>}
+    </form>
+  );
+}
+
 function DifficultyPicker({ label, value, disabled, onChange }: {
   label: string;
   value: 'easy' | 'hard';
@@ -126,6 +155,7 @@ interface MultiplayerScreenProps {
   onSetRoomOptions?: (changes: Partial<MultiplayerRoomOptions>) => void;
   onJoinRoom: () => void;
   onStartMatch: (checkpointId?: string) => void;
+  onRenameSelf?: (name: string) => Promise<boolean>;
   onManageBots?: (change: BotChange) => void | Promise<void>;
   onRunAction: (index: number) => void;
   onSetReady: (ready: boolean) => void;
@@ -323,6 +353,7 @@ export function MultiplayerScreen({
   onJoinRoom,
   onStartMatch,
   onManageBots,
+  onRenameSelf,
   onRunAction,
   onSetReady,
   onSetRoomPreset,
@@ -640,6 +671,10 @@ export function MultiplayerScreen({
     return `Waiting on ready check for ${names}.`;
   }, [isHost, roomView, selectedPreset]);
 
+  const nameEditor = you && roomView && !roomView.started && roomView.role !== 'spectator' && onRenameSelf
+    ? <LobbyNameEditor key={roomView.roomCode} name={you.name} disabled={loading || actionBlocked} save={onRenameSelf} />
+    : null;
+
   const roomStatus = (
     <>
       {reconnectUiBannerText ? <p className="setup-subtitle">{reconnectUiBannerText}</p> : null}
@@ -854,6 +889,7 @@ export function MultiplayerScreen({
               <button type="button" onClick={copyRoomCode} disabled={loading} aria-label="Copy Room Code">Copy code</button>
               <button type="button" className="cta-primary" onClick={copyInviteLink} disabled={loading} aria-label="Copy Invite Link">Invite friends</button>
             </div>
+            {nameEditor}
             <span aria-live="polite">{copyNotice ?? (roomIsTurnBased ? 'Come back when it’s your turn.' : 'Share the link or code to invite players.')}</span>
           </section>
           <section className="club-ready" aria-label="Ready to play">
@@ -924,7 +960,8 @@ export function MultiplayerScreen({
                 </article>
                 <article className="multiplayer-room-summary-item">
                   <p className="multiplayer-room-summary-label">Seat</p>
-                  <p className="multiplayer-room-summary-value">{session.playerName}</p>
+                  <p className="multiplayer-room-summary-value">{you?.name ?? session.playerName}</p>
+                  {nameEditor}
                 </article>
               </div>
               <p className="multiplayer-room-hero-note">One room code, one shared turn state, and reconnect timing always visible from the header.</p>

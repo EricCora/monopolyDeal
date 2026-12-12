@@ -7,6 +7,7 @@ import {
   listMultiplayerLanOrigins,
   multiplayerErrorMessage,
   reconnectMultiplayerRoom,
+  renameMultiplayerSelf,
   rematchMultiplayerRoom,
   resetMultiplayerTransportState,
   runWithTransportFallback,
@@ -56,6 +57,20 @@ describe('resolveMultiplayerApiBase', () => {
   it('falls back to localhost server without browser context', () => {
     expect(resolveMultiplayerApiBase({})).toBe('http://localhost:8787');
   });
+});
+
+it('edits the authenticated seat over HTTP without specifying another player', async () => {
+  const send = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{"ok":true}'));
+  try {
+    await renameMultiplayerSelf({
+      version: 1, roomCode: 'ABCDE', playerId: 'p2', sessionToken: 'guest', reconnectDeadlineMs: 0, playerName: 'Ana',
+    }, 'Anna', 'http://localhost', 3);
+    const [url, request] = send.mock.calls[0];
+    expect(url).toBe('http://localhost/api/multiplayer/rooms/ABCDE/name');
+    expect(JSON.parse(String(request?.body))).toEqual({ playerId: 'p2', sessionToken: 'guest', name: 'Anna', expectedRevision: 3 });
+  } finally {
+    send.mockRestore();
+  }
 });
 
 describe('multiplayerErrorMessage', () => {

@@ -30,6 +30,7 @@ import {
   playTurnRoomBots,
   removeRoomBot,
   renameRoomBot,
+  renameRoomPlayer,
   setSeatOrder,
   setSeatBotDifficulty,
   TURN_ROOM_CODE_LENGTH,
@@ -234,7 +235,7 @@ export async function handleTurnRoomRequest(
     }
 
     const match = path.match(
-      /^\/api\/multiplayer\/rooms\/([^/]+)\/(join|watch|reconnect|start|preset|variant|options|bots|rematch|action|leave|state|replay|pause|resume|undo|reset-turn|checkpoints|ready|reaction|chat|typing|push)(?:\/(save|load|delete))?$/,
+      /^\/api\/multiplayer\/rooms\/([^/]+)\/(join|watch|reconnect|start|preset|variant|options|name|bots|rematch|action|leave|state|replay|pause|resume|undo|reset-turn|checkpoints|ready|reaction|chat|typing|push)(?:\/(save|load|delete))?$/,
     );
     if (!match) return fail(404, 'not_found');
     const code = decodeURIComponent(match[1]).toUpperCase();
@@ -320,6 +321,8 @@ export async function handleTurnRoomRequest(
             ...(body.bestOf !== undefined ? { bestOf: body.bestOf as 1 | 3 } : {}),
           }, expectedRevision);
           return null;
+        case 'name':
+          return renameRoomPlayer(room, playerId, sessionToken, body.name, expectedRevision) ? null : NO_CHANGE;
         case 'bots': {
           const op = optionalTrimmedString(body.op);
           const difficulty = (optionalTrimmedString(body.difficulty) ?? 'easy') as BotDifficulty;

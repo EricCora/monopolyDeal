@@ -407,10 +407,10 @@ final class AppModel {
             storedRoom = session
         }
         let connection = RoomConnection(client: client, session: session)
-        connection.onSessionChange = { [weak self] updated in
-            guard remember else { return }
+        connection.onSessionChange = { [weak self, weak connection] updated in
+            guard remember, let self, let connection, self.onlineMatch?.connection === connection else { return }
             SessionVault.save(updated)
-            self?.storedRoom = updated
+            self.storedRoom = updated
         }
         let match = OnlineMatch(
             connection: connection,
@@ -418,11 +418,14 @@ final class AppModel {
             preferences: { [weak self] in self?.preferences ?? Preferences() },
             onFeedback: { [weak self] tone in self?.feedback(tone) }
         )
+        roomActionError = nil
         onlineMatch = match
         await connection.connect()
+        guard onlineMatch === match else { return }
         if connection.endedReason != nil {
             onlineError = connection.endedReason
-            forgetStoredRoom()
+            onlineMatch = nil
+            if remember { forgetStoredRoom() }
         } else if connection.view == nil {
             onlineError = connection.lastError?.errorDescription ?? OnlineError.networkUnavailable.errorDescription
             connection.stop()
@@ -432,7 +435,7 @@ final class AppModel {
 
     private func onlineName() -> String {
         let trimmed = preferences.onlineName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Player" : String(trimmed.prefix(24))
+        return trimmed.isEmpty ? "Player" : String(trimmed.prefix(28))
     }
 
     func hostRoom() async {
@@ -478,7 +481,13 @@ final class AppModel {
 
     func joinRoom(code rawCode: String) async {
         let code = rawCode.uppercased().filter { $0.isLetter || $0.isNumber }
-        guard !code.isEmpty else { return }
+        guard !code.isEmpty, !onlineBusy, onlineMatch == nil else { return }
+        // Typing a code again is still a return, even with a different name.
+        // Never allocate a second seat on a failed or unconfirmed reconnect.
+        if storedRoom?.roomCode == code {
+            await resumeStoredRoom(applyEditedName: true)
+            return
+        }
         onlineBusy = true
         onlineError = nil
         defer { onlineBusy = false }
@@ -489,12 +498,39 @@ final class AppModel {
         }
     }
 
-    func resumeStoredRoom() async {
-        guard let storedRoom else { return }
+    func resumeStoredRoom(applyEditedName: Bool = false) async {
+        guard let storedRoom, !onlineBusy, onlineMatch == nil else { return }
+        let name = onlineName()
         onlineBusy = true
         onlineError = nil
         defer { onlineBusy = false }
         await attach(storedRoom)
+        guard let match = onlineMatch, let view = match.view, !view.hasEnded,
+              view.status != "active", let confirmed = view.yourSeat?.name else { return }
+        // A different server name wins over an old draft after a lost response.
+        if applyEditedName, name != storedRoom.playerName, confirmed == storedRoom.playerName {
+            await saveLobbyName(name, in: match)
+        } else if name == storedRoom.playerName && name != confirmed {
+            preferences.onlineName = confirmed
+        }
+    }
+
+    var roomActionError: String?
+
+    func editLobbyName(_ name: String, in match: OnlineMatch) async {
+        guard !onlineBusy, onlineMatch === match else { return }
+        onlineBusy = true
+        defer { onlineBusy = false }
+        await saveLobbyName(name, in: match)
+    }
+
+    private func saveLobbyName(_ name: String, in match: OnlineMatch) async {
+        let saved = await match.connection.renameSelf(name)
+        guard onlineMatch === match else { return }
+        if let confirmed = match.view?.yourSeat?.name { preferences.onlineName = confirmed }
+        if !saved {
+            roomActionError = "Couldn’t confirm the name change. Check your seat and try Edit name again."
+        }
     }
 
     @ObservationIgnored private var wakingServer = false
@@ -543,13 +579,34 @@ final class AppModel {
 
     /// Forget Room: give the seat up for good.
     func forgetRoom() async {
-        await onlineMatch?.connection.leave(abandon: true)
+        guard let match = onlineMatch, !onlineBusy else { return }
+        onlineBusy = true
+        defer { onlineBusy = false }
+        let left = await match.connection.leave(abandon: true)
+        guard onlineMatch === match else { return }
+        guard left else {
+            roomActionError = "Couldn’t confirm you left. Your seat is saved. Try Forget Room again."
+            return
+        }
         onlineMatch = nil
-        forgetStoredRoom()
+        if !match.isSpectating { forgetStoredRoom() }
         reloadStoredData()
     }
 
-    func forgetStoredRoom() {
+    func releaseStoredRoom() async {
+        guard let storedRoom, !onlineBusy, onlineMatch == nil else { return }
+        onlineBusy = true
+        onlineError = nil
+        defer { onlineBusy = false }
+        let connection = RoomConnection(client: client, session: storedRoom)
+        guard await connection.leave(abandon: true) else {
+            onlineError = "Couldn’t confirm you left. Your seat is saved. Try again."
+            return
+        }
+        if self.storedRoom == storedRoom { forgetStoredRoom() }
+    }
+
+    private func forgetStoredRoom() {
         SessionVault.clear()
         storedRoom = nil
     }

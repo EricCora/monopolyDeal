@@ -9,7 +9,53 @@ enum ClubFixture {
         && UserDefaults.standard.integer(forKey: "seed") == 11
         && (UserDefaults.standard.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true)
 
+    // Isolated simulator reconstruction of a live turn. The two any-colour Wilds
+    // fill the first rival's two slots without making a protected set.
+    static var slySeats: Int? {
+        let count = UserDefaults.standard.integer(forKey: "slyDealPlayers")
+        return enabled && (4...5).contains(count) ? count : nil
+    }
+
+    private static func slyDeal(players: Int) -> (GameState, GameLog) {
+        let names = ["You", "Sterling", "Brooklyn", "Ada", "Jordan"]
+        let seats = names.prefix(players).enumerated().map { index, name in
+            PlayerConfig(id: "p\(index + 1)", name: name, controller: index == 0 ? .human : .bot)
+        }
+        var game = Engine.createGame(GameConfig(players: seats, seed: 11))
+        game.turnCount = 5
+        game.turn = .actionWindow
+        game.turn.playsUsed = 1
+        game.currentPlayerIndex = 0
+        var pool = game.players.flatMap(\.hand) + game.drawPile
+        func take(_ id: String) -> String {
+            pool.remove(at: pool.firstIndex(of: id)!)
+        }
+        func put(_ index: Int, _ color: PropertyColor, _ ids: [String]) {
+            game.players[index].properties[color] = ids.map { PropertyCardPlacement(cardId: take($0), assignedColor: color) }
+        }
+        game.players[0].hand = ["pass_go#1", "money_1#1", "sly_deal#1", "money_2#1", "forced_deal#1"].map(take)
+        game.players[0].bank = [take("money_4#1")]
+        put(0, .orange, ["orange_1#1"])
+        put(1, .dark_blue, ["wild_all#1", "wild_all#2"])
+        put(2, .red, ["red_1#1"])
+        put(3, .dark_blue, ["dark_blue_1#1"])
+        put(3, .yellow, ["yellow_1#1"])
+        game.players[3].bank = [take("money_5#1"), take("money_3#1")]
+        if players == 5 { put(4, .green, ["green_1#1"]) }
+        for index in 1..<players {
+            // No counter cards: the bot allows the steal, so the test can verify its recipient.
+            game.players[index].hand = (0..<(index == 3 ? 6 : 4)).map { _ in
+                pool.remove(at: pool.firstIndex(where: { !$0.hasPrefix("just_say_no#") })!)
+            }
+        }
+        game.drawPile = pool
+        let targets = Engine.getLegalActions(game, "p1").filter { $0.action.cardId == "sly_deal#1" }
+        precondition(targets.compactMap(\.action.targetPlayerId) == seats.dropFirst().map(\.id))
+        return (game, GameLog(initial: game))
+    }
+
     static func replay() -> (GameState, GameLog) {
+        if let seats = slySeats { return slyDeal(players: seats) }
         // Five-seat Classic. Replay legal picks from the web seed-11 trace, not a manufactured board.
         let names = ["You", "Riley", "Morgan", "Avery", "Jordan"]
         let seats = names.enumerated().map { index, name in

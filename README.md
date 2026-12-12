@@ -17,7 +17,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - Undo for reversible plays during the active turn
 - Match history and lifetime win stats
 - Dedicated Settings screen for display options and dev tooling
-- The same look and feel as the iOS app: a full-screen felt table, vector cards and eight table styles
+- The same look and feel as the iOS app: a full-screen felt table, vector cards and nine table styles
 - A hand you can tap to play from, drag up from, or hold and slide along to read each card, with a shake and a reason when a card can't be played. In landscape the whole fan clears the bottom edge; a narrow portrait table shortens the win condition rather than cutting it off.
 - Cards fly between hand, board and discard for every player's moves, with a spotlight on opponents' action cards and a gold burst for each completed set
 - A floating panel for every interruption, a bottom-sheet chooser, and sheets for an opponent's board, the discard pile, the game log and an inspected card
@@ -29,7 +29,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - Explicit pending-action messaging (rent, debt, counter chains, and steals) shown directly in the active UI, not just the event log
 - In-panel "money requested" banners so payment requests are obvious for the affected player
 - Risky action confirmation dialog for high-impact targeted/rent plays
-- Payment assistant auto-select for pending payment flows
+- Auto-Select pays from the bank first. When a property is needed it keeps spare cash if a cheaper mix is available without risking another set or Wild. You can still adjust the cards before paying.
 - Payment validation hardening for manual debt selection (must satisfy amount when possible; shortfall only when total assets are insufficient)
 - Zero-asset debt/payment requests can be confirmed as a valid $0 shortfall so turns never get stuck
 - Official banking split enforced: Property cards (including Wilds) cannot be banked; money/action/building cards can be banked
@@ -77,7 +77,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - **Best of three**, locally and in rooms.
 - **Match history you can open.** Any recent game has its full log and a replay, with the option to reveal any player's hand. The last 50 are kept on iOS, and the last 20 on the web.
 - **Retry This Turn.** Pause a finished local bot match replay on your turn to try a different play from its original draw step. The retry is untimed and separate from your saves and stats.
-- **Table styles and card backs** are available immediately in Settings. Carbon is the default for new profiles; saved selections remain in place.
+- **Table styles and card backs** are available immediately in Settings. Carbon is the default for new profiles; saved selections remain in place. Pick **Christmas** any time for a snowy village, a moving toy train and gift-wrapped card backs in your chosen color. Reduce Effects or system Reduce Motion keeps the decorations still. Your table style is local, including in a room.
 - **Bots fill dropped seats** so a live room keeps playing.
 - **Bots beside people.** A room's host can add bots and pick each one's difficulty.
 - **A lobby between matches.** After a game, everyone stays in the room with chat, the roster and settings.
@@ -116,7 +116,7 @@ open apps/ios/MonopolyDeal.xcodeproj
 
 To run it on an iPhone, select your phone in Xcode and press Run. iOS and browser players can share a room. See `apps/ios/README.md` for a device checklist.
 
-- On the Circuit table, tap a fixed-color property with one legal placement or plain money with one deposit to play it immediately, even on the last play. Wilds and action cards still open options. On landscape iPhone, tap the selected card or the board to cancel a preview, or tap another card to use it.
+- On the Circuit table, tap a fixed-color property with one legal placement or plain money with one deposit to play it immediately, even on the last play. Wilds and action cards still open options. When a card like Sly Deal can target several rivals on landscape iPhone, Bank and the eligible player names share the dock. On landscape iPhone, tap the selected card or the board to cancel a preview, or tap another card to use it.
 - Nearby play: iPhones close together can play at one table with no internet, over Bluetooth and peer-to-peer Wi-Fi. One phone hosts and runs the rules. This is iOS only, because a browser can't make those connections.
 
 - Rules: `apps/ios/DealKit/Sources/DealEngine` mirrors `src/engine`. `npm run traces:record` records games from the TypeScript engine, and the Swift tests must reproduce them exactly.
@@ -290,6 +290,7 @@ Game state and stats are stored in browser `localStorage` under versioned keys:
 - Room presets are host-selectable in `lobby` and `finished`: `Standard` (default), `Fast` (2 complete sets to win), and `Teaching` (standard rules with clearer support copy).
 - Finished multiplayer matches support same-room `Play Rematch` with the same roster, host, and selected preset.
 - Lobby includes `Copy Room Code` and `Copy Invite Link` actions.
+- **Edit name** in the Online lobby changes just your display name and keeps your seat and ready status. On iPhone, Back keeps your seat; joining the same code reclaims it. Forget Room gives it up. Retry a failed leave before switching rooms.
 - `Copy Invite Link` resolves a LAN-shareable URL when hosting from `localhost`; if LAN origin discovery fails, room code is copied instead.
 - Opening an explicit `/join/:roomCode` invite link now prefers join intent over silently auto-resuming an unrelated stored room session from the same browser profile.
 - Multiplayer recovery is browser-local today: the screen shows one resumable live room from this browser profile, backed by a collection-ready recovery registry so recent/joined-room expansion can build on the same model later.

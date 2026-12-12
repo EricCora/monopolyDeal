@@ -47,7 +47,7 @@ struct OnlineHomeView: View {
                                     .font(.footnote)
                                     .foregroundStyle(SoftWhite(0.7))
                                 HStack(spacing: 8) {
-                                    Button("Forget") { app.forgetStoredRoom() }
+                                    Button("Forget") { Task { await app.releaseStoredRoom() } }
                                         .buttonStyle(SecondaryButtonStyle())
                                     Button("Resume") { Task { await app.resumeStoredRoom() } }
                                         .buttonStyle(PrimaryButtonStyle())
@@ -197,6 +197,14 @@ struct OnlineGameView: View {
             Button("Forget Room", role: .destructive) { Task { await app.forgetRoom() } }
                 .accessibilityIdentifier("room.forgetConfirm")
             Button("Cancel", role: .cancel) {}
+        }
+        .alert("Room update", isPresented: Binding(
+            get: { app.roomActionError != nil },
+            set: { if !$0 { app.roomActionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(app.roomActionError ?? "")
         }
         .onChange(of: match.view, initial: true) {
             match.observeChange()
@@ -500,6 +508,8 @@ struct RoomLobbyView: View {
     private var view: RoomView? { match.view }
     /// The order the host just dropped, shown until the room reports it back.
     @State private var pendingOrder: [PlayerId]?
+    @State private var editingName = false
+    @State private var draftName = ""
     private var you: RoomPlayer? { view.flatMap { room in room.players.first { $0.id == room.yourPlayerId } } }
 
     private var colors: CircuitPalette { app.preferences.tableStyle.circuit }
@@ -514,6 +524,9 @@ struct RoomLobbyView: View {
                         roster(view)
                         actions(view)
                         if view.isHost { hostControls(view) } else { guestSummary(view) }
+                        Text("Back keeps your seat. Forget Room gives it up.")
+                            .font(.caption)
+                            .foregroundStyle(SoftWhite(0.75))
                         Button("Forget Room", role: .destructive, action: onForget)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.danger)
@@ -532,6 +545,7 @@ struct RoomLobbyView: View {
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                 }
+                .disabled(app.onlineBusy)
             }
         }
     }
@@ -549,8 +563,39 @@ struct RoomLobbyView: View {
                         .dealGlass(interactive: true, in: Circle())
                 }
                 .accessibilityLabel("Exit room")
+                .accessibilityHint("Keeps your seat so you can return.")
                 .accessibilityIdentifier("room.exit")
-                Spacer()
+                if let you {
+                    Button {
+                        draftName = you.name
+                        editingName = true
+                    } label: {
+                        Label("Edit name", systemImage: "pencil")
+                            .font(.subheadline.weight(.bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(colors.accent)
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("room.editName")
+                    .alert("Edit your name", isPresented: $editingName) {
+                        TextField("Your name", text: $draftName)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.words)
+                        Button("Cancel", role: .cancel) {}
+                        Button("Save") {
+                            let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !name.isEmpty, name.utf16.count <= 28 else {
+                                app.roomActionError = "Enter a name between 1 and 28 characters."
+                                return
+                            }
+                            Task { await app.editLobbyName(name, in: match) }
+                        }
+                    } message: {
+                        Text("Up to 28 characters. Your seat and ready status stay the same.")
+                    }
+                }
+                Spacer(minLength: 0)
                 ConnectionPill(status: match.connection.status, turnBased: view.turnBased == true)
                 Button(action: onChat) {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
@@ -654,6 +699,8 @@ struct RoomLobbyView: View {
             TurnPosition(position: position)
             PlayerAvatar(name: player.name, isBot: player.isBot == true)
             Text(player.name)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)
             if player.isHost {

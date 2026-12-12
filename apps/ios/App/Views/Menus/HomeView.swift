@@ -26,7 +26,7 @@ struct HomeView: View {
                         if wide {
                             HStack(spacing: 24) {
                                 VStack(spacing: 10) {
-                                    HomeWordmark(accent: style.accent, compact: geometry.size.height < 550)
+                                    HomeWordmark(accent: style.accent, compact: geometry.size.height < 550, christmas: style == .christmas)
                                     playButtons
                                     resumeRoomRow
                                     modeList(panel)
@@ -78,15 +78,21 @@ struct HomeView: View {
                 .accessibilityLabel("Monopoly Deal")
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("home.wordmark")
-                if !typeSize.isAccessibilitySize { Spacer() }
+                if !typeSize.isAccessibilitySize {
+                    if style == .christmas {
+                        Image("ChristmasSprig").resizable().scaledToFit()
+                            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: 68)
+                            .layoutPriority(-1).allowsHitTesting(false).accessibilityHidden(true)
+                    } else { Spacer() }
+                }
                 Button { app.path.append(.settings) } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "paintpalette.fill")
+                        Image(systemName: style == .christmas ? "snowflake" : "paintpalette.fill")
                         Text(style.label).font(.system(.footnote, design: .rounded, weight: .bold))
                     }
                     .foregroundStyle(colors.accent)
                     .padding(.horizontal, 14).frame(minHeight: 44)
-                    .background(colors.seat, in: Capsule())
+                    .background(style == .christmas ? Color(hex: 0x7F2639) : colors.seat, in: Capsule())
                 }
                 .accessibilityLabel("Table appearance: \(style.label)")
                 .accessibilityIdentifier("home.appearance")
@@ -104,6 +110,7 @@ struct HomeView: View {
                         HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion || app.preferences.reducedEffects,
                                       fitsCompactWidth: true)
                             .padding(.top, 7)
+                            .padding(.bottom, style == .christmas ? 13 : 0)
                         HStack {
                             Text("Win within \(turns) turns")
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
@@ -116,7 +123,7 @@ struct HomeView: View {
                     }
                     .padding(.vertical, tall ? 19 : 12)
                     .padding(.horizontal, 16)
-                    .background(CircuitMat(colors: colors))
+                    .background(CircuitMat(colors: colors, villageInset: tall ? 42 : 35))
                     .contentShape(RoundedRectangle(cornerRadius: 21))
                     .accessibilityElement(children: .ignore)
                 }
@@ -863,8 +870,26 @@ struct SettingsView: View {
     @ViewBuilder private var quickPreferences: some View {
         @Bindable var app = app
         Section("Table") {
-            Toggle("Reduce Effects", isOn: $app.preferences.reducedEffects)
-                .accessibilityIdentifier("settings.reducedEffects")
+            let reducedEffects = $app.preferences.reducedEffects
+            Button {
+                reducedEffects.wrappedValue.toggle()
+            } label: {
+                HStack {
+                    Text("Reduce Effects")
+                    Spacer()
+                    Toggle("Reduce Effects", isOn: reducedEffects)
+                        .labelsHidden()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityRepresentation {
+                Toggle("Reduce Effects", isOn: reducedEffects)
+                    .accessibilityIdentifier("settings.reducedEffects")
+            }
             if UIDevice.current.userInterfaceIdiom == .phone {
                 Toggle("Landscape Table", isOn: $app.preferences.landscapeTable)
                     .accessibilityIdentifier("settings.landscape")

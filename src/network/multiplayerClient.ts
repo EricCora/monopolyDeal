@@ -558,6 +558,17 @@ export async function reconnectMultiplayerRoom(
   );
 }
 
+/** A display name belongs to the authenticated seat; there is no target id. */
+export async function renameMultiplayerSelf(
+  session: MultiplayerSession, name: string, apiBase: string, expectedRevision: number,
+): Promise<void> {
+  await request(`${apiBase}/api/multiplayer/rooms/${encodeURIComponent(session.roomCode)}/name`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ playerId: session.playerId, sessionToken: session.sessionToken, name, expectedRevision }),
+  });
+}
+
 export async function leaveMultiplayerRoom(
   session: MultiplayerSession,
   apiBase = getMultiplayerApiBase(),

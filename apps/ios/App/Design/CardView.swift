@@ -443,6 +443,7 @@ private struct RentWheel: View {
 // MARK: Back
 
 struct CardBack: View {
+    @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.cardBackStyle) private var style
     var width: CGFloat
 
@@ -485,6 +486,9 @@ struct CardBack: View {
                     pattern.addLine(to: CGPoint(x: x + size.height, y: 0))
                 }
                 context.stroke(pattern, with: .color(.white.opacity(0.14)), lineWidth: s(1))
+            }
+            if app?.preferences.tableStyle == .christmas {
+                Image("ChristmasRibbon").resizable().allowsHitTesting(false).accessibilityHidden(true)
             }
             Circle().fill(colors[1]).overlay(Circle().stroke(edge, lineWidth: s(1.5)))
                 .frame(width: s(76), height: s(76))

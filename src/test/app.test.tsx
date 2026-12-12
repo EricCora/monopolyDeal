@@ -2665,6 +2665,39 @@ describe('App', () => {
     expect((screen.getByRole('checkbox', { name: 'Sound Effects' }) as HTMLInputElement).checked).toBe(!wasEnabled);
   });
 
+  it('saves Christmas from Home, respects reduced effects and switches without restarting a match', () => {
+    mockMatchMedia(true, false);
+    const first = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Table appearance: Carbon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Christmas' }));
+    expect(screen.getByRole('button', { name: 'Christmas' })).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelector('.christmas-sky')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reduce Effects' }));
+    expect(document.querySelector('.game-shell')).toHaveAttribute('data-still', 'true');
+    first.unmount();
+
+    mockMatchMedia(false, false);
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'Table appearance: Christmas' })).toBeInTheDocument();
+    expect(document.querySelector('.game-shell')).toHaveClass('table-style-christmas', 'card-back-classic-red');
+    expect(document.querySelector('.game-shell')).toHaveAttribute('data-still', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start match/i }));
+    fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
+    const menu = screen.getByRole('button', { name: 'Game menu' });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    const matchSettings = screen.getByRole('dialog', { name: 'Match Settings' });
+    fireEvent.change(within(matchSettings).getByLabelText(/table style/i), { target: { value: 'harbor' } });
+    expect(document.querySelector('.christmas-sky')).toBeNull();
+    fireEvent.change(within(matchSettings).getByLabelText(/table style/i), { target: { value: 'christmas' } });
+    expect(document.querySelector('.christmas-sky')).not.toBeNull();
+    fireEvent.click(within(matchSettings).getByRole('button', { name: 'Close settings' }));
+    expect(screen.getByRole('button', { name: 'Game menu' })).toBe(menu);
+    expect(document.querySelector('.game-shell')).toHaveClass('table-style-christmas');
+  });
+
   it('keeps experimental settings collapsed by default and applies table style class changes', () => {
     render(<App />);
 

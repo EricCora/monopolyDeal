@@ -12,7 +12,9 @@ Your signing team is already set in the project. To use a different one, change 
 ## Choosing a table
 
 On iPhone, tap the palette on Home or open Settings during a game, then Appearance.
-A new profile starts in Carbon. All eight tables and five card backs are available.
+A new profile starts in Carbon. All nine tables and five card backs are available.
+Christmas adds a winter village, a toy train and a ribbon on your chosen deck.
+Reduce Effects or iOS Reduce Motion leaves the scene still. No dates or unlocks apply.
 If your phone already has a preferred table, choose Carbon here to change it.
 The choices affect the surface, not the property colors, match clock or rules.
 
@@ -20,7 +22,8 @@ In a live landscape match, tap a rival to see their holdings, then tap You to re
 When collecting targeted rent, tap the requested payer instead. A hand tap previews
 the legal plays on the right, even when there is only one. Tap another card to
 switch, or tap the selected card or board to cancel. Only an explicit choice plays
-the card. A long list scrolls in place. Follow-up prompts, Table School, replay
+the card. Targeted cards place Bank beside the title and multiple eligible rivals
+below it. A long list of other choices scrolls in place. Follow-up prompts, Table School, replay
 and iPad keep their own controls.
 
 ## Check it on a real device

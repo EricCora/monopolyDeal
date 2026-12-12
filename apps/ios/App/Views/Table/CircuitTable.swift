@@ -60,7 +60,8 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         }
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("table.opponents")
-                        Rectangle().fill(palette.secondary.opacity(0.22)).frame(height: 1)
+                        Rectangle().fill(palette.isChristmas ? palette.accent.opacity(0.65) : palette.secondary.opacity(0.22))
+                            .frame(height: 1)
                         HStack(spacing: 7) {
                             deeds(focused ?? viewer)
                             piles
@@ -69,12 +70,20 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         .frame(maxHeight: .infinity)
                         .background(
                             LinearGradient(colors: [palette.highlight, palette.field], startPoint: .leading, endPoint: .trailing)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if palette.isChristmas {
+                                        Image("ChristmasVillage").resizable().scaledToFit()
+                                            .frame(maxWidth: 355).opacity(0.14)
+                                            .allowsHitTesting(false).accessibilityHidden(true)
+                                    }
+                                }
                         )
                     }
                     .frame(maxWidth: .infinity)
                     .background(palette.night)
                     .clipShape(RoundedRectangle(cornerRadius: 15))
-                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(palette.secondary.opacity(0.15)))
+                    .overlay(RoundedRectangle(cornerRadius: 15)
+                        .strokeBorder(palette.isChristmas ? palette.accent.opacity(0.48) : palette.secondary.opacity(0.15)))
                     .overlay {
                         // A tap on the board dismisses only an uncommitted preview.
                         // Never mask a requested payer or a follow-up selection.
@@ -86,7 +95,20 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     }
                     ViewThatFits(in: .vertical) {
                         dock.fixedSize(horizontal: false, vertical: true)
-                        ScrollView { dock }.scrollBounceBehavior(.basedOnSize)
+                        ScrollView { dock }
+                            .scrollBounceBehavior(.basedOnSize)
+                            .scrollIndicatorsFlash(onAppear: true)
+                            .safeAreaInset(edge: .bottom, spacing: 0) {
+                                if let chooser, chooser.options.count > 2 {
+                                    Label("\(chooser.options.count) choices · scroll", systemImage: "arrow.up.arrow.down")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(palette.secondary)
+                                        .frame(maxWidth: .infinity, minHeight: 18)
+                                        .background(palette.night)
+                                        .allowsHitTesting(false)
+                                        .accessibilityIdentifier("chooser.scroll")
+                                }
+                            }
                     }
                     .id(chooser?.id) // A new card always starts at its first option.
                     .frame(width: dockWidth)
@@ -104,9 +126,11 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .background {
-                LinearGradient(colors: feltColors,
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .ignoresSafeArea()
+                // The seasonal sky already lives underneath this entire table.
+                if !palette.isChristmas {
+                    LinearGradient(colors: feltColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .ignoresSafeArea()
+                }
             }
         }
         .onChange(of: game.updatedAt) { _, _ in
@@ -370,7 +394,9 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
 
     private var dock: some View {
         VStack(spacing: 6) {
-            if let chooser {
+            if let chooser, useTargetGrid(chooser) {
+                targetGrid(chooser)
+            } else if let chooser {
                 HStack {
                     Text(chooser.title).font(.system(size: 19, weight: .heavy, design: .rounded))
                     if !chooser.fromHand {
@@ -427,7 +453,41 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         .padding(.horizontal, 3).frame(maxWidth: .infinity)
     }
 
-    private func choice(_ option: CardOption, for chooser: ChooserContent) -> some View {
+    /// A bank choice plus two to four unique, unambiguous targets. Never group
+    /// by a display name or synthesize targets from the scoreboard: the room's
+    /// action list is authoritative. Other cards keep their full chooser text.
+    private func useTargetGrid(_ content: ChooserContent) -> Bool {
+        guard content.fromHand, content.note == nil, (3...5).contains(content.options.count),
+              content.options.first?.legal.action.type == .play_to_bank else { return false }
+        let targets = content.options.dropFirst().compactMap { option -> PlayerId? in
+            let action = option.legal.action
+            return action.type == .play_action && action.color == nil ? action.targetPlayerId : nil
+        }
+        return Set(targets).count == content.options.count - 1
+    }
+
+    private func targetGrid(_ content: ChooserContent) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                VStack(spacing: 1) {
+                    Text(content.title).font(.system(size: 15, weight: .heavy, design: .rounded))
+                    Text("Use on…").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                choice(content.options[0], for: content, compact: true).accessibilityIdentifier("chooser.0")
+            }
+            ForEach(Array(stride(from: 1, to: content.options.count, by: 2)), id: \.self) { first in
+                HStack(spacing: 4) {
+                    ForEach(first..<min(first + 2, content.options.count), id: \.self) { index in
+                        choice(content.options[index], for: content, compact: true)
+                            .accessibilityIdentifier("chooser.\(index)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func choice(_ option: CardOption, for chooser: ChooserContent, compact: Bool = false) -> some View {
         let bank = option.legal.action.type == .play_to_bank
         let quote = actions.rentQuote(option)
         let risk = actions.confirmRisky && option.legal.requiresConfirmation == true && !option.hidesRiskBadge
@@ -438,7 +498,12 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             actions.perform(option.legal.action)
         } label: {
             VStack(spacing: 3) {
-                if let quote, let color = option.legal.action.color {
+                if compact, let target = option.legal.action.targetPlayerId {
+                    Text(session.playerName(target))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(option.label)
+                } else if let quote, let color = option.legal.action.color {
                     HStack(spacing: 3) {
                         Text("Charge \(color.label) $\(quote.amount)")
                         Image(systemName: "arrow.right")
@@ -456,10 +521,10 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 }
                 if risk {
                     Label(option.legal.riskLevel == .high ? "High impact" : "Big play", systemImage: "bolt.fill")
-                        .font(.caption2.bold())
+                        .font(compact ? .system(size: 10, weight: .bold) : .caption2.bold())
                 }
             }
-            .font(.system(size: 16, weight: .heavy, design: .rounded))
+            .font(.system(size: compact ? 14 : 16, weight: .heavy, design: .rounded))
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: quote == nil ? 44 : 52)
             .foregroundStyle(bank ? palette.text : palette.night)

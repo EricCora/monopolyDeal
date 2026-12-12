@@ -186,7 +186,7 @@ describe('ui preferences storage', () => {
 
   it('defaults to Carbon, preserving existing tables and card backs', () => {
     expect(loadUiPreferences().tableStyle).toBe('carbon');
-    for (const tableStyle of ['premium_tabletop', 'harbor', 'midnight_vault', 'nonsense']) {
+    for (const tableStyle of ['premium_tabletop', 'harbor', 'christmas', 'midnight_vault', 'nonsense']) {
       localStorage.setItem('monopolyDeal.uiPreferences.v1', JSON.stringify({ version: 1, tableStyle, cardBack: 'forest_green' }));
       expect(loadUiPreferences()).toMatchObject({
         tableStyle: tableStyle === 'nonsense' ? 'carbon' : tableStyle, cardBack: 'forest_green',
