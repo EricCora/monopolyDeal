@@ -45,6 +45,11 @@ describe('a move the server rejects', () => {
     server.kill();
   });
 
+  it('advertises lobby name editing without a room or player session', async () => {
+    const res = await fetch(`${BASE}/api/multiplayer/health`);
+    expect(await res.json()).toMatchObject({ ok: true, lobbyNameEditing: true });
+  });
+
   it('gets an answer over a socket and leaves the server running', async () => {
     const session = await hostRoom();
     const socket = io(BASE, { transports: ['websocket'], auth: { roomCode: session.roomCode, playerId: session.playerId, sessionToken: session.sessionToken, resumeToken: session.resumeToken } });

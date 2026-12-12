@@ -974,6 +974,7 @@ const httpServer = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/api/multiplayer/health') {
       writeJson(res, 200, {
         ok: true,
+        lobbyNameEditing: true,
         pushEnabled: MULTIPLAYER_PUSH_ENABLED,
         reactionsEnabled: MULTIPLAYER_REACTIONS_ENABLED,
         socketEnabled: MULTIPLAYER_SOCKET_ENABLED,
