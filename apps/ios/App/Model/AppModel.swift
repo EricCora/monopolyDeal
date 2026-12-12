@@ -171,6 +171,13 @@ final class AppModel {
         }
         if let role = UserDefaults.standard.string(forKey: "autoplayNearby") { startNearbyAutoplay(role) }
         #endif
+        #if DEBUG && targetEnvironment(simulator)
+        if ClubFixture.enabled {
+            let (table, log) = ClubFixture.replay()
+            preferences.landscapeTable = true
+            open(table, mode: .practice, log: log)
+        }
+        #endif
     }
 
     func reloadStoredData() {

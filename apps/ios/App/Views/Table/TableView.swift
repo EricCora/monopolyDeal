@@ -135,9 +135,20 @@ struct TableView: View {
         .animation(tableTransition, value: session.game?.updatedAt)
     }
 
+    // The preview chooses the real action from the dock, not a second modal.
+    private var useClubDock: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return ClubFixture.enabled && app.preferences.landscapeTable && !session.isReplay
+            && session.variant == .classic && session.game?.players.count == 5
+            && ui.chooser?.note == nil && (ui.chooser?.options.count ?? 4) <= 3
+        #else
+        return false
+        #endif
+    }
+
     private var presentedTable: some View {
         tableSurface
-        .sheet(item: Binding(get: { ui.chooser }, set: { ui.chooser = $0 })) { chooser in
+        .sheet(item: Binding(get: { useClubDock ? nil : ui.chooser }, set: { ui.chooser = $0 })) { chooser in
             ChooserSheet(content: chooser, variant: session.variant, confirmRisky: app.preferences.confirmRiskyActions) { option in
                 ui.chooser = nil
                 actions.perform(option.legal.action)
@@ -236,8 +247,22 @@ struct TableView: View {
     @ViewBuilder
     private func tableContent(landscape: Bool, wide: Bool, size: CGSize) -> some View {
         if landscape {
-            landscapeTable
+            #if DEBUG && targetEnvironment(simulator)
+            if ClubFixture.enabled, session.variant == .classic, !session.isReplay,
+               let game = session.game, game.players.count == 5, let viewer = session.viewer {
+                ClubFiveTable(
+                    session: session, actions: actions, ui: ui, game: game, viewer: viewer,
+                    title: turnTitle, status: compactStatusText, formula: armedRentLabel ?? rentBreakdown,
+                    event: rentResult ?? game.history.last?.message, chooser: useClubDock ? ui.chooser : nil,
+                    action: drawAction ?? passAction, endTurnLabel: endTurnLabel
+                ) { menuButton } hand: { width in hand(cardWidth: width, landscape: true) }
                 .onAppear(perform: noteTurnedSideways)
+            } else {
+                landscapeTable.onAppear(perform: noteTurnedSideways)
+            }
+            #else
+            landscapeTable.onAppear(perform: noteTurnedSideways)
+            #endif
         } else {
             portraitTable(wide: wide, handWidth: min(118, size.width * 0.27))
                 .onAppear(perform: noteUprightLayout)

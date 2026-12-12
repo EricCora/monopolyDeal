@@ -110,7 +110,7 @@ struct TableActions {
 
     /// Use the same multiplier as applyAction: Classic arms the next ordinary rent;
     /// in No Mercy the colored Double Rent card charges twice the amount directly.
-    private func rentQuote(_ option: CardOption) -> (amount: Int, multiplier: Int)? {
+    func rentQuote(_ option: CardOption) -> (amount: Int, multiplier: Int)? {
         let action = option.legal.action
         guard action.type == .play_action, let color = action.color, let cardId = action.cardId, let viewer = session.viewer,
               let kind = Catalog.lookup(cardId, session.variant)?.actionKind else { return nil }
