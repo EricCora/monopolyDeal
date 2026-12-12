@@ -1,0 +1,27 @@
+{
+  "rent": {
+    "title": "Pay rent, keep your set",
+    "tableTitle": "Rent",
+    "instruction": "Pay $1 rent and keep your complete Brown set.",
+    "rivalHand": [
+      "rent_brown_light_blue#1"
+    ],
+    "yourHand": [],
+    "keptSet": "Your bank covered the rent. Your Brown set is still complete.",
+    "lostSet": "Paying with a Brown property broke your complete set. A bank card could have covered the rent."
+  },
+  "justSayNo": {
+    "title": "Spend or save Just Say No",
+    "tableTitle": "Just Say No",
+    "instruction": "You can pay $1 from your bank. Would you use your only Just Say No here?",
+    "rivalHand": [
+      "rent_brown_light_blue#1",
+      "deal_breaker#1"
+    ],
+    "yourHand": [
+      "just_say_no#1"
+    ],
+    "keptSet": "You paid $1 and saved Just Say No. It stopped Deal Breaker from taking your complete Brown set.",
+    "lostSet": "You stopped $1 rent, but spent your only Just Say No. Deal Breaker took your complete Brown set."
+  }
+}

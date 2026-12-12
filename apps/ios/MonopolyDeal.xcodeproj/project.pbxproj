@@ -12,6 +12,7 @@
 		A10000000000000000000003 /* DealStats in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000003 /* DealStats */; };
 		A10000000000000000000004 /* DealOnline in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000004 /* DealOnline */; };
 		A10000000000000000000005 /* DealNearby in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000005 /* DealNearby */; };
+		A10000000000000000000006 /* DealSchool in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000006 /* DealSchool */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,6 +55,7 @@
 				A10000000000000000000003 /* DealStats in Frameworks */,
 				A10000000000000000000004 /* DealOnline in Frameworks */,
 				A10000000000000000000005 /* DealNearby in Frameworks */,
+				A10000000000000000000006 /* DealSchool in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -112,6 +114,7 @@
 				A20000000000000000000003 /* DealStats */,
 				A20000000000000000000004 /* DealOnline */,
 				A20000000000000000000005 /* DealNearby */,
+				A20000000000000000000006 /* DealSchool */,
 			);
 			productName = MonopolyDeal;
 			productReference = A60000000000000000000001 /* MonopolyDeal.app */;
@@ -420,6 +423,10 @@
 		A20000000000000000000005 /* DealNearby */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DealNearby;
+		};
+		A20000000000000000000006 /* DealSchool */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DealSchool;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

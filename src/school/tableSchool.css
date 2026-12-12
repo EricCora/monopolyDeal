@@ -1,0 +1,13 @@
+.prompt-panel.school-result {
+  padding: 14px 18px;
+}
+
+.school-result p {
+  margin: 0 0 12px;
+}
+
+.school-result > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

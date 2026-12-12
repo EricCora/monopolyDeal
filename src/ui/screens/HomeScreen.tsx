@@ -32,6 +32,7 @@ interface HomeScreenProps {
   onNewGame: () => void;
   onStartPracticeGame: (variant?: GameVariant, difficulty?: BotDifficulty) => void;
   onStartDailyChallenge: () => void;
+  onOpenSchool?: () => void;
   onResumeGame: () => void;
   onOpenSavedGames: () => void;
   onOpenStats: () => void;
@@ -75,6 +76,7 @@ export function HomeScreen({
   onNewGame,
   onStartPracticeGame,
   onStartDailyChallenge,
+  onOpenSchool,
   onResumeGame,
   onOpenSavedGames,
   onOpenStats,
@@ -177,6 +179,11 @@ export function HomeScreen({
         <button type="button" className="home-row" onClick={() => setPracticeOpen(true)} aria-label="Practice vs Bots" aria-haspopup="dialog" aria-expanded={practiceOpen}>
           <ModeRow icon="bot" title="Practice" detail="Play against a bot" />
         </button>
+        {onOpenSchool ? (
+          <button type="button" className="home-row" onClick={onOpenSchool}>
+            <ModeRow icon="book" title="Table School" detail="Practice a decision" />
+          </button>
+        ) : null}
         {showMultiplayer ? (
           <button type="button" className="home-row" onClick={onOpenMultiplayer} aria-label={friendsHub ? 'Play with friends' : 'Play Multiplayer: Open Live Room'}>
             <ModeRow icon="globe" title={friendsHub ? 'Play with friends' : 'Online'} detail={friendsHub ? 'Join or host a game' : 'Play with friends'} />

@@ -10,6 +10,9 @@ shows the felt and card back together, without changing property colors or match
 Home and room setup keep their normal phone orientation. The five-seat Circuit board
 remains an isolated simulator review, not a production route. CircuitMenuUITests uses
 an isolated profile and a loopback room server for the host lobby, not a real invite.
+## 2026-12-11 Table School uses fixed positions and the regular table
+
+School starts with a fresh in-memory snapshot so Retry can restore the exact same decision and practice cannot affect saves or stats. Rent and Just Say No use the existing payment and counter controls. The scripted rival uses ordinary legal moves so the explanation reflects what happened on the board.
 
 ## 2026-12-10: Keep iOS in-match Settings to device preferences
 

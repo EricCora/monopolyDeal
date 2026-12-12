@@ -289,6 +289,14 @@ struct HomeView: View {
             }
             practiceRow
             divider
+            Button {
+                app.path.append(.school)
+            } label: {
+                HomeRow(title: "Table School", detail: "Practice a decision", icon: "book", accent: style.accent)
+            }
+            .buttonStyle(HomePressStyle())
+            .accessibilityIdentifier("home.school")
+            divider
             onlineRow
             if !ReleaseExperience.friendsHub {
                 divider

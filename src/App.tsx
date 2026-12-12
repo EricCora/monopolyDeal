@@ -96,6 +96,7 @@ import { paymentCardValue, paymentSelection } from './ui/paymentSelection';
 import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameReplayLog } from './persistence/replays';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
 import { isTurnRoomCode } from './network/roomRouting';
+import { TableSchool } from './school/TableSchool';
 import { HomeScreen } from './ui/screens/HomeScreen';
 import { WinningPlayReveal } from './ui/components/WinningPlayReveal';
 import { FinalPlayActions, FinalPlayView } from './features/finalPlay/FinalPlayView';
@@ -121,7 +122,7 @@ import { godModeAppliesToLocalSeat, godModeHaptic, godModeOwnerForLocalGame, nor
 import { actionAsRecorded, drawCountForAction, drawPileInDrawOrder } from './engine/drawPick';
 import './App.css';
 
-type Screen = 'home' | 'setup' | 'game' | 'stats' | 'settings' | 'saved_games' | 'game_over' | 'multiplayer' | 'replay';
+type Screen = 'home' | 'setup' | 'game' | 'stats' | 'settings' | 'saved_games' | 'game_over' | 'multiplayer' | 'replay' | 'school';
 
 const DEFAULT_SPEED_SECONDS = 45;
 /** After a timed-out move, how soon the bot takes any next step of the same turn. */
@@ -2435,6 +2436,7 @@ function App() {
           onOpenRules={() => setShowRulesDrawer(true)}
           onNewGame={openHotSeatSetup}
           onStartPracticeGame={startPracticeGame}
+          onOpenSchool={() => setScreen('school')}
           onStartDailyChallenge={startDailyChallengeMatch}
           onResumeGame={resumeGame}
           onOpenSavedGames={() => openSavedGames('home')}
@@ -2444,6 +2446,14 @@ function App() {
             setMultiplayerError(null);
             setScreen('multiplayer');
           }}
+        />
+      ) : null}
+
+      {screen === 'school' ? (
+        <TableSchool
+          onHome={() => setScreen('home')}
+          onOpenRules={() => setShowRulesDrawer(true)}
+          reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
         />
       ) : null}
 
@@ -3019,7 +3029,7 @@ function App() {
         />
       ) : null}
 
-      {(screen === 'home' || screen === 'game' || screen === 'multiplayer') && showRulesDrawer ? <RulesDrawer onClose={() => setShowRulesDrawer(false)} /> : null}
+      {(screen === 'home' || screen === 'game' || screen === 'multiplayer' || screen === 'school') && showRulesDrawer ? <RulesDrawer onClose={() => setShowRulesDrawer(false)} /> : null}
 
       <ReportButton getSnapshot={() => ({
         screen,
