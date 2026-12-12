@@ -17,6 +17,10 @@ and up to four uniquely targeted options in a compact grid, each at least 44 pt
 high. Preserve action order, target IDs and risk badges; use the server's legal
 actions rather than inferring targets from the displayed set counts. Other long
 lists still scroll, now with an explicit count and cue. No rule changes.
+## 2026-12-12 | Auto-Select doesn't spend cash it doesn't need
+
+When the bank can cover a payment, use the existing bank-only suggestion. Otherwise, if that suggestion overpays, look for a cheaper legal mix without giving up more properties, another Wild, an attached building or any new card in a complete set. A $2 Orange alone covers $2 even when the bank contains $1. This is a human payment-sheet refinement only: the engine, bots, replays, compulsory shortfalls and manual selection stay unchanged.
+
 ## 2026-12-12 | Online names follow seats
 
 A host or guest can edit their own name in a live or turn-room lobby. Never infer identity from a name. Preserve turn order, host, readiness, completed games and seat tokens. Re-entering the same code on iPhone reclaims the saved seat first, even with a new name. An explicit leave waits for confirmation; a network failure keeps the credential for a retry. No additional polling or writes on keystrokes.

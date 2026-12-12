@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { getLegalActions, getNextPrompt, getSuggestedPaymentCards, type Action } from '../engine';
-import { paymentSelection } from '../ui/paymentSelection';
+import { getLegalActions, getNextPrompt, type Action } from '../engine';
+import { autoSelectPayment, paymentSelection } from '../ui/paymentSelection';
 import { GameTableScreen } from '../ui/screens/GameTableScreen';
 import { openSchoolPuzzle, playSchoolChoice, schoolPayableCards, schoolPlayer, schoolScenarios, type SchoolPuzzle } from './schoolPuzzle';
 import './tableSchool.css';
@@ -124,7 +124,7 @@ function SchoolTable({ puzzle, onLeave, onOpenRules, reducedMotion }: {
       onCardClick={noAction}
       onPropertySelectionClick={noAction}
       onPaymentCardToggle={(id) => setSelected((cards) => cards.includes(id) ? cards.filter((card) => card !== id) : [...cards, id])}
-      onAutoSelectPayment={() => { if (request) setSelected(getSuggestedPaymentCards(game, schoolPlayer, request.amount)); }}
+      onAutoSelectPayment={() => { if (request) setSelected(autoSelectPayment(game)); }}
       onClearPayment={() => setSelected([])}
       onSubmitSelectedPayment={() => {
         if (payment.canSubmit) choose({ type: 'pay_request', playerId: schoolPlayer, cards: payable.filter((id) => payment.cards.includes(id)) });

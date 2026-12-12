@@ -8,7 +8,6 @@ import {
   createGame,
   getLegalActions,
   getNextPrompt,
-  getSuggestedPaymentCards,
   isGameOver,
   type Action,
   type BotDifficulty,
@@ -92,7 +91,7 @@ import { shouldAskFirst, type CardInput } from './ui/tapPolicy';
 import { ReplayScreen } from './ui/screens/ReplayScreen';
 import { newlyUnlocked } from './ui/unlockables';
 import { orderRentChoices } from './ui/table/rentChoices';
-import { paymentCardValue, paymentSelection } from './ui/paymentSelection';
+import { autoSelectPayment, paymentCardValue, paymentSelection } from './ui/paymentSelection';
 import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameReplayLog } from './persistence/replays';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
 import { isTurnRoomCode } from './network/roomRouting';
@@ -2025,16 +2024,14 @@ function App() {
 
   const autoSelectMultiplayerPayment = () => {
     if (!multiplayerGame || !multiplayerPendingPayment) return;
-    const suggested = getSuggestedPaymentCards(multiplayerGame, multiplayerPendingPayment.targetPlayerId, multiplayerPendingPayment.amount);
-    setSelectedPaymentCards(suggested);
+    setSelectedPaymentCards(autoSelectPayment(multiplayerGame));
     recordGrowthMetric('payment_auto_selected');
   };
 
-  const autoSelectPayment = () => {
+  const autoSelectLocalPayment = () => {
     if (isPaused) return;
     if (!game || !pendingPayment) return;
-    const suggested = getSuggestedPaymentCards(game, pendingPayment.targetPlayerId, pendingPayment.amount);
-    setSelectedPaymentCards(suggested);
+    setSelectedPaymentCards(autoSelectPayment(game));
     if (!isRetry) recordGrowthMetric('payment_auto_selected');
   };
 
@@ -2570,7 +2567,7 @@ function App() {
             handleSelectionPropertyPick('local', ownerPlayerId, color, cardId);
           }}
           onPaymentCardToggle={handlePaymentCardToggle}
-          onAutoSelectPayment={autoSelectPayment}
+          onAutoSelectPayment={autoSelectLocalPayment}
           onClearPayment={() => {
             if (!isPaused) setSelectedPaymentCards([]);
           }}

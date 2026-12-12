@@ -65,6 +65,19 @@ describe('Auto-Select on a human payment sheet', () => {
     expect(autoSelectPayment(state)).toEqual(['money_5#1']);
   });
 
+  it('trims only the surplus cash, and won’t spend a new Wild just to hit an exact total', () => {
+    const state = payment(5);
+    const payer = state.players[1];
+    payer.bank = ['money_2#1', 'money_1#1'];
+    payer.properties.orange = [];
+    payer.properties.red = [{ cardId: 'red_1#1', assignedColor: 'red' }];
+    expect(autoSelectPayment(state)).toEqual(['money_2#1', 'red_1#1']);
+
+    const withWild = payment(4);
+    withWild.players[1].bank = ['money_3#1'];
+    expect(autoSelectPayment(withWild)).toEqual(['money_3#1', 'orange_1#1']);
+  });
+
   it('does not drop zero-value Classic Wilds in a shortfall, or add forbidden No Mercy assets', () => {
     const state = payment(12);
     state.players[1].properties.pink = [{ cardId: 'wild_all#1', assignedColor: 'pink' }];

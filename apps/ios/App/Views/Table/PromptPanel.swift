@@ -1,4 +1,5 @@
 import DealEngine
+import DealStats
 import SwiftUI
 
 /// The floating panel for anything that interrupts normal play: paying, responding,
@@ -272,7 +273,7 @@ private struct PaymentPanel: View {
                     Button("Auto-Select") {
                         if let game = session.game {
                             withAnimation(.snappy) {
-                                ui.paymentCards = Engine.suggestedPaymentCards(game, playerId: request.targetPlayerId, amount: request.amount)
+                                ui.paymentCards = PaymentSelection.automatic(game)
                             }
                         }
                     }

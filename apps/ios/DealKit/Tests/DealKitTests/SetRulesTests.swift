@@ -118,6 +118,20 @@ final class AutoDecisionTests: XCTestCase {
         }
     }
 
+    func testHumanAutoSelectTrimsOnlySurplusCashAndDoesNotSacrificeANewWild() {
+        var state = table()
+        state.players[0].bank = ["money_2#1", "money_1#1"]
+        state.players[0].properties[.light_blue] = place(.light_blue, "wild_light_blue_railroad#1")
+        state.players[0].properties[.red] = place(.red, "red_1#1")
+        state.pending = .payment(PaymentRequest(sourcePlayerId: "p2", targetPlayerId: "p1", amount: 5, reason: "Rent", actionCardId: "rent_color#1"))
+        XCTAssertEqual(PaymentSelection.automatic(state), ["money_2#1", "red_1#1"])
+        state.players[0].bank = ["money_3#1"]
+        state.players[0].properties[.red] = []
+        state.players[0].properties[.orange] = place(.orange, "orange_1#1")
+        state.pending = .payment(PaymentRequest(sourcePlayerId: "p2", targetPlayerId: "p1", amount: 4, reason: "Rent", actionCardId: "rent_color#1"))
+        XCTAssertEqual(PaymentSelection.automatic(state), ["money_3#1", "orange_1#1"])
+    }
+
     func testHumanAutoSelectConsidersLooseAlternativesButProtectsSetsAndPaysAllInShortfall() {
         var state = table()
         state.players[0].bank = ["money_2#1"]

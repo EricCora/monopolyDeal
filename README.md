@@ -29,7 +29,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - Explicit pending-action messaging (rent, debt, counter chains, and steals) shown directly in the active UI, not just the event log
 - In-panel "money requested" banners so payment requests are obvious for the affected player
 - Risky action confirmation dialog for high-impact targeted/rent plays
-- Payment assistant auto-select for pending payment flows
+- Auto-Select pays from the bank first. When a property is needed it keeps spare cash if a cheaper mix is available without risking another set or Wild. You can still adjust the cards before paying.
 - Payment validation hardening for manual debt selection (must satisfy amount when possible; shortfall only when total assets are insufficient)
 - Zero-asset debt/payment requests can be confirmed as a valid $0 shortfall so turns never get stuck
 - Official banking split enforced: Property cards (including Wilds) cannot be banked; money/action/building cards can be banked
