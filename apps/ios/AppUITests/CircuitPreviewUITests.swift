@@ -13,12 +13,12 @@ final class CircuitPreviewUITests: XCTestCase {
                 ]
                 app.launch()
                 defer { app.terminate() }
-                func capture(_ name: String) {
+                let capture: (String) -> Void = { name in
                     Thread.sleep(forTimeInterval: 0.65)
                     let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
                     attachment.name = "Circuit-\(palette)-\(name)"
                     attachment.lifetime = .keepAlways
-                    add(attachment)
+                    self.add(attachment)
                 }
                 let phone = UIDevice.current.userInterfaceIdiom == .phone
                 let seat = app.buttons[phone ? "circuit.seat.p5" : "Jordan's table"]
@@ -43,7 +43,7 @@ final class CircuitPreviewUITests: XCTestCase {
                         XCTAssertTrue(app.buttons["\(name)'s table"].exists)
                     }
                 }
-                func choose(_ index: Int, name: String) -> Bool {
+                let choose: (Int, String) -> Bool = { index, name in
                     let card = hand["hand.\(index)"]
                     guard card.waitForExistence(timeout: 4) else { return false }
                     card.coordinate(withNormalizedOffset: CGVector(dx: 0.37, dy: 0.52)).tap()
@@ -56,9 +56,9 @@ final class CircuitPreviewUITests: XCTestCase {
                     play.tap()
                     return true
                 }
-                guard choose(4, name: "Double") else { return XCTFail("Double Rent play missing") }
+                guard choose(4, "Double") else { return XCTFail("Double Rent play missing") }
                 XCTAssertTrue(hand["hand.6"].waitForNonExistence(timeout: 5))
-                guard choose(5, name: "Charge") else { return XCTFail("Red rent missing") }
+                guard choose(5, "Charge") else { return XCTFail("Red rent missing") }
                 let paid = app.buttons.matching(NSPredicate(format: "identifier == 'table.bank' AND label == 'Bank, 35 dollars'")).firstMatch
                 XCTAssertTrue(paid.waitForExistence(timeout: 25))
                 capture("Paid")

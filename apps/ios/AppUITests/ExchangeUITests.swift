@@ -8,11 +8,11 @@ final class ExchangeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-seed", "3", "-storeDirectory", "uitest-\(UUID().uuidString)"]
         app.launch()
-        func capture(_ name: String) {
+        let capture: (String) -> Void = { name in
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = name
             attachment.lifetime = .keepAlways
-            add(attachment)
+            self.add(attachment)
         }
         let practice = app.buttons["home.practice"]
         XCTAssertTrue(practice.waitForExistence(timeout: 20))

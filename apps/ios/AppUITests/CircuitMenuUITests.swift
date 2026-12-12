@@ -13,22 +13,19 @@ final class CircuitMenuUITests: XCTestCase {
         let app = XCUIApplication()
         let shared = ["-serverURL", server, "-circuitMenus", "YES"]
         let elements = app.descendants(matching: .any)
-        func launch(_ args: [String]) {
+        let launch: ([String]) -> Void = { args in
             app.launchArguments = shared + ["-storeDirectory", "uitest-\(UUID().uuidString)"] + args
             app.launch()
         }
-        func capture(_ name: String) {
+        let capture: (String) -> Void = { name in
             Thread.sleep(forTimeInterval: 0.85)
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "Menu-\(name)"
             attachment.lifetime = .keepAlways
-            add(attachment)
+            self.add(attachment)
         }
-        func tap(_ identifier: String, scroll: Bool = false) -> Bool {
+        let tap: (String) -> Bool = { identifier in
             let item = elements[identifier].firstMatch
-            if scroll {
-                for _ in 0..<3 where !item.exists || !item.isHittable { app.swipeUp() }
-            }
             guard item.waitForExistence(timeout: 7), item.isHittable else {
                 capture("Missing-\(identifier)")
                 XCTFail("Cannot tap \(identifier)")
