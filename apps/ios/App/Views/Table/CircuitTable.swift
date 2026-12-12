@@ -1,11 +1,10 @@
-#if DEBUG && targetEnvironment(simulator)
 import DealEngine
 import DealStats
 import SwiftUI
 
-/// A native design trial, scoped to the isolated five-seat practice game.
+/// A public scoreboard and private hand for live, landscape phone matches.
 /// The actual hand, turn prompt, rules, bank, inspectors and action dispatch stay in TableView.
-struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
+struct CircuitTable<MenuButton: View, Hand: View>: View {
     @Environment(AppModel.self) private var app
     var session: any TableSession
     var actions: TableActions
@@ -19,6 +18,9 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
     var chooser: ChooserContent?
     var action: LegalAction?
     var endTurnLabel: String
+    var extras: AnyView?
+    var goalLabel: String?
+    var coach: () -> Void
     @ViewBuilder var menu: () -> MenuButton
     @ViewBuilder var hand: (CGFloat) -> Hand
 
@@ -31,7 +33,10 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
         [palette.background, palette.night]
     }
     private var goal: Int { Engine.ruleset(game).winCompleteSets }
-    private var rivals: [PlayerState] { game.players.filter { $0.id != viewer.id } }
+    private var rivals: [PlayerState] {
+        guard let start = game.players.firstIndex(where: { $0.id == viewer.id }) else { return [] }
+        return (1..<game.players.count).map { game.players[(start + $0) % game.players.count] }
+    }
     private var focused: PlayerState? {
         chooser == nil ? rivals.first { $0.id == selected } : nil
     }
@@ -39,9 +44,12 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            let handWidth = min(92, geo.size.height * 0.214, (width - 44) / 7)
+            let reserved: CGFloat = extras == nil ? 239 : 283
+            let handWidth = min(92, geo.size.height * 0.214, (width - 44) / 7,
+                                max(45, (geo.size.height - reserved) / CardView.aspect))
             let dockWidth = min(225, max(164, width * 0.248))
             VStack(spacing: 5) {
+                if let extras { extras.padding(.horizontal, 6) }
                 header
                 HStack(spacing: 11) {
                     VStack(spacing: 0) {
@@ -67,14 +75,22 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                     .background(palette.night)
                     .clipShape(RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(palette.secondary.opacity(0.15)))
-                    dock
-                        .frame(width: dockWidth)
+                    ViewThatFits(in: .vertical) {
+                        dock
+                        ScrollView { dock }.scrollBounceBehavior(.basedOnSize)
+                    }
+                    .frame(width: dockWidth)
+                    .overlay(alignment: .topTrailing) {
+                        if let hint = ui.coach {
+                            CoachBubble(hint: hint) { ui.coach = nil }.frame(width: 285)
+                        }
+                    }
                 }
                 .padding(.horizontal, 6)
                 .frame(maxHeight: .infinity)
                 hand(handWidth)
                     .allowsHitTesting(chooser == nil)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 18)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .background {
@@ -83,7 +99,14 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                     .ignoresSafeArea()
             }
         }
-        .onChange(of: game.updatedAt) { _, _ in selected = nil }
+        .onChange(of: game.updatedAt) { _, _ in
+            selected = nil
+            openLane = nil
+        }
+        .onChange(of: session.viewerId) { _, _ in
+            selected = nil
+            openLane = nil
+        }
         .onChange(of: ui.chooser?.id) { _, _ in selected = nil }
         .sheet(item: $openLane) { lane in
             VStack(spacing: 12) {
@@ -95,7 +118,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                                 openLane = nil
                                 actions.tapBoardCard(entry.cardId, in: lane.color)
                             } label: {
-                                CardView(cardId: entry.cardId, variant: .classic, width: 96)
+                                CardView(cardId: entry.cardId, variant: session.variant, width: 96)
                             }
                         }
                     }
@@ -124,6 +147,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                                 .frame(width: 8, height: 13)
                         }
                     }
+                    if let clock = session.turnClock { TurnClockPill(clock: clock) }
                     Text(status).font(.system(size: 14, weight: .semibold))
                     Spacer(minLength: 0)
                     if let formula {
@@ -136,6 +160,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("table.status")
             Button { ui.showSettings = true } label: {
                 Image(systemName: "gearshape.fill").frame(width: 44, height: 44)
             }.accessibilityLabel("Settings").accessibilityIdentifier("circuit.settings")
@@ -145,12 +170,14 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
     }
 
     private func score(_ player: PlayerState) -> TableScoreboard.Score {
-        TableScoreboard.Score(player, variant: .classic, needed: goal, finished: false)
+        TableScoreboard.Score(player, variant: session.variant, needed: goal, finished: false)
     }
 
     private func rivalSeat(_ player: PlayerState) -> some View {
         let stats = score(player)
-        let active = session.prompt?.playerId == player.id
+        let active = (session.prompt?.playerId ?? game.players[game.currentPlayerIndex].id) == player.id
+        let automated = session.botSeatIds.contains(player.id)
+        let disconnected = (session as? OnlineMatch)?.view?.players.first { $0.id == player.id }?.connected == false
         let inspecting = focused?.id == player.id
         let payer = TableRentFlow.choices(session, enabled: true)?[player.id]
         return Button {
@@ -160,12 +187,21 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 3) {
                     if active { Image(systemName: "play.fill").font(.caption2) }
+                    if automated { Image(systemName: "cpu").accessibilityLabel("Bot playing") }
+                    else if disconnected { Image(systemName: "wifi.slash").accessibilityLabel("Disconnected") }
                     Text(player.name)
                     Spacer(minLength: 0)
                     Text("$\(stats.bank)").monospacedDigit()
                 }
                 .font(.system(size: 16, weight: .bold, design: .rounded))
-                Text(payer?.label ?? "\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                HStack(spacing: 3) {
+                    if let payer {
+                        Text("Charge $\(payer.amount)").foregroundStyle(palette.caution)
+                    } else {
+                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                        if session.variant == .no_mercy { DebtBadge(player: player) }
+                    }
+                }
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(palette.secondary)
                 HStack(spacing: 2) {
@@ -183,7 +219,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                         .shadow(color: ink.opacity(0.24), radius: 0.7, y: 1)
                     }
                     if stats.lanes.count > 7 { Text("+\(stats.lanes.count - 6)").font(.caption2.bold()) }
-                    if stats.lanes.isEmpty { Text("No deeds").font(.caption2).frame(height: 22) }
+                    if stats.lanes.isEmpty { Text("No properties").font(.caption2).frame(height: 22) }
                 }
             }
             .lineLimit(1).minimumScaleFactor(0.74)
@@ -197,8 +233,17 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(player.name). \(stats.spoken(showLanes: true))")
-        .accessibilityIdentifier("club.seat.\(player.id)")
+        .accessibilityLabel(payer?.label ?? "\(player.name). \(automated ? "Bot playing" : disconnected ? "Disconnected" : ""). \(stats.spoken(showLanes: true))")
+        .accessibilityHint(payer == nil ? "Show their properties" : "Choose this player to pay rent")
+        .accessibilityIdentifier(payer?.identifier ?? "circuit.seat.\(player.id)")
+    }
+
+    private func bank(total: Int) -> some View {
+        VStack(spacing: 0) {
+            Text("BANK").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.secondary)
+            Text("$\(total)").font(.system(size: 19, weight: .bold, design: .rounded))
+        }
+        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
     }
 
     private func deeds(_ player: PlayerState) -> some View {
@@ -206,22 +251,24 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
         let stats = score(player)
         return HStack(spacing: 5) {
             if mine {
-                Button { ui.showBank = true } label: {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 3) {
                             Text("You").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(palette.accent)
-                            Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
-                                .font(.system(size: 10, weight: .semibold))
+                            if session.variant == .no_mercy { DebtBadge(player: player) }
                         }
-                        VStack(spacing: 0) {
-                            Text("BANK").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.secondary)
-                            Text("$\(stats.bank)").font(.system(size: 19, weight: .bold, design: .rounded))
-                        }.frame(minWidth: 44)
+                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                            .font(.system(size: 10, weight: .semibold))
                     }
-                    .frame(minHeight: 44)
+                    if player.bank.isEmpty {
+                        bank(total: 0)
+                    } else {
+                        Button { ui.showBank = true } label: { bank(total: stats.bank) }
+                            .accessibilityLabel("Bank, \(stats.bank) \(stats.bank == 1 ? "dollar" : "dollars")")
+                            .accessibilityIdentifier("table.bank")
+                    }
                 }
                 .foregroundStyle(palette.text)
-                .accessibilityIdentifier("club.bank.\(stats.bank)")
             } else {
                 Button { selected = nil } label: {
                     VStack(spacing: 3) {
@@ -230,7 +277,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                     }
                     .frame(width: 44, height: 50).background(palette.night, in: RoundedRectangle(cornerRadius: 8)).foregroundStyle(palette.accent)
                 }
-                .accessibilityIdentifier("club.back")
+                .accessibilityIdentifier("circuit.back")
             }
             GeometryReader { geo in
                 let count = CGFloat(max(1, stats.lanes.count))
@@ -244,6 +291,12 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                     .padding(.vertical, 4)
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .overlay {
+                    if stats.lanes.isEmpty {
+                        Text(mine ? "Your properties go here" : "No properties yet")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(palette.secondary)
+                    }
+                }
             }.frame(height: 64)
         }
         .buttonStyle(.plain).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.75)
@@ -253,7 +306,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
         let color = lane.board.color
         var individual = player
         individual.properties[color] = lane.board.entries
-        let rent = Engine.getRentAmount(individual, color, .classic)
+        let rent = Engine.getRentAmount(individual, color, session.variant)
         return Button {
             if player.id == viewer.id { openLane = lane.board }
             else { ui.inspectedOpponent = player.id }
@@ -273,8 +326,9 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
             .shadow(color: cream, radius: 0, y: 2)
             .shadow(color: ink.opacity(0.28), radius: 1, y: 4)
         }
+        .rentSourceOutline(TableRentFlow.pending(game.pending)?.isSource(player, lane.board, session.variant) == true)
         .accessibilityLabel("\(lane.detail). Rent $\(rent)")
-        .accessibilityIdentifier("club.deed.\(player.id).\(lane.id)")
+        .accessibilityIdentifier("circuit.deed.\(player.id).\(lane.id)")
     }
 
     private var piles: some View {
@@ -285,7 +339,7 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                     Text("Draw \(game.drawPile.count)")
                 }
                 VStack(spacing: 3) {
-                    if let card = game.discardPile.last { CardView(cardId: card, variant: .classic, width: 37) }
+                    if let card = game.discardPile.last { CardView(cardId: card, variant: session.variant, width: 37) }
                     else { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.text.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 37, height: 37 * CardView.aspect) }
                     Text("Discard")
                 }
@@ -303,20 +357,28 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
                         Image(systemName: "xmark").frame(width: 44, height: 44)
                     }.accessibilityLabel("Cancel")
                 }
-                ForEach(chooser.options) { option in
-                    choice(option)
+                ForEach(Array(chooser.options.enumerated()), id: \.element.id) { index, option in
+                    choice(option).accessibilityIdentifier("chooser.\(index)")
                 }
             } else {
-                Text("CLASSIC · \(goal) SETS TO WIN").font(.system(size: 10, weight: .bold)).tracking(0.6)
+                Text(goalLabel ?? "\(session.variant.label.uppercased()) · \(goal) SETS TO WIN").font(.system(size: 10, weight: .bold)).tracking(0.6)
                     .foregroundStyle(palette.secondary)
                 Text(formula ?? (action?.action.type == .pass_turn ? "Choose a card" : status))
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(formula == nil ? palette.text : palette.caution)
-                if session.canUndo {
+                if session.canUndo || (session.showsCoach && session.isViewersPrompt) {
                     HStack {
-                        Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }.accessibilityLabel("Undo")
-                        Button { session.resetTurn() } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }.accessibilityLabel("Reset turn")
+                        if session.canUndo {
+                            Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
+                                .accessibilityLabel("Undo").accessibilityIdentifier("action.undo")
+                            Button { session.resetTurn() } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
+                                .accessibilityLabel("Reset turn").accessibilityIdentifier("action.reset")
+                        }
+                        if session.showsCoach && session.isViewersPrompt {
+                            Button(action: coach) { Image(systemName: "lightbulb.fill").frame(width: 44, height: 44) }
+                                .accessibilityLabel("Coach hint").accessibilityIdentifier("action.coach")
+                        }
                     }
                 }
                 if let action {
@@ -342,13 +404,22 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
             VStack(spacing: 3) {
                 if let quote, let color = option.legal.action.color {
                     HStack(spacing: 3) {
+                        if actions.confirmRisky && option.legal.requiresConfirmation == true && !option.hidesRiskBadge {
+                            Image(systemName: "bolt.fill").font(.caption2).accessibilityLabel("Big play")
+                        }
                         Text("Charge \(color.label) $\(quote.amount)")
                         Image(systemName: "arrow.right")
                     }
-                    Text("$\(quote.amount / max(1, quote.multiplier)) × \(quote.multiplier) = $\(quote.amount) each")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                    if quote.multiplier > 1 {
+                        Text("$\(quote.amount / quote.multiplier) × \(quote.multiplier) = $\(quote.amount)")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                    }
                 } else {
-                    Text(option.label)
+                    if let count = Engine.drawCount(for: option.legal.action, in: game) {
+                        Text("Draw \(count) \(count == 1 ? "card" : "cards")")
+                    } else {
+                        Text(option.label)
+                    }
                 }
             }
             .font(.system(size: 16, weight: .heavy, design: .rounded))
@@ -358,7 +429,6 @@ struct CircuitFiveTable<MenuButton: View, Hand: View>: View {
             .background(bank ? palette.seat : palette.accent, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.2)))
         }
-        .accessibilityIdentifier(bank ? "club.bankAction" : "club.play.\(option.id)")
+        .accessibilityHint(option.detail ?? option.legal.previewText ?? "")
     }
 }
-#endif

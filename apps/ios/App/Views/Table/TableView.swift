@@ -22,6 +22,7 @@ struct TableView: View {
     /// table shows only its felt, so the upright layout never flashes. If the turn never comes,
     /// this lapses and the upright table shows rather than an empty one.
     @State private var awaitingTurn = true
+    @State private var tableSize = CGSize.zero
     #if DEBUG
     /// For the UI tests: whether the upright layout showed on a phone before the table turned sideways.
     @State private var turnedSideways = false
@@ -112,6 +113,7 @@ struct TableView: View {
                 }
                 #endif
             }
+            .onChange(of: geometry.size, initial: true) { _, size in tableSize = size }
             // Holding the table still for five seconds switches god mode. See `TableHoldDetector`.
             .background { TableHoldDetector { if school == nil { toggleGodMode() } } }
             .overlay(alignment: .topTrailing) {
@@ -137,20 +139,26 @@ struct TableView: View {
         .animation(tableTransition, value: session.game?.updatedAt)
     }
 
-    // The preview chooses the real action from the dock, not a second modal.
-    private var useClubDock: Bool {
-        #if DEBUG && targetEnvironment(simulator)
-        return ClubFixture.enabled && app.preferences.landscapeTable && !session.isReplay
-            && session.variant == .classic && session.game?.players.count == 5
-            && ui.chooser?.note == nil && (ui.chooser?.options.count ?? 4) <= 3
-        #else
-        return false
-        #endif
+    /// Live phone play shares a compact board. Review, puzzle and spectator sessions
+    /// keep their own controls and never borrow another player's point of view.
+    private var circuitPlay: Bool {
+        school == nil && !session.isReplay && !session.isSpectating && session.viewer != nil
+    }
+
+    private var useCircuitDock: Bool {
+        guard isLandscape(tableSize), circuitPlay, let chooser = ui.chooser,
+              chooser.note == nil, !chooser.options.isEmpty else { return false }
+        // Long choices, named targets and risk confirmations keep the detailed sheet.
+        let limit = tableSize.height >= 380 && extras == nil ? 3 : 2
+        return chooser.options.count <= limit && chooser.options.allSatisfy {
+            $0.legal.action.targetPlayerId == nil && $0.legal.action.type != .repay_debt
+                && $0.legal.riskLevel != .high
+        }
     }
 
     private var presentedTable: some View {
         tableSurface
-        .sheet(item: Binding(get: { useClubDock ? nil : ui.chooser }, set: { ui.chooser = $0 })) { chooser in
+        .sheet(item: Binding(get: { useCircuitDock ? nil : ui.chooser }, set: { ui.chooser = $0 })) { chooser in
             ChooserSheet(content: chooser, variant: session.variant, confirmRisky: app.preferences.confirmRiskyActions) { option in
                 ui.chooser = nil
                 actions.perform(option.legal.action)
@@ -249,22 +257,18 @@ struct TableView: View {
     @ViewBuilder
     private func tableContent(landscape: Bool, wide: Bool, size: CGSize) -> some View {
         if landscape {
-            #if DEBUG && targetEnvironment(simulator)
-            if ClubFixture.enabled, session.variant == .classic, !session.isReplay,
-               let game = session.game, game.players.count == 5, let viewer = session.viewer {
-                CircuitFiveTable(
+            if circuitPlay, let game = session.game, let viewer = session.viewer {
+                CircuitTable(
                     session: session, actions: actions, ui: ui, game: game, viewer: viewer,
                     title: turnTitle, status: compactStatusText, formula: armedRentLabel ?? rentBreakdown,
-                    event: rentResult ?? game.history.last?.message, chooser: useClubDock ? ui.chooser : nil,
-                    action: drawAction ?? passAction, endTurnLabel: endTurnLabel
+                    event: latestEventText?.text, chooser: useCircuitDock ? ui.chooser : nil,
+                    action: drawAction ?? passAction, endTurnLabel: endTurnLabel, extras: extras,
+                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach
                 ) { menuButton } hand: { width in hand(cardWidth: width, landscape: true) }
                 .onAppear(perform: noteTurnedSideways)
             } else {
                 landscapeTable.onAppear(perform: noteTurnedSideways)
             }
-            #else
-            landscapeTable.onAppear(perform: noteTurnedSideways)
-            #endif
         } else {
             portraitTable(wide: wide, handWidth: min(118, size.width * 0.27))
                 .onAppear(perform: noteUprightLayout)
@@ -1165,7 +1169,7 @@ private struct PlaysPips: View {
     }
 }
 
-private struct CoachBubble: View {
+struct CoachBubble: View {
     var hint: CoachHint
     var onClose: () -> Void
 

@@ -68,7 +68,7 @@ final class CircuitMenuUITests: XCTestCase {
         }
         XCTContext.runActivity(named: "Landscape table and appearance") { _ in
             launch(["-seed", "11", "-clubTablePreview"])
-            guard app.buttons["club.seat.p5"].waitForExistence(timeout: 25) else { return XCTFail("Missing table") }
+            guard app.buttons["circuit.seat.p5"].waitForExistence(timeout: 25) else { return XCTFail("Missing table") }
             capture("Table")
             guard tap("table.menu") else { return }
             capture("Menu")
@@ -83,7 +83,7 @@ final class CircuitMenuUITests: XCTestCase {
             app.navigationBars["Appearance"].buttons.firstMatch.tap()
             guard tap("table.settings.done") else { return }
             capture("HarborTable")
-            XCTAssertTrue(app.buttons["club.bank.19"].exists)
+            XCTAssertEqual(app.buttons["table.bank"].label, "Bank, 19 dollars")
             XCTAssertTrue(elements["hand.6"].exists)
         }
         XCTContext.runActivity(named: "Nearby entry only") { _ in

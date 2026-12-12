@@ -20,7 +20,7 @@ final class CircuitPreviewUITests: XCTestCase {
                     attachment.lifetime = .keepAlways
                     add(attachment)
                 }
-                let seat = app.buttons["club.seat.p5"]
+                let seat = app.buttons["circuit.seat.p5"]
                 guard seat.waitForExistence(timeout: 18) else {
                     capture("Launch")
                     return XCTFail("Five-player table missing")
@@ -28,29 +28,32 @@ final class CircuitPreviewUITests: XCTestCase {
                 let hand = app.descendants(matching: .any)
                 XCTAssertTrue(hand["hand.6"].waitForExistence(timeout: 8))
                 capture("Board")
-                XCTAssertTrue(app.buttons["club.bank.19"].exists)
-                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'club.seat.'")).count == 4)
+                XCTAssertEqual(app.buttons["table.bank"].label, "Bank, 19 dollars")
+                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.seat.'")).count == 4)
                 seat.tap()
-                let back = app.buttons["club.back"]
+                let back = app.buttons["circuit.back"]
                 guard back.waitForExistence(timeout: 5) else { return XCTFail("Rival inspection missing") }
                 capture("Inspect")
-                XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'club.deed.p5.'")).count, 7)
+                XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p5.'")).count, 7)
                 back.tap()
                 func choose(_ index: Int, name: String) -> Bool {
                     let card = hand["hand.\(index)"]
                     guard card.waitForExistence(timeout: 4) else { return false }
                     card.coordinate(withNormalizedOffset: CGVector(dx: 0.37, dy: 0.52)).tap()
-                    let play = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'club.play.'")).firstMatch
+                    let play = app.buttons["chooser.1"]
                     guard play.waitForExistence(timeout: 4) else { capture("Missing-\(name)"); return false }
                     capture(name)
-                    XCTAssertTrue(app.buttons["club.bankAction"].isHittable)
+                    XCTAssertTrue(app.buttons["chooser.0"].isHittable)
+                    XCTAssertTrue(app.buttons["chooser.0"].label.contains("Bank"))
+                    XCTAssertFalse(play.label.contains("Bank"))
                     play.tap()
                     return true
                 }
                 guard choose(4, name: "Double") else { return XCTFail("Double Rent play missing") }
                 XCTAssertTrue(hand["hand.6"].waitForNonExistence(timeout: 5))
                 guard choose(5, name: "Charge") else { return XCTFail("Red rent missing") }
-                XCTAssertTrue(app.buttons["club.bank.35"].waitForExistence(timeout: 25))
+                let paid = app.buttons.matching(NSPredicate(format: "identifier == 'table.bank' AND label == 'Bank, 35 dollars'")).firstMatch
+                XCTAssertTrue(paid.waitForExistence(timeout: 25))
                 capture("Paid")
             }
         }

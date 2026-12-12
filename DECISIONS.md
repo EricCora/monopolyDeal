@@ -2,14 +2,16 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
-## 2026-12-11: Native Circuit menu review (preview only)
+## 2026-12-11: Circuit live iPhone table and menus
 
 A new iOS profile opens in Carbon. Existing table and card-back choices remain valid, and
 all cosmetic options, including Harbor, can be selected straight away. The live preview
 shows the felt and card back together, without changing property colors or match rules.
-Home and room setup keep their normal phone orientation. The five-seat Circuit board
-remains an isolated simulator review, not a production route. CircuitMenuUITests uses
-an isolated profile and a loopback room server for the host lobby, not a real invite.
+Home and room setup keep their normal phone orientation. Live phone games use Circuit
+in landscape, preserving the same actions and privacy shield. School, replay and
+spectator sessions keep their specialized layouts. Five-player fixture data and
+the loopback-room profile are debug-only and simulator-only.
+
 ## 2026-12-11 Table School uses fixed positions and the regular table
 
 School starts with a fresh in-memory snapshot so Retry can restore the exact same decision and practice cannot affect saves or stats. Rent and Just Say No use the existing payment and counter controls. The scripted rival uses ordinary legal moves so the explanation reflects what happened on the board.

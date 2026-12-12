@@ -140,6 +140,11 @@ struct HomeView: View {
                 .buttonStyle(CircuitButtonStyle(colors: colors))
                 .accessibilityIdentifier("home.online")
                 practiceRow
+                Button { app.path.append(.school) } label: {
+                    CircuitEntry(title: "Table School", detail: "Practice a decision", symbol: "book", colors: colors)
+                }
+                .buttonStyle(CircuitButtonStyle(colors: colors))
+                .accessibilityIdentifier("home.school")
                 if case .deal = panel { EmptyView() } else { dailyRow(app.dailyChallenge) }
             }
             Divider().padding(.top, 3)
