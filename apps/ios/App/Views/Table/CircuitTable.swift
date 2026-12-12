@@ -75,10 +75,20 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     .background(palette.night)
                     .clipShape(RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(palette.secondary.opacity(0.15)))
+                    .overlay {
+                        // A tap on the board dismisses only an uncommitted preview.
+                        // Never mask a requested payer or a follow-up selection.
+                        if chooser?.fromHand == true && game.pending == nil {
+                            Color.clear.contentShape(Rectangle())
+                                .onTapGesture { ui.dismissHandPreview() }
+                                .accessibilityHidden(true)
+                        }
+                    }
                     ViewThatFits(in: .vertical) {
-                        dock
+                        dock.fixedSize(horizontal: false, vertical: true)
                         ScrollView { dock }.scrollBounceBehavior(.basedOnSize)
                     }
+                    .id(chooser?.id) // A new card always starts at its first option.
                     .frame(width: dockWidth)
                     .overlay(alignment: .topTrailing) {
                         if let hint = ui.coach {
@@ -89,7 +99,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 .padding(.horizontal, 6)
                 .frame(maxHeight: .infinity)
                 hand(handWidth)
-                    .allowsHitTesting(chooser == nil)
+                    .allowsHitTesting(chooser == nil || chooser?.fromHand == true)
                     .padding(.bottom, 18)
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -100,10 +110,12 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             }
         }
         .onChange(of: game.updatedAt) { _, _ in
+            ui.dismissHandPreview()
             selected = nil
             openLane = nil
         }
         .onChange(of: session.viewerId) { _, _ in
+            ui.dismissHandPreview()
             selected = nil
             openLane = nil
         }
@@ -364,13 +376,22 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             if let chooser {
                 HStack {
                     Text(chooser.title).font(.system(size: 19, weight: .heavy, design: .rounded))
-                    Spacer(minLength: 0)
-                    Button { ui.clearSelection() } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
-                    }.accessibilityLabel("Cancel")
+                    if !chooser.fromHand {
+                        Spacer(minLength: 0)
+                        Button { ui.clearSelection() } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Cancel")
+                    }
+                }
+                if let note = chooser.note {
+                    Text(note)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(palette.secondary)
+                        .accessibilityIdentifier("chooser.note")
                 }
                 ForEach(Array(chooser.options.enumerated()), id: \.element.id) { index, option in
-                    choice(option).accessibilityIdentifier("chooser.\(index)")
+                    choice(option, for: chooser).accessibilityIdentifier("chooser.\(index)")
                 }
             } else {
                 Text(goalLabel ?? "\(session.variant.label.uppercased()) · \(goal) SETS TO WIN").font(.system(size: 10, weight: .bold)).tracking(0.6)
@@ -409,16 +430,19 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         .padding(.horizontal, 3).frame(maxWidth: .infinity)
     }
 
-    private func choice(_ option: CardOption) -> some View {
+    private func choice(_ option: CardOption, for chooser: ChooserContent) -> some View {
         let bank = option.legal.action.type == .play_to_bank
         let quote = actions.rentQuote(option)
-        return Button { actions.perform(option.legal.action) } label: {
+        let risk = actions.confirmRisky && option.legal.requiresConfirmation == true && !option.hidesRiskBadge
+        return Button {
+            // Ignore taps racing a card switch, timed turn or incoming room update.
+            guard ui.chooser?.id == chooser.id, !session.isPaused, session.isViewersPrompt,
+                  session.legalActions.contains(where: { $0.action == option.legal.action }) else { return }
+            actions.perform(option.legal.action)
+        } label: {
             VStack(spacing: 3) {
                 if let quote, let color = option.legal.action.color {
                     HStack(spacing: 3) {
-                        if actions.confirmRisky && option.legal.requiresConfirmation == true && !option.hidesRiskBadge {
-                            Image(systemName: "bolt.fill").font(.caption2).accessibilityLabel("Big play")
-                        }
                         Text("Charge \(color.label) $\(quote.amount)")
                         Image(systemName: "arrow.right")
                     }
@@ -433,6 +457,10 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         Text(option.label)
                     }
                 }
+                if risk {
+                    Label(option.legal.riskLevel == .high ? "High impact" : "Big play", systemImage: "bolt.fill")
+                        .font(.caption2.bold())
+                }
             }
             .font(.system(size: 16, weight: .heavy, design: .rounded))
             .padding(.horizontal, 4)
@@ -442,5 +470,6 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.2)))
         }
         .accessibilityHint(option.detail ?? option.legal.previewText ?? "")
+        .accessibilityAction(.escape) { ui.dismissHandPreview() }
     }
 }

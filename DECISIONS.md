@@ -2,6 +2,15 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-11: Preview every hand play on the landscape iPhone table
+
+For Circuit, a tap always selects rather than spending a card. One legal option,
+a restriction such as a missing rent combo, a named opponent and a long list all
+stay in the same right dock. Switching cards, tapping again or touching the board
+cancels only an uncommitted preview. Targeting and other pending decisions still
+belong to the game and cannot be dismissed this way. The one-tap rule for money
+and properties remains in other layouts. See the two-turn seed 4136 UI test.
+
 ## 2026-12-11: Circuit live iPhone table and menus
 
 A new iOS profile opens in Carbon. Existing table and card-back choices remain valid, and
@@ -79,7 +88,7 @@ The server already supports both, and this keeps the app free of third-party pac
 ## 2026-11-01: Actions are sent to rooms as exact wire text
 The server decides legality by comparing `JSON.stringify` of the action, so key order matters. `Action.wireJSON` writes keys in the TypeScript order, and the recorded games check that text.
 
-## 2026-11-01: One tap plays money and properties; anything else asks first
+## 2026-11-01: One tap plays money and properties; anything else asks first (superseded for Circuit on 2026-12-11)
 On a phone a mis-tap is easy. Unlike the web app, an action card whose only option is the Bank, a discard or a debt repayment opens the chooser even with a single option.
 
 ## 2026-11-01: iPhone is portrait only (superseded 2026-11-05)

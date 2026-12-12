@@ -274,6 +274,96 @@ final class GameplayUITests: XCTestCase {
         XCTAssertFalse(app.buttons["home.continue"].exists, "Resume should go with the deleted game")
     }
 
+    /// Seed 4136 gives the second player a two-way Wild, an unusable Double Rent and
+    /// a Sly Deal with a legal target after the first player lays down Orange.
+    func testLandscapeHandPreviewsStayInDockUntilExplicitPlay() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Circuit is a landscape phone layout") }
+        launch(seed: 4136)
+        let elements = app.descendants(matching: .any)
+        let first = app.buttons["chooser.0"]
+        let second = app.buttons["chooser.1"]
+        let pass = app.buttons["action.pass"]
+        func tap(_ id: String) {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.waitForExistence(timeout: 10), id)
+            button.tap()
+        }
+        func draw() {
+            tap("shield.reveal")
+            waitForPhoneTableToTurn(app)
+            tap("action.draw")
+            XCTAssertTrue(elements["hand.6"].waitForExistence(timeout: 5))
+        }
+        func select(_ index: Int, _ labels: [String]) {
+            let card = elements["hand.\(index)"]
+            XCTAssertTrue(card.isHittable)
+            card.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.55)).tap()
+            for (slot, label) in labels.enumerated() {
+                let choice = app.buttons["chooser.\(slot)"]
+                XCTAssertTrue(choice.waitForExistence(timeout: 4))
+                XCTAssertTrue(choice.label.contains(label), choice.label)
+                XCTAssertTrue(choice.isHittable)
+                XCTAssertGreaterThan(choice.frame.midX, app.frame.minX + app.frame.width * 0.7)
+            }
+            XCTAssertFalse(app.buttons["chooser.\(labels.count)"].exists)
+            XCTAssertTrue(elements["hand.6"].isHittable, "Preview must leave the full hand available")
+        }
+
+        tap("home.newGame")
+        tap("setup.start")
+        draw()
+        select(6, ["Play to Orange"])
+        first.tap()
+        XCTAssertTrue(elements["hand.6"].waitForNonExistence(timeout: 5))
+        tap("action.pass")
+        draw()
+
+        select(6, ["Bank as $3", "Use on Player 1"])
+        shot("Circuit-Sly-Deal")
+        select(5, ["Bank as $1"])
+        XCTAssertTrue(elements["chooser.note"].label.contains("Double Rent needs"))
+        shot("Circuit-Double-Rent")
+        select(3, ["Play to Green", "Play to Railroad"])
+        shot("Circuit-Wild")
+        // Replace a Wild without first closing the dock, then tap the same card to clear.
+        select(6, ["Bank as $3", "Use on Player 1"])
+        elements["hand.6"].tap()
+        XCTAssertTrue(pass.waitForExistence(timeout: 4))
+        XCTAssertFalse(first.exists)
+        XCTAssertFalse(app.buttons["table.bank"].exists)
+        // A long list still lives on the right. Touching the table dismisses it.
+        elements["hand.1"].tap()
+        XCTAssertTrue(app.buttons["chooser.9"].waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(first.frame.midX, app.frame.minX + app.frame.width * 0.7)
+        elements["table.opponents"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(pass.waitForExistence(timeout: 4))
+        XCTAssertFalse(first.exists)
+        select(3, ["Play to Green", "Play to Railroad"])
+        second.tap()
+        XCTAssertTrue(elements["hand.6"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(elements["hand.5"].exists)
+        let deed = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p2.' AND label BEGINSWITH 'Railroad'")).firstMatch
+        XCTAssertTrue(deed.waitForExistence(timeout: 4))
+        XCTAssertTrue(pass.isHittable)
+        shot("Circuit-Played-Railroad")
+
+        // Now commit Sly Deal. The opponent still responds behind the privacy
+        // shield and the property choice must resolve before the next hand play.
+        elements["hand.5"].tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 4))
+        XCTAssertTrue(second.label.contains("Use on Player 1"))
+        second.tap()
+        tap("shield.reveal")
+        tap("counter.allow")
+        tap("shield.reveal")
+        tap("prompt.0")
+        let orange = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'circuit.deed.p2.' AND label BEGINSWITH 'Orange'")).firstMatch
+        XCTAssertTrue(orange.waitForExistence(timeout: 5))
+        XCTAssertTrue(deed.exists)
+        XCTAssertTrue(pass.isHittable)
+        shot("Circuit-Resolved-Sly-Deal")
+    }
+
     func testBankOpensAsAButtonAndDoneReturnsToTheTurn() {
         launch(seed: 11)
         startPractice("Classic, Easy")
@@ -287,6 +377,13 @@ final class GameplayUITests: XCTestCase {
         let money = app.buttons["hand.3"]
         XCTAssertEqual(money.label, "1 dollar money")
         money.tap()
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let choice = app.buttons["chooser.0"]
+            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+            XCTAssertTrue(choice.label.contains("Bank as $1"))
+            XCTAssertFalse(bank.exists, "Selecting money must not bank it yet")
+            choice.tap()
+        }
 
         XCTAssertTrue(bank.waitForExistence(timeout: 5), "A funded Bank should be an accessible button")
         XCTAssertEqual(bank.label, "Bank, 1 dollar")
@@ -495,6 +592,11 @@ final class GameplayUITests: XCTestCase {
             ).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 5))
             card.tap()
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                let choice = app.buttons["chooser.0"]
+                XCTAssertTrue(choice.waitForExistence(timeout: 5))
+                choice.tap()
+            }
         }
         let back = app.buttons["retry.return"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))

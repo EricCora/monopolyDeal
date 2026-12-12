@@ -59,6 +59,7 @@ struct TableView: View {
             session: session,
             ui: ui,
             confirmRisky: app.preferences.confirmRiskyActions,
+            previewHandPlays: isLandscape(tableSize) && circuitPlay,
             godMode: godMode && school == nil && !session.isReplay && !session.isSpectating,
             godModeOwner: godModeOwner.isEmpty ? nil : godModeOwner,
             tapFeedback: { app.feedback(.tap) },
@@ -147,8 +148,11 @@ struct TableView: View {
 
     private var useCircuitDock: Bool {
         guard isLandscape(tableSize), circuitPlay, let chooser = ui.chooser,
-              chooser.note == nil, !chooser.options.isEmpty else { return false }
-        // Long choices, named targets and risk confirmations keep the detailed sheet.
+              !chooser.options.isEmpty else { return false }
+        if chooser.fromHand { return true }
+        // A committed transfer can need a destination. Keep its picker above
+        // the property prompt, not underneath it in the hand dock.
+        guard session.game?.pending == nil, chooser.note == nil else { return false }
         let limit = tableSize.height >= 380 && extras == nil ? 3 : 2
         return chooser.options.count <= limit && chooser.options.allSatisfy {
             $0.legal.action.targetPlayerId == nil && $0.legal.action.type != .repay_debt

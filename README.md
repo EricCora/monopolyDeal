@@ -116,6 +116,7 @@ open apps/ios/MonopolyDeal.xcodeproj
 
 To run it on an iPhone, select your phone in Xcode and press Run. iOS and browser players can share a room. See `apps/ios/README.md` for a device checklist.
 
+- Landscape iPhone: selecting a hand card previews its legal actions on the right. Switch cards freely or tap the same card or board to cancel. Only choosing an action plays it.
 - Nearby play: iPhones close together can play at one table with no internet, over Bluetooth and peer-to-peer Wi-Fi. One phone hosts and runs the rules. This is iOS only, because a browser can't make those connections.
 
 - Rules: `apps/ios/DealKit/Sources/DealEngine` mirrors `src/engine`. `npm run traces:record` records games from the TypeScript engine, and the Swift tests must reproduce them exactly.
