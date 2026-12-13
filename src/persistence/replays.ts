@@ -63,3 +63,36 @@ export function loadActiveReplay(game: GameState): GameReplayLog | null {
     return null;
   }
 }
+
+const PRACTICE_KEY = 'monopolyDeal.practiceResults.v1';
+
+export interface PracticeResult {
+  matchId: string;
+  decision: string;
+  won: boolean;
+}
+
+export function loadPracticeResults(): PracticeResult[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(PRACTICE_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw.filter((item): item is PracticeResult => (
+      typeof item?.matchId === 'string' && typeof item.decision === 'string' && typeof item.won === 'boolean'
+    )).slice(0, MAX_REPLAYS) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Not a match record. Never evict an actual game to save this note. */
+export function savePracticeResult(result: PracticeResult): void {
+  const others = loadPracticeResults().filter((item) => item.matchId !== result.matchId);
+  try {
+    localStorage.setItem(PRACTICE_KEY, JSON.stringify([result, ...others].slice(0, MAX_REPLAYS)));
+  } catch {
+    // The practice result can still be read on the table.
+  }
+}
+
+export function clearPracticeResults(): void {
+  localStorage.removeItem(PRACTICE_KEY);
+}

@@ -62,7 +62,7 @@ struct LocalGameView: View {
                     newUnlocks: match.newUnlocks,
                     series: match.options.series,
                     dailyResult: dailyResults,
-                    onWatchReplay: match.log.map { log in { replay = ReplayRequest(log: log, isLocal: true, modeLabel: match.mode.label) } },
+                    onWatchReplay: match.log.map { log in { replay = ReplayRequest(log: log, source: StatsBuilder.matchRecord(game, mode: match.mode, surface: .local), modeLabel: match.mode.label) } },
                     onPrimary: {
                         if match.mode == .daily_challenge { app.startDailyChallenge() }
                         else { app.rematch() }
@@ -76,7 +76,7 @@ struct LocalGameView: View {
         .animation(.easeInOut(duration: 0.25), value: match.shouldShowShield)
         .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeInOut(duration: 0.2), value: match.winningPlay == nil && match.summary != nil)
         .fullScreenCover(item: $replay) { request in
-            ReplayView(log: request.log, isLocal: request.isLocal, modeLabel: request.modeLabel)
+            ReplayView(log: request.log, source: request.source, modeLabel: request.modeLabel)
                 .environment(app)
         }
     }

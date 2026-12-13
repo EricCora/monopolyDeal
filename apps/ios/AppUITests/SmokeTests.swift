@@ -595,17 +595,22 @@ final class GameplayUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.buttons["postgame.replay"].waitForExistence(timeout: 30))
+        let officialWinner = app.staticTexts["postgame.winner"].label
         app.buttons["postgame.replay"].tap()
         let slider = app.sliders["replay.slider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 8))
-        let playback = app.buttons["replay.play"]
-        if playback.label == "Pause" { playback.tap() }
-        if app.staticTexts["replay.position"].label != "Move 0 of 3" {
-            slider.adjust(toNormalizedSliderPosition: 0)
-        }
+        // A tap on Pause can race this three-move replay ending and hit Watch Again.
+        // Seek from a known end position instead; seeking always pauses playback.
+        let finished = app.staticTexts.matching(
+            NSPredicate(format: "identifier == 'replay.position' AND label == 'Move 3 of 3'")
+        ).firstMatch
+        XCTAssertTrue(finished.waitForExistence(timeout: 12))
+        slider.adjust(toNormalizedSliderPosition: 0)
         let retry = app.buttons["replay.retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 5))
         let position = app.staticTexts["replay.position"].label
+        XCTAssertEqual(position, "Move 0 of 3")
+        XCTAssertEqual(app.buttons["replay.play"].label, "Play")
         retry.tap()
         let draw = app.buttons["action.draw"]
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
@@ -623,17 +628,33 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
         draw.tap()
         // After banking, the two Brown cards shift to the first and then third hand slots.
-        for index in [0, 0, 2] {
-            let card = app.descendants(matching: .any).matching(
+        let elements = app.descendants(matching: .any)
+        let bank = app.buttons["table.bank"]
+        XCTAssertTrue(elements["hand.6"].waitForExistence(timeout: 5))
+        XCTAssertFalse(bank.exists)
+        let original = app.buttons.matching(identifier: "postgame.replay")
+        XCTAssertFalse(original.allElementsBoundByIndex.contains(where: \.isHittable))
+        for (play, index) in [0, 0, 2].enumerated() {
+            let card = elements.matching(
                 NSPredicate(format: "identifier == %@ AND value == 'playable'", "hand.\(index)")
             ).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 5))
             card.tap()
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                let choice = app.buttons["chooser.0"]
-                XCTAssertTrue(choice.waitForExistence(timeout: 5))
-                choice.tap()
+            // Plain money and properties resolve on tap, even in a retry.
+            if play < 2 {
+                XCTAssertTrue(elements["hand.\(6 - play)"].waitForNonExistence(timeout: 5))
+                if play == 0 { XCTAssertTrue(bank.waitForExistence(timeout: 5)) }
+                XCTAssertEqual(bank.label, "Bank, 1 dollar")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    let left = play == 0 ? "2 plays left" : "1 play left"
+                    // XCTest can still enumerate the covered original table, never tap it.
+                    let statuses = app.buttons.matching(identifier: "table.status")
+                    let active = statuses.allElementsBoundByIndex.filter(\.isHittable)
+                    XCTAssertEqual(active.count, 1)
+                    XCTAssertTrue(active.first?.label.contains(left) == true)
+                }
             }
+            XCTAssertFalse(app.buttons["chooser.0"].exists)
         }
         let back = app.buttons["retry.return"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
@@ -643,6 +664,7 @@ final class GameplayUITests: XCTestCase {
         XCTAssertEqual(app.buttons["replay.play"].label, "Play")
         app.buttons["replay.close"].tap()
         XCTAssertTrue(app.staticTexts["postgame.winner"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["postgame.winner"].label, officialWinner)
     }
 
     func testRentAndTimerControlsAppear() throws {

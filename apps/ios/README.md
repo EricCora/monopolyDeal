@@ -9,6 +9,10 @@ A native SwiftUI app with the same local and online features as the web app, plu
 
 Your signing team is already set in the project. To use a different one, change it under **Signing & Capabilities** for the MonopolyDeal target. With a free Apple ID, the install expires after 7 days; run it from Xcode again to renew it.
 
+## Trying a different move
+
+In Results or a saved match, tap Watch Replay → Play It Again. Pick a decision and tap Try another move. Practice is available for completed solo bot games with a compatible recording. The marker on the table distinguishes practice from the original match. Leaving an attempt unfinished does not overwrite your last practice result; finishing one updates a separate line in the original's History detail, without changing the record.
+
 ## Choosing a table
 
 On iPhone, tap the palette on Home or open Settings during a game, then Appearance.

@@ -44,9 +44,21 @@ public struct GameLog: Codable, Hashable, Sendable {
 
     /// Every position of the game. A move that won't apply ends the replay there.
     public func positions() -> [GameState] {
+        // A redacted/corrupt log cannot safely enter the engine's card lookups.
+        guard (2...5).contains(initial.players.count),
+              initial.players.indices.contains(initial.currentPlayerIndex),
+              Set(initial.players.map(\.id)).count == initial.players.count else { return [] }
+        let known: (String) -> Bool = { Catalog.lookup($0, initial.resolvedVariant) != nil }
+        guard initial.drawPile.allSatisfy(known), initial.discardPile.allSatisfy(known),
+              initial.players.allSatisfy({ player in
+                  player.hand.allSatisfy(known) && player.bank.allSatisfy(known) &&
+                  PropertyColor.allCases.allSatisfy { player.properties[$0].allSatisfy { known($0.cardId) } }
+              }) else { return [] }
         var result = [initial]
         var state = initial
         for action in actions {
+            let ids = [action.cardId, action.giveCardId, action.takeCardId, action.actionCardId].compactMap { $0 }
+            guard ids.allSatisfy(known), (action.cards ?? []).allSatisfy(known), (action.pick ?? []).allSatisfy(known) else { break }
             let next = Engine.applyPresentedAction(state, action)
             if next.error != nil { break }
             state = next.state

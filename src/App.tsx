@@ -92,7 +92,8 @@ import { ReplayScreen } from './ui/screens/ReplayScreen';
 import { newlyUnlocked } from './ui/unlockables';
 import { orderRentChoices } from './ui/table/rentChoices';
 import { autoSelectPayment, paymentCardValue, paymentSelection } from './ui/paymentSelection';
-import { loadActiveReplay, loadReplays, saveActiveReplay, saveReplay, type GameReplayLog } from './persistence/replays';
+import { loadActiveReplay, loadReplays, saveActiveReplay, savePracticeResult, saveReplay, type GameReplayLog } from './persistence/replays';
+import { practiceLabel, type PracticeDecision } from './replay/practice';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
 import { isTurnRoomCode } from './network/roomRouting';
 import { TableSchool } from './school/TableSchool';
@@ -331,6 +332,8 @@ function App() {
   const [localGame, setLocalGame] = useState<GameState | null>(null);
   const [retryGame, setRetryGame] = useState<GameState | null>(null);
   const [retryPaused, setRetryPaused] = useState(false);
+  const [practiceOrigin, setPracticeOrigin] = useState<{ state: GameState; choice: PracticeDecision; source: MatchRecordV1 } | null>(null);
+  const [statsReturnId, setStatsReturnId] = useState<string>();
   const isRetry = retryGame != null;
   const game = retryGame ?? localGame;
   const setGame = isRetry ? setRetryGame : setLocalGame;
@@ -361,7 +364,7 @@ function App() {
   const [localMatch, setLocalMatch] = useState<LocalMatchOptions>(NO_MATCH_OPTIONS);
   const [localClock, setLocalClock] = useState<{ playerId: string; startedAt: number; deadlineMs: number | null } | null>(null);
   const [newUnlocks, setNewUnlocks] = useState<string[]>([]);
-  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; local?: boolean; resumeIndex?: number } | null>(null);
+  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; source?: MatchRecordV1; resumeIndex?: number } | null>(null);
   const replayLogRef = useRef<GameReplayLog | null>(null);
   /** Log length when each undo snapshot was taken, so undo can rewind the log too. */
   const replayMarksRef = useRef<number[]>([]);
@@ -1598,7 +1601,14 @@ function App() {
     }
     setGame(result.state);
     if (!isRetry) finalizeIfGameOver(game, result.state);
-  }, [cardFeedbackPolished, emitFeedback, finalizeIfGameOver, game, isPaused, isRetry, prompt, setGame]);
+    else if (practiceOrigin && isGameOver(result.state).done && result.state.winnerId) {
+      savePracticeResult({
+        matchId: practiceOrigin.source.id,
+        decision: practiceLabel(practiceOrigin.choice),
+        won: result.state.players.some((player) => player.id === result.state.winnerId && player.controller === 'human'),
+      });
+    }
+  }, [cardFeedbackPolished, emitFeedback, finalizeIfGameOver, game, isPaused, isRetry, practiceOrigin, prompt, setGame]);
 
   const queueRiskyAction = (
     action: Action,
@@ -1700,7 +1710,7 @@ function App() {
 
   /** God mode: a draw or Pass Go first shows the deck. True when the picker took the action. */
   const openDeckPicker = (action: Action, mode: 'local' | 'multiplayer'): boolean => {
-    if (!godMode.on) return false;
+    if (!godMode.on || (mode === 'local' && isRetry)) return false;
     if (action.type !== 'draw_cards' && action.type !== 'play_action') return false;
     if (action.pick !== undefined) return false;
     const activeGame = mode === 'multiplayer' ? multiplayerGame : game;
@@ -2287,8 +2297,9 @@ function App() {
     setError(null);
   };
 
-  const startRetry = (state: GameState, index: number) => {
+  const startRetry = (state: GameState, index: number, choice?: PracticeDecision) => {
     resetRetryTable();
+    setPracticeOrigin(choice && replayView?.source ? { state, choice, source: replayView.source } : null);
     setReplayView((view) => view && { ...view, resumeIndex: index });
     setRetryGame(structuredClone(state));
     setScreen('game');
@@ -2297,6 +2308,7 @@ function App() {
   const closeRetry = () => {
     resetRetryTable();
     setRetryGame(null);
+    setPracticeOrigin(null);
     setScreen('replay');
   };
 
@@ -2516,6 +2528,11 @@ function App() {
           dailyGoal={localDailyGoal}
           forceInputBlocked={Boolean(winReveal)}
           isRetry={isRetry}
+          practice={practiceOrigin ? {
+            label: practiceLabel(practiceOrigin.choice),
+            originalWin: practiceOrigin.source.viewerWon === true,
+            again: () => startRetry(practiceOrigin.state, practiceOrigin.choice.index, practiceOrigin.choice),
+          } : undefined}
           game={game}
           prompt={prompt}
           turnClock={localClock}
@@ -2524,7 +2541,7 @@ function App() {
           isPaused={isPaused}
           reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
           onFeedback={emitFeedback}
-          onTableHold={() => toggleGodMode('local')}
+          onTableHold={isRetry ? undefined : () => toggleGodMode('local')}
           legalActions={legalActions}
           contextualActions={contextualActions}
           revealedPlayerId={activeRevealedPlayerId}
@@ -2844,11 +2861,13 @@ function App() {
           resumeIndex={replayView.resumeIndex}
           matchMode={replayView.mode}
           turnBased={replayView.turnBased}
-          onRetry={replayView.local ? startRetry : undefined}
+          source={replayView.source}
+          onRetry={replayView.source ? startRetry : undefined}
           onOpenSettings={openMatchSettings}
           settingsOpen={settingsOpen}
           reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
           onClose={() => {
+            setStatsReturnId(replayView.returnTo === 'stats' && 'id' in replayView.log ? String(replayView.log.id) : undefined);
             setScreen(replayView.returnTo);
             setReplayView(null);
           }}
@@ -2863,6 +2882,7 @@ function App() {
           unlockedAchievements={unlockedAchievements}
           dailyChallenge={displayedDaily}
           replays={loadReplays()}
+          initialMatchId={statsReturnId}
           onWatchReplay={(replay) => {
             const match = history.find((entry) => entry.id === replay.id);
             setReplayView({
@@ -2870,11 +2890,11 @@ function App() {
               returnTo: 'stats',
               mode: replay.mode ?? match?.mode,
               turnBased: replay.turnBased ?? (match?.roomCode ? isTurnRoomCode(match.roomCode) : undefined),
-              local: match?.surface === 'local',
+              source: match?.surface === 'local' ? match : undefined,
             });
             setScreen('replay');
           }}
-          onBack={() => setScreen('home')}
+          onBack={() => { setStatsReturnId(undefined); setScreen('home'); }}
         />
       ) : null}
 
@@ -2935,7 +2955,8 @@ function App() {
           series={localMatch.series}
           newUnlocks={newUnlocks}
           onWatchReplay={replayLogRef.current ? () => {
-            setReplayView({ log: replayLogRef.current as GameReplayLog, returnTo: 'game_over', mode: localMatchMode, local: true });
+            const source = game ? history.find((match) => match.id === `${game.createdAt}-${game.updatedAt}`) : undefined;
+            setReplayView({ log: replayLogRef.current as GameReplayLog, returnTo: 'game_over', mode: localMatchMode, source });
             setScreen('replay');
           } : undefined}
           onShareImage={() => void sharePostGameImage()}
@@ -3037,7 +3058,7 @@ function App() {
         game: screen === 'multiplayer' && multiplayerRoomView
           ? { kind: 'online', roomCode: multiplayerRoomView.roomCode, state: multiplayerRoomView.gameState ?? null }
           : game
-            ? { kind: isRetry ? 'retry' : 'local', state: game, log: replayLogRef.current }
+            ? { kind: isRetry ? 'retry' : 'local', state: game, log: isRetry ? null : replayLogRef.current }
             : null,
         meta: { tableStyle: uiPreferences.tableStyle, textScale: uiPreferences.textScale, tableDensity: uiPreferences.tableDensity },
       })} />

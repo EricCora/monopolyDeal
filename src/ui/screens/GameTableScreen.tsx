@@ -96,6 +96,7 @@ interface GameTableScreenProps {
   matchMode?: MatchMode;
   dailyGoal?: number;
   isRetry?: boolean;
+  practice?: { label: string; originalWin: boolean; again: () => void };
   school?: { title: string; instruction: string; counterActor?: string; result?: ReactNode };
   game: GameState;
   prompt: TurnPrompt;
@@ -467,6 +468,7 @@ export function GameTableScreen({
   matchMode = mode === 'multiplayer' ? 'live_online' : 'hot_seat',
   dailyGoal,
   isRetry = false,
+  practice,
   school,
   game,
   prompt,
@@ -2373,8 +2375,16 @@ export function GameTableScreen({
       {isRetry && over.done ? (
         <div className="winner-overlay full-overlay" role="dialog" aria-modal="true" aria-label="Retry complete">
           <div className="overlay-card card-enter">
-            <h3>{winnerName === 'You' ? 'You win!' : `${winnerName} wins!`}</h3>
-            <p>Retry complete</p>
+            <h3>{practice
+              ? (game.players.some((player) => player.controller === 'human' && player.id === game.winnerId) ? 'You won' : 'You lost')
+              : winnerName === 'You' ? 'You win!' : `${winnerName} wins!`}</h3>
+            {practice ? (
+              <>
+                <strong className="practice-mark">Practice · {practice.label}</strong>
+                <p>Original {practice.originalWin ? 'win' : 'loss'} unchanged · No stats counted</p>
+                <button type="button" className="secondary-button" onClick={practice.again}>Try again</button>
+              </>
+            ) : <p>Retry complete</p>}
             <button type="button" className="primary-button" onClick={onNavigateHome}>{leaveLabel}</button>
           </div>
         </div>
