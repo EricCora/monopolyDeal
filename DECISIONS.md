@@ -2,6 +2,12 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-13 | Practice branches from a decision, never from a saved game
+
+Rebuild the finished local deal once. Offer the human prompts before each recorded choice, not just the turns they owned: a rent payment often happens on a bot's turn. Keep the same deck and hidden information; bots answer new moves instead of following the old log. Require a matching, completed single-human record and a compatible opening. A partial replay remains watch-only wherever it can be played safely. No seed-only reconstructions or network forks.
+
+Use the existing isolated retry session. Only **Play It Again** saves a small sidecar (source ID, original decision label, win / loss), keeping the latest completed practice for each retained match. Abandoning practice keeps its previous result. The existing quick turn retry remains ephemeral. No alternate game enters the stats, daily, achievement, saved-game, series or multiplayer paths.
+
 ## 2026-12-12 | Verify the risk of the whole diff
 
 The [audit and evaluation](docs/verification-evaluation.md) found a one-file seat fix selected every iPhone test and missed the iPad audit that exposed the clipping. Follow [one verification policy](docs/verification.md) in all handoffs. Use a focused check while editing and one final gate, owned by the watcher for feedback fixes. The gate now includes deterministic replay for engine, bot, card and replay changes.

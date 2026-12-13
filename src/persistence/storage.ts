@@ -1,3 +1,4 @@
+import { clearPracticeResults } from './replays';
 import { PROPERTY_COLORS } from '../engine/core';
 import { DEFAULT_RULESET, type GameState } from '../engine';
 import { defaultAchievementState, defaultDailyChallenge, ensureTodayDailyChallenge } from '../stats/retention';
@@ -620,6 +621,7 @@ export function saveUiPreferences(preferences: UiPreferencesV1): void {
 
 export function clearMatchHistory(): void {
   localStorage.removeItem(MATCH_HISTORY_KEY);
+  clearPracticeResults();
 }
 
 export function clearLifetimeStats(): void {

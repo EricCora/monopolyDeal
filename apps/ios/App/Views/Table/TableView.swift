@@ -60,7 +60,7 @@ struct TableView: View {
             ui: ui,
             confirmRisky: app.preferences.confirmRiskyActions,
             previewHandPlays: isLandscape(tableSize) && circuitPlay,
-            godMode: godMode && school == nil && !session.isReplay && !session.isSpectating,
+            godMode: godMode && !isRetry && school == nil && !session.isReplay && !session.isSpectating,
             godModeOwner: godModeOwner.isEmpty ? nil : godModeOwner,
             tapFeedback: { app.feedback(.tap) },
             errorFeedback: { app.feedback(.error) }
@@ -1217,6 +1217,7 @@ struct CoachBubble: View {
 extension TableView {
     /// The seat that holds the table owns god mode, so on a shared device nobody else sees the picker.
     fileprivate func toggleGodMode() {
+        guard !isRetry else { return }
         godMode.toggle()
         if godMode, let game = session.game {
             let owner = session is LocalMatch

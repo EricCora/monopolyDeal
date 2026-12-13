@@ -257,7 +257,22 @@ public final class DealStore: @unchecked Sendable {
         return RecordedMatch(lifetime: lifetime, unlocked: next.newUnlocks(comparedTo: previous))
     }
 
+    /// Keep practice out of the official record and out of every stats reducer.
+    public func latestPractice(for match: MatchRecord) -> PracticeResult? {
+        guard match.permitsPractice else { return nil }
+        return load([PracticeResult].self, "practiceResults")?.first { $0.matchID == match.id }
+    }
+
+    public func savePractice(_ result: PracticeResult) {
+        let ids = Set(matchHistory().filter(\.permitsPractice).map(\.id))
+        guard ids.contains(result.matchID) else { return }
+        let others = (load([PracticeResult].self, "practiceResults") ?? [])
+            .filter { $0.matchID != result.matchID && ids.contains($0.matchID) }
+        save(Array(([result] + others).prefix(Self.maxHistory)), "practiceResults")
+    }
+
     public func clearStats() {
+        remove("practiceResults")
         ["matchHistory", "lifetimeStats", "achievements", "dailyChallenge"].forEach(remove)
     }
 

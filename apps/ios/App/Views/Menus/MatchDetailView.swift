@@ -10,6 +10,7 @@ struct MatchDetailView: View {
 
     @State private var replay: StoredReplay?
     @State private var loaded = false
+    @State private var practice: PracticeResult?
     @State private var turns: [LogTurn] = []
 
     private var modeLabel: String {
@@ -34,6 +35,18 @@ struct MatchDetailView: View {
                             .foregroundStyle(SoftWhite(0.65))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if let practice {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Label("Last practice · \(practice.won ? "You won" : "You lost")", systemImage: "arrow.triangle.branch")
+                                .font(.subheadline.bold()).foregroundStyle(app.preferences.tableStyle.circuit.accent)
+                            Text("\(practice.decision) · Not counted in stats")
+                                .font(.caption).foregroundStyle(SoftWhite(0.85))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12).glassPanel()
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("match.practice")
+                    }
                     if let seats = match.playerActions, !seats.isEmpty {
                         SectionTitle(text: "Actions by player")
                         VStack(spacing: 6) {
@@ -53,7 +66,7 @@ struct MatchDetailView: View {
                     }
                     if let replay {
                         Button {
-                            app.replayToWatch = ReplayRequest(log: replay.log, isLocal: match.surface == .local, modeLabel: modeLabel)
+                            app.replayToWatch = ReplayRequest(log: replay.log, source: match, modeLabel: modeLabel)
                         } label: {
                             Label("Watch Replay", systemImage: "play.rectangle.fill")
                         }
@@ -75,6 +88,9 @@ struct MatchDetailView: View {
         }
         .navigationTitle("Match")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: app.replayToWatch?.id, initial: true) {
+            practice = app.store.latestPractice(for: match)
+        }
         .task {
             replay = app.store.replays().first { $0.id == match.id }
             loaded = true

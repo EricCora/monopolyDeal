@@ -124,6 +124,7 @@ final class LocalMatch: TableSession {
     private var botTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     let isRetry: Bool
+    var onPracticeFinished: ((GameState) -> Void)?
     private var retryPaused = false
     private var finalized = false
     /// UI tests shorten the bot's pause so a whole game fits in a test run.
@@ -253,7 +254,7 @@ final class LocalMatch: TableSession {
     // MARK: Actions
 
     func peekDeck() async -> [String]? {
-        guard let game, !isPaused, Engine.currentPlayer(game).controller != .bot else { return nil }
+        guard !isRetry, let game, !isPaused, Engine.currentPlayer(game).controller != .bot else { return nil }
         return Engine.drawPileInDrawOrder(game)
     }
 
@@ -416,6 +417,7 @@ final class LocalMatch: TableSession {
         finalized = true
         if isRetry {
             turnSnapshots = []
+            onPracticeFinished?(state)
             onFeedback(.win)
             return
         }

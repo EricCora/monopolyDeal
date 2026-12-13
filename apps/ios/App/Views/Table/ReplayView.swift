@@ -14,6 +14,7 @@ final class ReplayMatch: TableSession {
 
     private let positions: [GameState]
     private let actionCount: Int
+    let choices: [PracticeDecision]
     private(set) var index = 0
     private(set) var playing = true
     private(set) var speed = 1
@@ -21,13 +22,23 @@ final class ReplayMatch: TableSession {
     /// Whose hand is showing. Nil follows whoever is deciding. It's a finished game, so anyone's is fair.
     var revealedPlayerId: PlayerId?
 
-    init(log: GameLog) {
-        positions = log.positions()
+    init(log: GameLog, source: MatchRecord? = nil) {
+        let states = log.positions()
+        positions = states
+        choices = log.practiceDecisions(in: states, source: source)
         actionCount = log.actions.count
+        if !choices.isEmpty {
+            revealedPlayerId = log.initial.players.first { $0.controller == .human }?.id
+        }
     }
 
-    var last: Int { positions.count - 1 }
-    var game: GameState? { positions[min(index, last)] }
+    func position(at choice: PracticeDecision) -> GameState? {
+        guard choices.contains(choice), positions.indices.contains(choice.id) else { return nil }
+        return positions[choice.id]
+    }
+
+    var last: Int { max(positions.count - 1, 0) }
+    var game: GameState? { positions.isEmpty ? nil : positions[min(index, last)] }
     var prompt: TurnPrompt? { game.map(Engine.nextPrompt) }
     var legalActions: [LegalAction] { [] }
     var viewerId: PlayerId? { revealedPlayerId ?? prompt?.playerId }
@@ -46,7 +57,7 @@ final class ReplayMatch: TableSession {
     var isReplay: Bool { true }
     var isPlaying: Bool { playing && index < last }
     var retryStart: GameState? {
-        guard !isPlaying else { return nil }
+        guard !isPlaying, !choices.isEmpty else { return nil }
         return GameLog.retryTurnStart(in: positions, actionCount: actionCount, at: index)
     }
 
@@ -102,7 +113,7 @@ final class ReplayMatch: TableSession {
 struct ReplayRequest: Identifiable {
     let id = UUID()
     var log: GameLog
-    var isLocal = false
+    var source: MatchRecord? = nil
     var modeLabel: String? = nil
 }
 
@@ -112,7 +123,9 @@ struct ReplayView: View {
     @State private var match: ReplayMatch
     @State private var showLog = false
     @State private var retry: LocalMatch?
-    private let isLocal: Bool
+    @State private var picker: PracticeDecision?
+    @State private var origin: PracticeDecision?
+    private let source: MatchRecord?
     private let modeLabel: String?
 
     private var session: any TableSession {
@@ -120,18 +133,36 @@ struct ReplayView: View {
         return match
     }
 
-    init(log: GameLog, isLocal: Bool = false, modeLabel: String? = nil) {
-        self.isLocal = isLocal
+    init(log: GameLog, source: MatchRecord? = nil, modeLabel: String? = nil) {
+        self.source = source
         self.modeLabel = modeLabel
-        _match = State(initialValue: ReplayMatch(log: log))
+        _match = State(initialValue: ReplayMatch(log: log, source: source))
     }
 
     var body: some View {
-        TableView(session: session, extras: retry == nil ? AnyView(bar) : nil) {
-            if retry == nil { dismiss() } else { closeRetry() }
+        Group {
+            if match.game == nil {
+                ContentUnavailableView {
+                    Label("Replay unavailable", systemImage: "rectangle.slash")
+                } description: { Text("This game can’t be reconstructed safely.") }
+                actions: { Button("Close") { dismiss() } }
+            } else {
+                TableView(session: session, extras: retry == nil ? AnyView(bar) : nil) {
+                    if retry == nil { dismiss() } else { closeRetry() }
+                }
+                // Reset the hand, prompt, selection and animation state on every fork.
+                .id(retry.map { ObjectIdentifier($0) })
+                .allowsHitTesting(picker == nil && retry?.isGameOver != true)
+                .accessibilityHidden(picker != nil || retry?.isGameOver == true)
+            }
         }
             .overlay {
-                if let retry, retry.isGameOver, let game = retry.game {
+                if let choice = picker {
+                    PracticePicker(choices: match.choices, originalWin: source?.viewerWon == true,
+                                   selected: choice, select: { picker = $0 }, close: { picker = nil }) {
+                        play(choice)
+                    }
+                } else if let retry, retry.isGameOver, let game = retry.game {
                     retryResult(game)
                 }
             }
@@ -148,13 +179,30 @@ struct ReplayView: View {
             }
     }
 
-    private func startRetry(_ state: GameState) {
+    private func play(_ choice: PracticeDecision) {
+        guard let state = match.position(at: choice) else { return }
+        picker = nil
+        match.revealedPlayerId = state.players.first { $0.controller == .human }?.id
+        match.seek(choice.id)
+        startRetry(state, from: choice)
+    }
+
+    private func startRetry(_ state: GameState, from choice: PracticeDecision? = nil) {
+        retry?.stop()
         match.seek(match.index)
+        origin = choice
         let practice = LocalMatch(
             game: state, mode: .practice, isRetry: true, store: app.store,
             preferences: { [app] in app.preferences }, updatePreferences: { _ in },
             onFeedback: { [app] in app.feedback($0) }
         )
+        if let source, let choice {
+            practice.onPracticeFinished = { [store = app.store] finished in
+                if let result = PracticeResult(source: source, decision: choice, finished: finished) {
+                    store.savePractice(result)
+                }
+            }
+        }
         retry = practice
         practice.start()
     }
@@ -162,24 +210,61 @@ struct ReplayView: View {
     private func closeRetry() {
         retry?.stop()
         retry = nil
+        origin = nil
     }
 
     private func retryResult(_ game: GameState) -> some View {
-        let winner = game.players.first { $0.id == game.winnerId }?.name ?? "Nobody"
+        let won = game.players.first { $0.id == game.winnerId }?.controller == .human
+        let palette = app.preferences.tableStyle.circuit
         return ZStack {
             Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
-            VStack(spacing: 16) {
-                Text(winner == "You" ? "You win!" : "\(winner) wins!")
-                    .font(.title.bold())
-                Text("Retry complete")
-                Button("Back to Replay", action: closeRetry)
-                    .buttonStyle(PrimaryButtonStyle())
-                    .frame(maxWidth: 240)
-                    .accessibilityIdentifier("retry.return")
+            VStack(spacing: 12) {
+                Label("PRACTICE", systemImage: "arrow.triangle.branch")
+                    .font(.caption.weight(.black)).tracking(1.1).foregroundStyle(palette.accent)
+                Text(won ? "You won" : "You lost")
+                    .font(.system(.largeTitle, design: .rounded, weight: .black))
+                    .accessibilityIdentifier("practice.outcome")
+                if let origin { Text(origin.label).font(.headline) }
+                Text("Original \(source?.viewerWon == true ? "win" : "loss") unchanged · No stats counted")
+                    .font(.footnote.weight(.medium)).foregroundStyle(palette.secondary)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 10) {
+                    if let origin {
+                        Button("Try again") { play(origin) }
+                            .buttonStyle(PrimaryButtonStyle(tint: palette.accent))
+                            .accessibilityIdentifier("practice.again")
+                    }
+                    Button("Back to Replay", action: closeRetry)
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityIdentifier("retry.return")
+                }
+                .frame(maxWidth: 400)
             }
-            .foregroundStyle(.white)
+            .padding(22)
+            .background(palette.night.opacity(0.97), in: RoundedRectangle(cornerRadius: 24))
+            .foregroundStyle(palette.text)
+            .padding(.horizontal, 14)
         }
         .accessibilityAddTraits(.isModal)
+    }
+
+    private var practiceButton: some View {
+        Button {
+            let pausedAt = match.isPlaying ? nil : match.index
+            match.seek(match.index)
+            picker = PracticeDecision.suggested(in: match.choices, pausedAt: pausedAt)
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                Label("Play It Again", systemImage: "arrow.triangle.branch").fixedSize()
+                Image(systemName: "arrow.triangle.branch")
+            }
+            .font(.subheadline.bold())
+            .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 40)
+            .foregroundStyle(app.preferences.tableStyle.circuit.night)
+            .background(app.preferences.tableStyle.circuit.accent, in: Capsule())
+        }
+        .accessibilityIdentifier("replay.practice")
+        .accessibilityLabel("Play It Again")
     }
 
     private var bar: some View {
@@ -209,6 +294,7 @@ struct ReplayView: View {
                     .frame(width: 42, height: 38)
                     .dealGlass(interactive: true, in: Capsule())
                     .accessibilityLabel("Playback speed \(match.speed) times")
+                if !match.choices.isEmpty { practiceButton }
             }
             HStack(spacing: 8) {
                 handPicker
@@ -232,7 +318,7 @@ struct ReplayView: View {
                     .foregroundStyle(SoftWhite(0.8))
                     .accessibilityIdentifier("replay.position")
             }
-            if isLocal, let state = match.retryStart {
+            if let state = match.retryStart {
                 Button("Retry This Turn", systemImage: "arrow.counterclockwise") { startRetry(state) }
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)

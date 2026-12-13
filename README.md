@@ -76,6 +76,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - **Turn clock in every mode.** It counts up normally, and Speed gives 30, 45 or 60 seconds a turn before a bot moves for you.
 - **Best of three**, locally and in rooms.
 - **Match history you can open.** Any recent game has its full log and a replay, with the option to reveal any player's hand. The last 50 are kept on iOS, and the last 20 on the web.
+- **Play It Again.** Open a finished solo bot game from Results or Stats & History → Watch Replay. Choose **Play It Again**, select one of your decisions, then **Try another move**. Try paying another way, even when the bot asked for rent on its turn. Your hand, deck order and rules start exactly as they were; bots play from there. Your original result, save and stats never change. Only the latest finished attempt appears under that match. Daily, shared, online, Nearby and incompatible recordings offer no practice.
 - **Retry This Turn.** Pause a finished local bot match replay on your turn to try a different play from its original draw step. The retry is untimed and separate from your saves and stats.
 - **Table styles and card backs** are available immediately in Settings. Carbon is the default for new profiles; saved selections remain in place. Pick **Christmas** any time for a snowy village, a moving toy train and gift-wrapped card backs in your chosen color. Reduce Effects or system Reduce Motion keeps the decorations still. Your table style is local, including in a room.
 - **Bots fill dropped seats** so a live room keeps playing.
@@ -269,6 +270,7 @@ Game state and stats are stored in browser `localStorage` under versioned keys:
 - `monopolyDeal.growthMetrics.v1`
 - `monopolyDeal.uiPreferences.v1`
 - `monopolyDeal.multiplayerRecovery.v1`
+- `monopolyDeal.practiceResults.v1` - latest completed practice per original (up to 20); never part of match history or stats
 - `monopolyDeal.replays.v1` and `monopolyDeal.activeReplay.v1` - finished games' moves, the latest 20, and the running game's
 - `monopolyDeal.localMatch.v1` - the running game's Speed and series settings
 

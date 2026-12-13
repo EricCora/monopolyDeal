@@ -28,6 +28,7 @@ There's no active handoff. Start from `AGENTS.md` and `docs/PARALLEL_WORK.md`, a
 - `src/ai/`
   - Heuristic and rollout decision helpers plus explainable coach hint generation.
 - `src/replay/`
+  - Play It Again: `practice.ts`, `apps/ios/DealKit/Sources/DealStats/PracticeReplay.swift`. A choice indexes the position *before* its action, and may be on another player's turn. Restrict to a completed replay of an eligible local solo match. Keep practice metadata separate from official stats, autosave and replay persistence. Cross-client sample deal: seed 3446, two players, one set to win; see PlayItAgainTests / PlayItAgainUITests and `src/test/play-it-again.test.tsx`.
   - Deterministic replay normalization + fingerprint helper (`src/replay/serialize.ts`) used by replay tests and verification script.
 - `src/network/`
   - Hosted multiplayer client API wrappers (`src/network/multiplayerClient.ts`) for room create/join/reconnect/start/state/action/leave plus pause/resume/undo/reset-turn/checkpoint flows.

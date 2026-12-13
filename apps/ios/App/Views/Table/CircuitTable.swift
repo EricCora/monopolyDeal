@@ -168,6 +168,14 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
     private var header: some View {
         HStack(spacing: 12) {
             menu().padding(.leading, 4)
+            if (session as? LocalMatch)?.isRetry == true {
+                Text("PRACTICE")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .tracking(0.6).fixedSize().foregroundStyle(palette.night)
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(palette.accent, in: Capsule())
+                    .accessibilityIdentifier("practice.badge")
+            }
             Button { ui.showLog = true } label: {
                 HStack(spacing: 10) {
                     Text("TURN \(game.turnCount)")

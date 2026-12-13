@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import type { AchievementId, DailyChallengeV1, GrowthMetricsV1, LifetimeStatsV1, MatchRecordV1 } from '../../stats';
-import type { StoredReplay } from '../../persistence/replays';
+import { loadPracticeResults, type StoredReplay } from '../../persistence/replays';
 import { replayPositions } from '../../replay/positions';
 import { Icon, type IconName } from '../components/icons';
 import { RecentEvents } from '../components/RecentEvents';
@@ -17,6 +17,7 @@ interface StatsScreenProps {
   unlockedAchievements?: AchievementId[];
   dailyChallenge?: DailyChallengeV1;
   replays?: StoredReplay[];
+  initialMatchId?: string;
   onWatchReplay?: (replay: StoredReplay) => void;
   onBack: () => void;
 }
@@ -35,6 +36,7 @@ function MatchDetail({ match, replay, onWatch, onClose }: {
   onWatch: () => void;
   onClose: () => void;
 }) {
+  const practice = loadPracticeResults().find((entry) => entry.matchId === match.id);
   const final = useMemo(() => {
     const positions = replayPositions(replay);
     return positions[positions.length - 1];
@@ -42,15 +44,24 @@ function MatchDetail({ match, replay, onWatch, onClose }: {
   return (
     <Sheet label="Match details" title={match.winnerName ? `${match.winnerName} won` : 'No winner'} tall onClose={onClose}>
       <p className="menu-note">{match.players.join(', ')} · {match.turnCount} turns</p>
-      <button type="button" className="primary-button" onClick={onWatch}><Icon name="pass_go" /> Watch Replay</button>
-      <p className="section-title">Game Log</p>
-      <RecentEvents events={final.history} playerNames={final.players.map((player) => player.name)} finished />
+      {practice ? (
+        <div className="practice-note"><strong>Last practice · {practice.won ? 'You won' : 'You lost'}</strong>
+          <small>{practice.decision} · Not counted in stats</small>
+        </div>
+      ) : null}
+      {final ? (
+        <>
+          <button type="button" className="primary-button" onClick={onWatch}><Icon name="pass_go" /> Watch Replay</button>
+          <p className="section-title">Game Log</p>
+          <RecentEvents events={final.history} playerNames={final.players.map((player) => player.name)} finished />
+        </>
+      ) : <p>This replay can’t be reconstructed safely.</p>}
     </Sheet>
   );
 }
 
-export function StatsScreen({ history, lifetime, growthMetrics, unlockedAchievements = [], dailyChallenge, replays = [], onWatchReplay, onBack }: StatsScreenProps) {
-  const [openMatchId, setOpenMatchId] = useState<string | null>(null);
+export function StatsScreen({ history, lifetime, growthMetrics, unlockedAchievements = [], dailyChallenge, replays = [], initialMatchId, onWatchReplay, onBack }: StatsScreenProps) {
+  const [openMatchId, setOpenMatchId] = useState<string | null>(initialMatchId ?? null);
   const replayIds = useMemo(() => new Set(replays.map((replay) => replay.id)), [replays]);
   const openMatch = history.find((match) => match.id === openMatchId);
   const openReplay = replays.find((replay) => replay.id === openMatchId);
