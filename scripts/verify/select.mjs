@@ -85,7 +85,7 @@ export function classifyPath(file) {
 }
 
 /** Only prose in known documentation locations qualifies. An asset can be shared by the web. */
-export const isDoc = file => /^(?:[^/]+|docs\/.+|apps\/ios\/README|packages\/shared\/PROTOCOL_COMPATIBILITY)\.md$/.test(file);
+export const isDoc = file => /^(?:[^/]+|docs\/.+|(?:apps\/ios|scripts\/feedback)\/README|packages\/shared\/PROTOCOL_COMPATIBILITY)\.md$/.test(file);
 
 export function preflightFor(changes) {
   const code = changes.filter(c => !isDoc(c.file));
