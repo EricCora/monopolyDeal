@@ -24,6 +24,8 @@
     "e2e:smoke": "node scripts/run_e2e.mjs",
     "replay:verify": "node scripts/replay_verify.mjs",
     "traces:record": "node --import tsx/esm scripts/record_engine_traces.ts",
+    "verify:stats": "node scripts/verify/metrics.mjs",
+    "verify:docs": "node scripts/verify/preflight.mjs --docs",
     "verify": "node scripts/verify/run.mjs",
     "ios:verify": "node scripts/ios_verify.mjs",
     "build:turn-api": "node scripts/build_turn_api.mjs"

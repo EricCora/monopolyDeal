@@ -21,10 +21,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { digest, hostedResult, overflowFor, unchanged } from './overflow.mjs';
+import { preflightCommand } from './preflight.mjs';
 import { claimRun } from './claim.mjs';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
-import { DEVICES, plan as makePlan, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
+import { DEVICES, plan as makePlan, withRequests, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -52,24 +53,17 @@ const dirty = git(checkout, 'status', '--porcelain', '--', '.', ':!.feedback').l
 const tree = git(checkout, 'rev-parse', 'HEAD^{tree}');
 const onlyTests = option('--only')?.split(',').filter(Boolean);
 const changes = changesSince(checkout, base);
-let plan = makePlan({ changes, ...readSources(checkout), baseSources: baseSourcesFor(checkout, base, changes) });
-if (flag('--full')) plan = { ...plan, tier: 'full', dealkit: true, ui: { phone: plan.allTests, pad: plan.allTests }, reasons: ['--full: everything', ...plan.reasons] };
 const also = option('--also') ?? process.env.MD_VERIFY_ALSO ?? '';
 const alsoTests = onlyTests ? [] : also.split(',').filter(Boolean);
-const requiredUi = Object.fromEntries(Object.values(DEVICES).map((name) => [name, alsoTests.flatMap((entry) => {
-  if (entry === 'dealkit') return [];
-  const [device, test] = entry.split('|');
-  return test === undefined ? [device] : device === name ? [test] : [];
-})]));
-if (alsoTests.length && !onlyTests) {
-  const add = (device) => [...new Set([...(plan.ui?.[device] ?? []), ...requiredUi[DEVICES[device]]])].sort();
-  if (alsoTests.includes('dealkit')) plan = { ...plan, dealkit: true };
-  plan = { ...plan, tier: plan.tier === 'none' || plan.tier === 'quality' ? 'targeted' : plan.tier, ui: { phone: add('phone'), pad: add('pad') }, reasons: [...plan.reasons, `--also ${alsoTests.join(', ')}: must run (they failed on master)`] };
+const selected = makePlan({ changes, ...readSources(checkout), baseSources: baseSourcesFor(checkout, base, changes) });
+let plan;
+try {
+  plan = withRequests(selected, { full: flag('--full'), also: alsoTests, only: onlyTests, device: option('--device') });
+} catch (error) {
+  log('VERIFY_RESULT ' + JSON.stringify({ ok: false, reason: error.message }));
+  process.exit(1);
 }
-if (onlyTests) {
-  const device = option('--device');
-  plan = { ...plan, tier: 'only', dealkit: false, ui: { phone: device === 'pad' ? [] : onlyTests, pad: device === 'phone' ? [] : onlyTests }, reasons: [`--only ${onlyTests.join(', ')}`] };
-}
+const requiredUi = Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [name, plan.required[kind]]));
 
 // The device that's already booted goes first: a booted simulator saves a minute or two (docs/verification.md).
 const alreadyBooted = plan.ui ? bootedDevice(Object.values(DEVICES)) : null;
@@ -77,9 +71,16 @@ const deviceTests = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.le
   .sort(([a], [b]) => Number(DEVICES[b] === alreadyBooted) - Number(DEVICES[a] === alreadyBooted));
 log(`Verifying ${checkout === process.cwd() ? 'this checkout' : checkout} against ${base.slice(0, 9)}: ${changes.length} changed file(s), tier ${plan.tier}.`);
 for (const line of plan.reasons) log(`  ${line}`);
-log(`  → quality${plan.planDiff ? ', plan diff' : ''}${plan.dealkit ? ', DealKit' : ''}${plan.runnerCheck ? ', the runner\'s check on itself' : ''}${deviceTests.map(([d, t]) => `, ${t.length === plan.allTests.length ? 'all' : t.length} UI test(s) on ${DEVICES[d]}`).join('')}`);
+const allSelected = tests => tests.length === plan.allTests.length && plan.allTests.every(t => tests.includes(t));
+const checks = [plan.preflight === 'none' ? '' : plan.preflight, plan.replay && 'replay', plan.planDiff && 'plan diff',
+  plan.dealkit && 'DealKit', plan.runnerCheck && 'runner self-test',
+  ...deviceTests.map(([d, t]) => (allSelected(t) ? 'all' : t.length) + ' UI test(s) on ' + DEVICES[d])].filter(Boolean);
+log('  → ' + (checks.join(', ') || 'no changes, no checks'));
 if (flag('--plan')) {
-  for (const [d, t] of deviceTests) if (t.length !== plan.allTests.length) log(`  ${DEVICES[d]}: ${t.join(', ')}`);
+  for (const [d, t] of deviceTests) {
+    if (!allSelected(t)) log('  ' + DEVICES[d] + ': ' + t.join(', '));
+    if (requiredUi[DEVICES[d]].length) log('  Required on ' + DEVICES[d] + ': ' + requiredUi[DEVICES[d]].join(', '));
+  }
   process.exit(0);
 }
 
@@ -87,14 +88,14 @@ if (flag('--plan')) {
 // Keyed by the exact tree, the master it's measured against, and these rules: the same code checked by
 // the same rules gives the same answer, so a fix session's run counts for the report watcher's gate too.
 const toolHash = createHash('sha256');
-for (const file of ['scripts/verify/select.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs', 'scripts/verify/overflow.mjs', 'scripts/verify/hosted.mjs']) toolHash.update(readFileSync(join(tools, file)));
+for (const file of ['scripts/verify/select.mjs', 'scripts/verify/preflight.mjs', 'scripts/verify/plan-diff.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs', 'scripts/verify/overflow.mjs', 'scripts/verify/hosted.mjs']) toolHash.update(readFileSync(join(tools, file)));
 // The environment counts too: an Xcode, simulator runtime, macOS, Node or Swift update reruns everything.
-const env = environmentFingerprint();
+const env = plan.preflight === 'docs' && !plan.ui && !plan.dealkit ? process.version : environmentFingerprint();
 const runKey = reuseKey({ tree, base, rules: toolHash.digest('hex').slice(0, 12), env });
 /** master's results are kept per commit and environment: a known failure under another Xcode proves nothing. */
 const masterKey = `${base}:${env}`;
 const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));
-const planKey = JSON.stringify({ tier: plan.tier, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
+const planKey = JSON.stringify({ tier: plan.tier, preflight: plan.preflight, replay: plan.replay, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
 const recordable = !dirty && !onlyTests;
 const observer = verifierObserver();
 let claim, overflow;
@@ -123,7 +124,7 @@ const markActivity = () => { if (!flag('--background')) writeJson('activity.json
 markActivity();
 process.on('exit', markActivity);
 
-const result = { ok: true, selection: digest(planKey), tier: plan.tier, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
+const result = { ok: true, selection: digest(planKey), tier: plan.tier, preflight: plan.preflight, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
 const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s${fields.boot !== undefined ? `, simulator ready after ${fields.boot} s` : ''})` : ''}`); };
 
 function fail(reason, infra = false) {
@@ -141,7 +142,7 @@ function finish(summary) {
   overflow?.finish(summary.ok);
   if (recordable && !summary.route && summary.reused === undefined && !summary.infra && !summary.deferred) {
     const all = readJson('runs.json', {});
-    all[runKey] = { ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky };
+    all[runKey] = { head, base, also: alsoTests, full: flag('--full'), steps: summary.steps?.map(({ name, ok, seconds, tests }) => ({ name, ok, seconds, tests })), ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky };
     // Keep the newest 200.
     writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
   }
@@ -158,13 +159,6 @@ function finish(summary) {
   process.exit(summary.ok ? 0 : summary.deferred ? 75 : summary.infra ? 2 : 1);
 }
 
-for (const entry of alsoTests) {
-  const [device, test] = entry.split('|');
-  if (entry === 'dealkit') continue;
-  if ((test !== undefined && !Object.values(DEVICES).includes(device)) || !plan.allTests.includes(test ?? device)) {
-    fail(`Required UI test is missing or has an unknown device: ${entry}`);
-  }
-}
 if (plan.tier === 'none') finish(result);
 
 let release;
@@ -215,13 +209,20 @@ if (needsHeavy && !flag('--defer-heavy')) {
   } catch (error) { fail(error.message, true); }
 }
 
-if (!onlyTests) {
+if (plan.preflight !== 'none') {
   const t = Date.now();
-  let quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' });
-  // Timing tests can fail on a busy Mac: one retry before blaming the change.
-  if (quality.status !== 0) { log('quality failed; retrying once'); quality = spawnSync('npm', ['run', 'quality'], { cwd: checkout, stdio: 'inherit' }); }
-  step('quality', { ok: quality.status === 0, seconds: seconds(t) });
-  if (quality.status !== 0) fail('npm run quality failed');
+  const command = preflightCommand(plan.preflight, checkout, base);
+  const run = () => spawnSync('npm', command, { cwd: plan.preflight === 'docs' ? tools : checkout, stdio: 'inherit' });
+  let check = run();
+  if (check.status !== 0) { log(plan.preflight + ' failed; retrying once'); check = run(); }
+  step(plan.preflight, { ok: check.status === 0, seconds: seconds(t) });
+  if (check.status !== 0) fail('npm ' + command.join(' ') + ' failed');
+  if (plan.replay) {
+    const start = Date.now();
+    const replay = spawnSync('npm', ['run', 'replay:verify'], { cwd: checkout, stdio: 'inherit' });
+    step('replay', { ok: replay.status === 0, seconds: seconds(start) });
+    if (replay.status !== 0) fail('npm run replay:verify failed');
+  }
   // A selector change is checked by its output: master's recent plans under the base's rules and these.
   if (plan.planDiff) {
     const t2 = Date.now();
@@ -277,7 +278,7 @@ if (deviceTests.length) {
     const name = DEVICES[device];
     // The runner's own check: the planted failures in RunnerSelfTests run only with a fresh id.
     const selfTest = tests.some((t) => RUNNER_SELF_TESTS.includes(t)) ? randomUUID() : undefined;
-    const run = runUiTests({ checkout, cache, device: name, tests: tests.length === plan.allTests.length ? 'all' : tests, serverUrl: server.url, selfTest });
+    const run = runUiTests({ checkout, cache, device: name, tests: allSelected(tests) ? 'all' : tests, serverUrl: server.url, selfTest });
     observer.ui(run.results, tests);
     if (selfTest) {
       const problems = runnerCheckProblems(run.results);
@@ -293,6 +294,11 @@ if (deviceTests.length) {
     step(`UI tests on ${name}`, { ok: run.ok, seconds: run.seconds, boot: run.bootSeconds, tests: Object.keys(run.results).length, failed: run.failed, flaky: run.flaky, bundle: run.bundle });
     for (const [test, r] of Object.entries(run.results).sort((a, b) => b[1].seconds - a[1].seconds)) log(`   ${String(r.seconds).padStart(6)} s  ${r.result.padEnd(7)} ${test}${r.flaky ? '  (passed on its retry: flaky)' : ''}`);
     if (run.flaky.length) result.flaky[name] = run.flaky;
+    if (tests.some(t => !RUNNER_SELF_TESTS.includes(t) && !run.results[t]) || !Object.values(run.results).some(r => r.result === 'Passed' || r.result === 'Failed')) {
+      result.failures[name] = ['*'];
+      log('Missing or skipped-only simulator evidence on ' + name);
+      continue;
+    }
     if (run.failed.includes('*')) { log(run.output.slice(-4000)); result.failures[name] = ['*']; continue; }
     // Each failure was already retried inside the run (RETRY_ARGS): what's still failing failed twice.
     const still = [...new Set([...run.failed, ...requiredUiFailures(requiredUi[name], run.results)])];
@@ -389,4 +395,3 @@ function recordMaster(summary) {
   }
   writeJson('master-results.json', trimMaster(known));
 }
-

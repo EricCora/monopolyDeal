@@ -1,13 +1,8 @@
 // Decides which checks a change needs. Pure: the caller reads git and files, this only decides,
 // so every rule here is unit-tested (src/test/verify-select.test.ts).
 //
-// Tiers, cheapest first. Each plan includes the ones below it.
-//   quality   lint, TypeScript tests, web build (about 40 s). Always.
-//   dealkit   the Swift engine, bots, saves and online matches on macOS (no simulator).
-//   targeted  the UI tests that reach the changed screens, plus the smoke set, on iPhone and iPad.
-//   broad     the whole UI suite on iPhone, targeted and smoke on iPad.
-//   full      the whole UI suite on both, and DealKit.
-// Anything the rules don't recognise is "full": not knowing never means fewer checks.
+// Per-path risk sets the native tier. The whole diff determines the preflight:
+// prose checks, a native test-index check, or full web quality. Unknown paths run everything.
 
 /** Fast UI tests that walk the main flows: launch, every menu, a local turn, a save across a
  * relaunch, an online room, and tapping a card. About 2 minutes per device (measured). */
@@ -51,7 +46,7 @@ export const higherTier = (a, b) => (TIER_RANK[a] >= TIER_RANK[b] ? a : b);
  */
 export function classifyPath(file) {
   const rules = [
-    // Build settings, the test runners and this selector: anything could break, so everything runs.
+    // Build settings can affect every target.
     [/\.(pbxproj|xcscheme|xctestplan|entitlements|plist|xcconfig)$/, { tier: 'full', area: 'iOS build settings' }],
     [/^apps\/ios\/(Config|MonopolyDeal\.xcodeproj)\//, { tier: 'full', area: 'iOS build settings' }],
     [/^apps\/ios\/DealKit\/Package\.(swift|resolved)$/, { tier: 'full', area: 'Swift package manifest' }],
@@ -60,6 +55,7 @@ export function classifyPath(file) {
     // each device, which the background run can't do for it (it runs on the same runner code).
     [/^scripts\/verify\/(select|changes|plan-diff)\.mjs$/, { tier: 'quality', planDiff: true, area: 'the test selector (master\'s recent plans replayed)' }],
     [/^scripts\/(ios_verify\.mjs|verify\/)/, { tier: 'targeted', dealkit: true, planDiff: true, runner: true, area: 'the verification runner (DealKit, a fast test and planted failures on both devices)' }],
+    [/^apps\/ios\/AppUITests\/RunnerSelfTests\.swift$/, { tier: 'targeted', runner: true, dealkit: true, planDiff: true, area: 'runner self-tests' }],
     // Shared rules: the Swift engine must keep matching the TypeScript one, and every game screen plays them.
     [/^src\/engine\//, { tier: 'rules', dealkit: true, area: 'game rules (TypeScript engine, replayed by the Swift conformance tests)' }],
     [/^apps\/ios\/DealKit\/Sources\/(DealEngine|DealAI)\//, { tier: 'rules', dealkit: true, area: 'game rules or bots (Swift)' }],
@@ -89,6 +85,17 @@ export function classifyPath(file) {
 }
 
 // ---------- Swift source reading (good enough for this codebase's formatting, and tested on it) ----------
+
+/** Only prose in known documentation locations qualifies. An asset can be shared by the web. */
+export const isDoc = file => /^(?:[^/]+|docs\/.+|apps\/ios\/README|packages\/shared\/PROTOCOL_COMPATIBILITY)\.md$/.test(file);
+
+export function preflightFor(changes) {
+  const code = changes.filter(c => !isDoc(c.file));
+  if (!code.length) return changes.length ? 'docs' : 'none';
+  // The app and XCTest sources are built by Xcode. DealKit fixtures, online code,
+  // packages, assets imported by web CSS and unknown paths keep the web checks.
+  return code.every(c => /^apps\/ios\/(?:App|AppUITests)\/.*\.swift$/.test(c.file)) ? 'native' : 'quality';
+}
 
 const ID_LITERAL = /"([a-z][A-Za-z0-9]*\.(?:[A-Za-z0-9]+|\\\([^)"]*\))(?:\.(?:[A-Za-z0-9]+|\\\([^)"]*\)))*)"/g;
 
@@ -174,18 +181,39 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
   };
   const unresolved = [];
   const seen = new Set();
-  const climb = (names, depth, from, owner) => {
-    if (depth > 4) { unresolved.push(`${from}: used too far from any screen`); return; }
-    const users = types.filter((t) => !seen.has(`${t.file}:${t.start}`) && (owner
-      ? mentions(t.text, owner) && names.some((n) => new RegExp(`\\.${n}(?![A-Za-z0-9_])`).test(t.text))
-      : names.some((n) => mentions(t.text, n))));
-    if (!users.length && owner) { climb([owner], depth, `${from} (through ${owner})`); return; }
-    // Existing code no screen reaches (the app's root, a service): it can't be placed, so it escalates.
-    if (!users.length) { unresolved.push(`${from}: no screen uses it`); return; }
-    for (const user of users) {
-      seen.add(`${user.file}:${user.start}`);
-      if (user.ids.length) { user.ids.forEach((id) => ids.add(id)); via.push(`${from} → ${user.name}`); } else climb([user.name], depth + 1, `${from} → ${user.name}`);
+  // Keep the traversal of one edit separate from other edits. Two branches may
+  // converge at a screen. Visiting it once must not make the second branch a dead end.
+  const callers = new Map();
+  const usersOf = (type) => {
+    if (!callers.has(type)) callers.set(type, types.filter(t => t !== type && mentions(t.text, type.name)));
+    return callers.get(type);
+  };
+  const climb = (origin, member) => {
+    const from = member ? origin.name + '.' + member : origin.name;
+    const all = usersOf(origin);
+    const direct = member ? all.filter(t => new RegExp('[.]' + member + '(?![A-Za-z0-9_])').test(t.text)) : [];
+    const queue = [{ type: origin, path: member && !direct.length ? from + ' (through ' + origin.name + ')' : from, depth: 1 }];
+    const visited = new Set([origin]);
+    let reached = false;
+    for (const { type, path, depth } of queue) {
+      const users = type === origin && direct.length ? direct : usersOf(type);
+      // A leaf SwiftUI view never constructed anywhere in the app cannot
+      // display a dependency. An edit to the view itself still needs a trace.
+      if (!users.length && type !== origin && /^.*struct \w+: View \{/m.test(type.text)) continue;
+      if (!users.length) { unresolved.push(path + ': no screen uses it'); continue; }
+      for (const user of users) {
+        if (visited.has(user)) continue;
+        visited.add(user);
+        const next = path + ' → ' + user.name;
+        if (depth > 4) { unresolved.push(next + ': used too far from any screen'); continue; }
+        if (user.ids.length) {
+          user.ids.forEach(id => ids.add(id));
+          reached = true;
+          via.push(next);
+        } else queue.push({ type: user, path: next, depth: depth + 1 });
+      }
     }
+    if (!reached && all.length && !unresolved.length) unresolved.push(from + ': no path to a screen');
   };
   for (const { file, lines: changedLines } of changes) {
     const text = sources[file];
@@ -233,9 +261,7 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
       if (seen.has(memberKey)) continue;
       seen.add(memberKey);
       if (specific && memberIsNew(span, member)) { via.push(`${span.name}.${name} is new: traced through the changed code that uses it`); continue; }
-      // The declaring type isn't its own user: `store.restoreSlot(` inside AppModel isn't AppModel.restoreSlot.
-      if (specific) { seen.add(key); climb([name], 1, `${span.name}.${name}`, span.name); seen.delete(key); }
-      else climb([name], 1, span.name);
+      climb(type, specific ? name : null);
     }
   }
   return { ids, via, unresolved };
@@ -258,28 +284,34 @@ export function indexUiTests(testFiles) {
     lines.forEach((line, i) => {
       const c = /^(?:final\s+)?class\s+(\w+)\s*:/.exec(line);
       if (c) cls = c[1];
-      const f = /^\s*(?:(?:private|fileprivate|static|override|@MainActor)\s+)*func\s+(\w+)/.exec(line);
-      if (f) funcs.push({ name: f[1], cls, start: i + 1 });
+      // A local function nested in an XCTest belongs to that test.
+      const f = /^ {0,4}(?:(?:private|fileprivate|static|override|@MainActor)\s+)*func\s+(\w+)/.exec(line);
+      if (f) funcs.push({ name: f[1], cls, local: /\b(?:private|fileprivate)\b/.test(line), start: withLeadingComments(lines, i + 1, ' {4}') });
     });
     funcs.forEach((f, i) => {
       const end = (funcs[i + 1]?.start ?? lines.length + 1) - 1;
       const body = lines.slice(f.start - 1, end).join('\n');
       const own = new Set([...idLiterals(body), ...matchPatterns(body)]);
       if (/^test/.test(f.name) && f.cls === 'RunnerSelfTests') return;
-      if (/^test/.test(f.name) && f.cls) tests[`${f.cls}/${f.name}`] = { file, own, body, line: f.start, end, ids: new Set(), ...onlyOn(body) };
-      else (helpers[f.name] ??= []).push({ own, body });
+      if (/^test/.test(f.name) && f.cls) tests[`${f.cls}/${f.name}`] = { file, own, body, line: f.start, end, ids: new Set(), helpers: new Set(), ...onlyOn(body) };
+      else (helpers[f.name] ??= []).push({ file, own, body, line: f.start, end, local: f.local });
     });
   }
-  const expand = (body, into, depth = 0) => {
+  const expand = (body, test, depth = 0) => {
     if (depth > 4) return;
     for (const [name, defs] of Object.entries(helpers)) {
       if (!new RegExp(`(?<![A-Za-z0-9_.])${name}\\(`).test(body)) continue;
-      for (const def of defs) { def.own.forEach((id) => into.add(id)); expand(def.body, into, depth + 1); }
+      for (const def of defs) {
+        if (def.local && def.file !== test.file) continue;
+        test.helpers.add(def);
+        def.own.forEach(id => test.ids.add(id));
+        expand(def.body, test, depth + 1);
+      }
     }
   };
   for (const test of Object.values(tests)) {
     test.own.forEach((id) => test.ids.add(id));
-    expand(test.body, test.ids);
+    expand(test.body, test);
     delete test.own;
     delete test.body;
   }
@@ -328,7 +360,55 @@ export function testsChanged(index, file, lines) {
   const inFile = Object.entries(index).filter(([, t]) => t.file === file);
   const hit = inFile.filter(([, t]) => lines.some((l) => l >= t.line && l <= t.end)).map(([n]) => n);
   const outside = lines.some((l) => !inFile.some(([, t]) => l >= t.line && l <= t.end));
-  return outside ? inFile.map(([n]) => n).sort() : hit.sort();
+  if (!outside) return hit.sort();
+  return Object.keys(index).filter(n => index[n].file === file || [...index[n].helpers].some(h => h.file === file && lines.some(l => l >= h.line && l <= h.end))).sort();
+}
+
+// A screen map supplements identifier tracing. A layout-only edit may use the
+// map alone only when both versions prove the same behavior and all tests exist.
+const TABLE_AUDIT = 'AccessibilityAuditTests/testTablePassesTheAudit';
+const HOME_AUDIT = 'AccessibilityAuditTests/testHomeScreenPassesTheAudit';
+const SEAT = [TABLE_AUDIT, 'GameplayUITests/testIPadTableWorksInLandscape'];
+const HOME = [HOME_AUDIT, 'CircuitMenuUITests/testLargestTextKeepsTheHomeTitleAboveAppearance'];
+const LOBBY = ['CircuitMenuUITests/testLobbyAddBotFitsBesideThePlayerCount', 'GameplayUITests/testCreatesAnOnlineRoom'];
+
+function screenTests(file, span, text, line) {
+  if (file === 'apps/ios/App/Views/Table/PokerTable.swift' && span.name === 'SeatPill') return SEAT;
+  if (file === 'apps/ios/App/Views/Menus/HomeArt.swift' && span.name === 'HomeWordmark') return HOME;
+  if (file === 'apps/ios/App/Views/Menus/HomeView.swift' && span.name === 'HomeView') return HOME;
+  if (file === 'apps/ios/App/Views/Online/OnlineViews.swift' && span.name === 'RoomLobbyView') {
+    const part = swiftMembers(text, span).find(m => m.start <= line && m.end >= line);
+    if (['roster', 'addBot', 'botSeats'].includes(part?.name)) return LOBBY;
+  }
+  return [];
+}
+
+// Compare both sides, including removed lines. Only standalone presentation
+// modifiers with simple arguments may disappear. Preserve actions, data, control
+// flow, accessibility, hit testing and any expression we don't understand.
+function withoutLayout(text) {
+  const modifier = /^\.(?:frame|padding|fixedSize|lineLimit|tracking|kerning|fontWeight|minimumScaleFactor|multilineTextAlignment|foregroundStyle|font)\([.\w,: ?!-]*(?: == nil \? (?:nil|\d+) : \d+)?\)$/;
+  return text.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('//') && !modifier.test(s))
+    .join('\n')
+    // The compact and expanded alternatives render the very same value.
+    .replace(/ViewThatFits\(in: \.horizontal\) \{\n(Text\(\w+(?:\.\w+)*\))\n\1\n\}/g, '$1');
+}
+
+function mappedScreen(change, appSources, baseSources) {
+  const { file, lines } = change;
+  const before = baseSources?.[file];
+  const text = appSources[file];
+  const tests = new Set();
+  if (!text || !lines.length) return { tests, layout: false };
+  const spans = swiftTopLevel(text);
+  let mapped = true;
+  for (const line of lines) {
+    const span = spans.find(s => s.start <= line && s.end >= line);
+    const names = span ? screenTests(file, span, text, line) : [];
+    if (!names.length) mapped = false;
+    names.forEach(t => tests.add(t));
+  }
+  return { tests, layout: Boolean(mapped && before && before !== text && withoutLayout(before) === withoutLayout(text)) };
 }
 
 // ---------- The plan ----------
@@ -342,6 +422,8 @@ export function testsChanged(index, file, lines) {
  * }} input
  */
 export function plan({ changes, appSources, uiTestFiles, baseSources }) {
+  const preflight = changes.some(c => classifyPath(c.file).runner) ? 'quality' : preflightFor(changes);
+  const replay = changes.some(c => /^(?:src\/(?:engine|ai|cards|replay)\/|apps\/ios\/DealKit\/Sources\/(?:DealEngine|DealAI)\/|scripts\/replay_verify\.mjs$)/.test(c.file));
   const index = indexUiTests(uiTestFiles);
   const testIds = [...new Set(Object.values(index).flatMap((t) => [...t.ids]))];
   const allTests = Object.keys(index).sort();
@@ -356,6 +438,9 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
   let planDiff = false;
   let runnerCheck = false;
   const changed = new Set();
+  const mapped = new Set();
+  const code = changes.filter(c => !isDoc(c.file));
+  const testOnly = code.length > 0 && code.every(c => classifyPath(c.file).ui === 'self' && !c.deleted);
 
   for (const change of changes) {
     const rule = classifyPath(change.file);
@@ -363,19 +448,40 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
     if (rule.dealkit) dealkit = true;
     if (rule.planDiff) planDiff = true;
     if (rule.runner) runnerCheck = true;
+    if (isDoc(change.file)) { reasons.push(change.file + ': documentation'); continue; }
     reasons.push(`${change.file}: ${rule.area} → ${rule.tier}${rule.dealkit ? ' + DealKit' : ''}`);
     if (rule.ui === 'impact' && change.file.startsWith('apps/ios/App/')) appChanges.push(change);
     if (rule.ui === 'impact' && rule.ids) add(testsTouching(index, [], rule.ids), `${rule.area}`);
     if (rule.ui === 'self') {
       if (change.deleted) { tier = higherTier(tier, 'broad'); reasons.push(`${change.file}: a UI test file was deleted → broad`); continue; }
       const changedTests = testsChanged(index, change.file, change.lines);
+      if (!changedTests.length) {
+        tier = higherTier(tier, 'broad');
+        reasons.push(change.file + ': no UI test owner found → broad');
+      }
       changedTests.forEach((t) => changed.add(t));
       add(changedTests, 'changed in this diff');
     }
     if (rule.ui) smoke = true;
   }
 
-  if (appChanges.length) {
+  if (preflight === 'docs') tier = 'docs';
+  if (testOnly && tier === 'targeted' && changed.size) {
+    smoke = false;
+    reasons.push('Only UI tests changed. Run their affected cases on supported devices.');
+  }
+  let layout = false;
+  for (const change of appChanges) {
+    const screen = mappedScreen(change, appSources, baseSources);
+    for (const t of screen.tests) if (index[t]) mapped.add(t);
+    if (screen.layout && screen.tests.size === mapped.size && code.length === 1 && !change.deleted) {
+      layout = true;
+      smoke = false;
+      reasons.push('Only mapped layout modifiers changed. Require the screen regressions on each supported device.');
+    }
+  }
+  add([...mapped], 'mapped screen regression');
+  if (appChanges.length && !layout) {
     const deleted = appChanges.filter((c) => c.deleted);
     if (deleted.length) { tier = higherTier(tier, 'broad'); reasons.push(`deleted app files (${deleted.map((c) => c.file).join(', ')}) can't be traced → broad`); }
     const { ids, via, unresolved } = impactedIds(appSources, appChanges.filter((c) => !c.deleted), { testIds, baseSources });
@@ -396,9 +502,12 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
     add(smokeHere, 'smoke');
     smoke = true;
   }
-  const phone = tier === 'full' || tier === 'broad' ? allTests : [...selected].sort();
+  const supported = (tests, kind) => [...tests].filter(t => !index[t].device || index[t].device === kind).sort();
+  const mustRun = new Set([...mapped, ...changed]);
+  const required = { phone: supported(mustRun, 'phone'), pad: supported(mustRun, 'pad') };
+  const phone = tier === 'full' || tier === 'broad' ? allTests : supported(selected, 'phone');
   const pad = tier === 'full' ? allTests
-    : [...new Set([...(smoke ? smokeHere : []), ...changed, ...padOnly(tier === 'broad' ? allTests : [...selected])])].sort();
+    : [...new Set([...(smoke ? smokeHere : []), ...required.pad, ...padOnly(tier === 'broad' ? allTests : [...selected])])].sort();
   let ui = phone.length || pad.length ? { phone, pad } : null;
   if (tier === 'full') dealkit = true;
   if (runnerCheck) {
@@ -406,7 +515,46 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
     ui = { phone: withCheck(ui?.phone), pad: withCheck(ui?.pad) };
     RUNNER_CHECK_TESTS.forEach((t) => { why[t] ??= 'the runner changed: checked on each device'; });
   }
-  return { tier, dealkit, ui, why, reasons, smoke: SMOKE_TESTS, allTests, planDiff, runnerCheck };
+  if (tier === 'broad' || tier === 'full') reasons.push('Wide selection: ' + reasons.find(r => r.includes('→ ' + tier)));
+  const devices = Object.fromEntries(allTests.filter(t => index[t].device).map(t => [t, index[t].device]));
+  return { tier, preflight, replay, dealkit, ui, required, devices, why, reasons, smoke: smoke ? smokeHere : [], allTests, planDiff, runnerCheck };
+}
+
+/** Apply CLI and watcher requests identically to previews, local runs and hosted jobs. */
+export function withRequests(p, { full = false, also = [], only, device } = {}) {
+  const byDevice = fn => Object.fromEntries(Object.keys(DEVICES).map(kind => [kind, fn(kind)]));
+  const unique = tests => [...new Set(tests)].sort();
+  if (only) {
+    if (full || !only.length || (device && !Object.hasOwn(DEVICES, device))
+        || only.some(t => !p.allTests.includes(t) || (device && p.devices[t] && p.devices[t] !== device))) {
+      throw Error('Expected a supported --only Class/test and --device phone or pad');
+    }
+    const ui = byDevice(kind => device && kind !== device ? [] : unique(only.filter(t => !p.devices[t] || p.devices[t] === kind)));
+    return { ...p, tier: 'only', preflight: 'none', replay: false, dealkit: false, planDiff: false, runnerCheck: false,
+      ui, required: ui, reasons: ['--only ' + only.join(', ')] };
+  }
+  if (full) {
+    const ui = byDevice(kind => unique([...p.allTests, ...(p.ui?.[kind] ?? [])]));
+    p = { ...p, tier: 'full', preflight: 'quality', replay: true, dealkit: true, ui, reasons: ['--full: everything', ...p.reasons] };
+  }
+  if (!also.length) return p;
+  const required = byDevice(kind => [...p.required[kind]]);
+  for (const entry of also) {
+    if (entry === 'dealkit') continue;
+    const parts = entry.split('|');
+    const test = parts.pop();
+    const name = parts[0];
+    if (parts.length > 1 || (parts.length && !Object.values(DEVICES).includes(name)) || !p.allTests.includes(test)) {
+      throw Error('Required UI test is missing or has an unknown device: ' + entry);
+    }
+    for (const [kind, deviceName] of Object.entries(DEVICES)) {
+      if (name ? name === deviceName : !p.devices[test] || p.devices[test] === kind) required[kind].push(test);
+    }
+  }
+  const ui = byDevice(kind => unique([...(p.ui?.[kind] ?? []), ...required[kind]]));
+  return { ...p, tier: ['none', 'quality', 'docs'].includes(p.tier) ? 'targeted' : p.tier,
+    preflight: p.preflight === 'none' ? 'quality' : p.preflight, dealkit: p.dealkit || also.includes('dealkit'),
+    ui, required: byDevice(kind => unique(required[kind])), reasons: [...p.reasons, 'Required by the caller: ' + also.join(', ')] };
 }
 
 // ---------- Reusing a result ----------

@@ -85,7 +85,8 @@ export function hostedResult(outcome, { payload, head, plan, requiredUi = {}, ch
         || !s.failed.every(t => device[1].includes(t) && provenBaseline(DEVICES[device[0]], t)
           && summary.uiTests?.[DEVICES[device[0]]]?.[t]?.result === 'Failed')) return error('Unresolved hosted failure');
   }
-  if ((!payload.flags.ios && !payload.flags.only.length && (!step('quality') || (plan.planDiff && !summary.steps.some(s => s.name.startsWith('plan diff (')))))
+  if ((!payload.flags.ios && !payload.flags.only.length && ((plan.preflight !== 'none' && !step(plan.preflight ?? 'quality'))
+       || (plan.replay && !step('replay')) || (plan.planDiff && !summary.steps.some(s => s.name.startsWith('plan diff (')))))
       || !step('room server') || (plan.dealkit && !summary.steps.some(s => /^DealKit Swift tests/.test(s.name) && Number.isSafeInteger(s.tests) && s.tests > 0))
       || ((devices.length || payload.flags.ios) && !step('app build (for testing)'))) return error('Missing required verification steps');
   const testsByName = index ?? indexUiTests(readSources(checkout).uiTestFiles);
