@@ -595,6 +595,7 @@ final class GameplayUITests: XCTestCase {
         ]
         app.launch()
         XCTAssertTrue(app.buttons["postgame.replay"].waitForExistence(timeout: 30))
+        let officialWinner = app.staticTexts["postgame.winner"].label
         app.buttons["postgame.replay"].tap()
         let slider = app.sliders["replay.slider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 8))
@@ -623,17 +624,27 @@ final class GameplayUITests: XCTestCase {
         XCTAssertTrue(draw.waitForExistence(timeout: 5))
         draw.tap()
         // After banking, the two Brown cards shift to the first and then third hand slots.
-        for index in [0, 0, 2] {
-            let card = app.descendants(matching: .any).matching(
+        let elements = app.descendants(matching: .any)
+        let bank = app.buttons["table.bank"]
+        XCTAssertTrue(elements["hand.6"].waitForExistence(timeout: 5))
+        XCTAssertFalse(bank.exists)
+        for (play, index) in [0, 0, 2].enumerated() {
+            let card = elements.matching(
                 NSPredicate(format: "identifier == %@ AND value == 'playable'", "hand.\(index)")
             ).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 5))
             card.tap()
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                let choice = app.buttons["chooser.0"]
-                XCTAssertTrue(choice.waitForExistence(timeout: 5))
-                choice.tap()
+            // Plain money and properties resolve on tap, even in a retry.
+            if play < 2 {
+                XCTAssertTrue(elements["hand.\(6 - play)"].waitForNonExistence(timeout: 5))
+                if play == 0 { XCTAssertTrue(bank.waitForExistence(timeout: 5)) }
+                XCTAssertEqual(bank.label, "Bank, 1 dollar")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    let left = play == 0 ? "2 plays left" : "1 play left"
+                    XCTAssertTrue(app.buttons["table.status"].label.contains(left))
+                }
             }
+            XCTAssertFalse(app.buttons["chooser.0"].exists)
         }
         let back = app.buttons["retry.return"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
@@ -643,6 +654,7 @@ final class GameplayUITests: XCTestCase {
         XCTAssertEqual(app.buttons["replay.play"].label, "Play")
         app.buttons["replay.close"].tap()
         XCTAssertTrue(app.staticTexts["postgame.winner"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["postgame.winner"].label, officialWinner)
     }
 
     func testRentAndTimerControlsAppear() throws {
