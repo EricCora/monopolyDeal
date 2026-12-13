@@ -29,7 +29,7 @@ struct PokerTable: View {
 }
 `;
 const fixed = original.replace('            .frame(maxWidth: scoreboard == nil ? nil : 152)\n', '')
-  .replace(/ViewThatFits[^]*?\n        }/, 'Text(player.name)\n            .lineLimit(1)\n            .fixedSize(horizontal: true, vertical: false)');
+  .replace(/ViewThatFits[^]*?\n {8}}/, 'Text(player.name)\n            .lineLimit(1)\n            .fixedSize(horizontal: true, vertical: false)');
 
 function seatPlan(after = fixed, before = original, more: string[] = []) {
   return plan({
