@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { ChristmasScene } from '../christmas/ChristmasScene';
+import { ChristmasTheme } from '../christmas/theme';
 import { DEFAULT_TABLE_STYLE, type TableStylePreset } from '../experience';
 
 interface GameShellProps {
@@ -20,18 +22,18 @@ export function GameShell({
   tableStyle = DEFAULT_TABLE_STYLE,
   cardBack = 'classic_red',
 }: GameShellProps) {
+  const holiday = useMemo(() => !highContrast && (tableStyle === 'christmas' || tableStyle === 'christmas_pink')
+    ? { pink: tableStyle === 'christmas_pink', still: reducedMotion } : null,
+  [highContrast, tableStyle, reducedMotion]);
   return (
     <main
       data-still={reducedMotion || undefined}
       className={`game-shell text-scale-${textScale} table-style-${tableStyle.replace('_', '-')} card-back-${cardBack.replace('_', '-')} ${highContrast ? 'is-high-contrast' : ''} ${screenClassName ?? ''}`}
     >
-      {(tableStyle === 'christmas' || tableStyle === 'christmas_pink') && !highContrast && (
-        <div className="christmas-sky" aria-hidden="true">
-          <div className="christmas-snow" />
-          <div className="christmas-lights" />
-        </div>
-      )}
-      <div className="game-shell-inner">{children}</div>
+      <ChristmasTheme.Provider value={holiday}>
+        <ChristmasScene surface="room" />
+        <div className="game-shell-inner">{children}</div>
+      </ChristmasTheme.Provider>
       <footer className="game-shell-footer">
         <small>Monopoly Deal local pass-and-play.</small>
       </footer>

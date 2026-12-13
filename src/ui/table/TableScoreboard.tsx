@@ -1,3 +1,4 @@
+import { ChristmasScore } from '../christmas/ChristmasScene';
 import type { GameVariant } from '../../cards/catalog';
 import type { PlayerState } from '../../engine/types';
 import { Icon } from '../components/icons';
@@ -24,6 +25,7 @@ export function TableScoreboard({ player, variant, goal, finished, showLanes = t
       <span className="sr-only">{spoken}</span>
       <span className="table-scoreboard-totals" aria-hidden="true">
         <span className="table-scoreboard-sets" title={`${score.complete} of ${score.goal} sets`}>
+          {!showLanes && <ChristmasScore count={score.complete} goal={score.goal} size={Math.min(14, 42 / score.goal)} />}
           <Icon name={score.complete > 0 ? 'star' : 'starOutline'} /> {score.complete}/{score.goal}
         </span>
         <span className="table-scoreboard-bank" title={`Bank $${score.bank}`}>Bank <b>${score.bank}</b></span>

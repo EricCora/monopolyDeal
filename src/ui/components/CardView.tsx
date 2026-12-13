@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useContext, type CSSProperties, type ReactNode } from 'react';
+import { christmasCard, ChristmasTheme } from '../christmas/theme';
 import {
   formatPropertyColor,
   getCardDefinition,
@@ -234,6 +235,7 @@ export function CardView({
   assignedColor,
   decorative = false,
 }: CardViewProps) {
+  const holiday = useContext(ChristmasTheme);
   const widthStyle: CSSProperties = width ? { ['--card-w' as string]: `${width}px` } : {};
 
   const shell = (className: string, label: string, style: CSSProperties, content: ReactNode) => (
@@ -264,6 +266,7 @@ export function CardView({
 
   const model = getCardVisualModel(cardId, gameVariant);
   const card = getCardDefinition(cardId, gameVariant);
+  const art = holiday && christmasCard(card, cardId);
   const style: CSSProperties = {
     ['--card-accent' as string]: model.accent,
     ['--card-accent-split' as string]: model.splitAccent ?? model.accent,
@@ -272,7 +275,7 @@ export function CardView({
   };
 
   return shell(
-    `card-view card-size-${size} card-context-${context} card-variant-${variant} card-elevation-${elevation} tone-${statusTone} ${model.themeClass} kind-${model.kindClass} role-${model.cardRole} ${interactive ? 'is-interactive' : ''} ${playable ? 'is-playable' : 'is-unplayable'} ${selected ? 'is-selected' : ''}`,
+    `card-view ${art ? 'christmas-card' : ''} card-size-${size} card-context-${context} card-variant-${variant} card-elevation-${elevation} tone-${statusTone} ${model.themeClass} kind-${model.kindClass} role-${model.cardRole} ${interactive ? 'is-interactive' : ''} ${playable ? 'is-playable' : 'is-unplayable'} ${selected ? 'is-selected' : ''}`,
     `${model.title} card`,
     style,
     <>
@@ -280,6 +283,7 @@ export function CardView({
       {card.kind === 'property' ? <PropertyFace card={card} inHand={context === 'hand'} /> : null}
       {card.kind === 'wild' ? <WildFace card={card} assigned={assignedColor} /> : null}
       {card.kind === 'action' || card.kind === 'building' ? <ActionFace card={card} rentLines={model.rentActionLines} /> : null}
+      {art && <span aria-hidden="true" className="christmas-art" style={art} />}
       <span className="sr-only" aria-label="Card type">{model.roleTag}</span>
       {annotation ? <span className="card-annotation sr-only">{annotation}</span> : null}
     </>,

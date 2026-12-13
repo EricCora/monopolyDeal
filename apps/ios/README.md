@@ -16,8 +16,11 @@ In Results or a saved match, tap Watch Replay → Play It Again. Pick a decision
 ## Choosing a table
 
 On iPhone, tap the palette on Home or open Settings during a game, then Appearance.
-A new profile starts in Carbon. All nine tables and five card backs are available.
-Christmas adds a winter village, a toy train and a ribbon on your chosen deck.
+A new profile starts in Carbon. All ten tables and five card backs are available.
+Christmas features a snowy railway village. Pink Christmas has a glowing sweet shop
+and rose velvet. Both add a gold bow to your chosen deck, a distinct illustration
+for each card and one glass light for each set you need to win. Complete a set to
+light an ornament. If you lose the set, the light goes out.
 Reduce Effects or iOS Reduce Motion leaves the scene still. No dates or unlocks apply.
 If your phone already has a preferred table, choose Carbon here to change it.
 The choices affect the surface, not the property colors, match clock or rules.

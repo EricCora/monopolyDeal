@@ -1,3 +1,4 @@
+import { ChristmasScene } from '../christmas/ChristmasScene';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { formatPropertyColor, getCardDefinition, getCardDisplayName, getSetSize, type GameVariant, type PropertyColor } from '../../cards/catalog';
 import { pendingRequestBanner } from './pendingRequestBanner';
@@ -1601,6 +1602,7 @@ export function GameTableScreen({
       {...tableHold}
       className={`game-table-screen ${club ? 'club-table' : ''} ${club && seatedOpponents.length > 1 ? 'club-many' : ''} state-${prompt.kind} ${isPaused ? 'is-paused' : ''} ${isMultiplayer ? 'is-live-room' : 'is-local-table'} ${isViewersPrompt ? 'is-your-move' : ''} ${landscape ? 'is-landscape' : ''} ${replayBar ? 'is-replay' : ''}`}
     >
+      <ChristmasScene surface="table" celebration={!ownsDecision && !over.done ? cardFeedback?.token : undefined} />
       <h2 className="sr-only">{isMultiplayer ? 'Multiplayer Table' : 'Game Table'}</h2>
       {replayLabel ? null : <p className="sr-only">{matchModeLabel}</p>}
 

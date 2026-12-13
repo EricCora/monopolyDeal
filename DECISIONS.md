@@ -2,6 +2,12 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-13 | Christmas by lamplight
+
+Both Christmas styles use the same [card index](apps/ios/App/Assets.xcassets/ChristmasCardMap.dataset/ChristmasCards.json) on web and iOS. It maps each real deck ID to one cell of an original four-by-four image sheet. Sharing across variants keeps the 106 Classic and 115 No Mercy cards to 155 illustrations. Use one collectible motif per effect with individual variations for each copy. Base IDs in previews and nonstandard replay suffixes use the first copy. Face-down cards never select face art.
+
+Live card text, color bands, Wild orientation and prices stay independent of the pictures. Light the glass ornaments from the displayed player's public complete sets and current match goal so a steal, undo or custom goal stays accurate. A public set cue lights the village. Keep snow and lamps behind controls and put the moving train in previews and results. Disable decorative motion with Reduce Effects or system Reduce Motion. High contrast uses the ordinary card layout. Carbon, stored preferences, room state and the game clock stay unchanged.
+
 ## 2026-12-13 | Practice branches from a decision, never from a saved game
 
 Rebuild the finished local deal once. Offer the human prompts before each recorded choice, not just the turns they owned: a rent payment often happens on a bot's turn. Keep the same deck and hidden information; bots answer new moves instead of following the old log. Require a matching, completed single-human record and a compatible opening. A partial replay remains watch-only wherever it can be played safely. No seed-only reconstructions or network forks.
@@ -18,7 +24,7 @@ The [audit and evaluation](docs/verification-evaluation.md) found a one-file sea
 
 ## 2026-12-12: Christmas is a table style, not a timed event
 
-The same original village, train and gift ribbon ship in both apps. Keep Carbon
+The shared artwork described here was superseded by Christmas by lamplight on December 13. The two platforms keep the same village, train and gift ribbon. Keep Carbon
 as the default; Christmas is always available, remembers the independent deck
 choice and never changes play, property colors, audio or room state. Motion
 stays behind content; the train runs only in previews and celebrations. Reduce

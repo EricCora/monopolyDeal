@@ -26,6 +26,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
 
     @State private var selected: PlayerId?
     @State private var openLane: BoardLane?
+    @Environment(\.colorSchemeContrast) private var contrast
     private var palette: CircuitPalette { app.preferences.tableStyle.circuit }
     private let cream = Color(hex: 0xFFF9EC)
     private let ink = Color(hex: 0x172B33)
@@ -68,19 +69,13 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         }
                         .padding(.horizontal, 8)
                         .frame(maxHeight: .infinity)
-                        .background(
+                        .background {
                             LinearGradient(colors: [palette.highlight, palette.field], startPoint: .leading, endPoint: .trailing)
-                                .overlay(alignment: .bottomTrailing) {
-                                    if palette.isChristmas {
-                                        Image("ChristmasVillage").resizable().scaledToFit()
-                                            .frame(maxWidth: 355).opacity(0.14)
-                                            .allowsHitTesting(false).accessibilityHidden(true)
-                                    }
-                                }
-                        )
+                                .opacity(palette.isChristmas && contrast != .increased ? 0.55 : 1)
+                        }
                     }
                     .frame(maxWidth: .infinity)
-                    .background(palette.night)
+                    .background(palette.night.opacity(palette.isChristmas && contrast != .increased ? 0.18 : 1))
                     .clipShape(RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15)
                         .strokeBorder(palette.isChristmas ? palette.accent.opacity(0.48) : palette.secondary.opacity(0.15)))
@@ -208,6 +203,11 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         }
         .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(palette.text)
         .frame(height: 46)
+        .background {
+            if palette.isChristmas {
+                RoundedRectangle(cornerRadius: 14).fill(palette.night.opacity(0.76))
+            }
+        }
     }
 
     private func score(_ player: PlayerState) -> TableScoreboard.Score {
@@ -296,6 +296,9 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 3) {
                             Text("You").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(palette.accent)
+                            if palette.isChristmas && contrast != .increased {
+                                ChristmasScore(count: stats.complete, goal: goal, size: min(16, 48 / CGFloat(max(goal, 1))))
+                            }
                             if session.variant == .no_mercy { DebtBadge(player: player) }
                         }
                         Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
@@ -459,6 +462,14 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         }
         .buttonStyle(.plain).foregroundStyle(palette.text).lineLimit(2).minimumScaleFactor(0.8)
         .padding(.horizontal, 3).frame(maxWidth: .infinity)
+        .background {
+            if palette.isChristmas {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(palette.night.opacity(contrast == .increased ? 1 : 0.83))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(palette.accent.opacity(0.28)))
+                    .padding(-4)
+            }
+        }
     }
 
     /// A bank choice plus two to four unique, unambiguous targets. Never group

@@ -6,12 +6,12 @@
 The two seasonal tables share a flat paper village and repeating snow. The mockup brings the table to life but repeats one house on every card.
 
 ## Outcome
-Both web and iOS offer a warmly lit winter railway on Christmas and a rose velvet confectionery on Pink Christmas. Snow falls at different depths, lights reflect on nearby surfaces and glass ornaments respond to completed sets. Each face-up card illustrates its actual purpose, including different money values, color pairs, buildings and actions from both decks. Even the properties within a color have individual landmarks.
+Both web and iOS offer a warmly lit winter railway on Christmas and a rose velvet confectionery on Pink Christmas. Snow falls at different depths, lights reflect on nearby surfaces and glass ornaments respond to completed sets. Each face-up card illustrates its actual purpose, including different money values, color pairs, buildings and actions from both decks. Each copy has a distinct illustration. Copies of the same action keep the same motif, and properties of one color form a group of individual landmarks.
 
 ## Constraints
 - Confirmed. Keep existing style IDs, independent card backs, real amounts, color bands, Wild orientation, rent ladders, summaries, tap targets, accessibility labels, hidden hands and other themes intact.
 - Confirmed. Local bundled artwork only. Decorative motion stays out of controls, pauses offscreen and stays still under reduced motion or effects. Keep high contrast legible.
-- Assumed. Identical copies of the same action, money or Wild use the same identifying motif. Install on Eric's iPhone via the report watcher after the verified release reaches master.
+- Assumed. Install on Eric's iPhone via the report watcher after the verified release reaches master.
 
 ## Non-goals
 No changes to game rules, timing, sounds, saved data, room traffic or defaults. Keep the existing playable layout and use the concept as an art reference.

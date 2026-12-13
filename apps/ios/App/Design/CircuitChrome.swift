@@ -82,9 +82,9 @@ struct CircuitMat: View {
             Capsule().stroke(colors.text.opacity(0.055), lineWidth: 8).padding(22)
             if colors.isChristmas {
                 if let villageInset {
-                    ChristmasMat(bottomInset: villageInset)
+                    ChristmasScene(surface: .preview, pink: colors.pink, bottomInset: villageInset)
                 } else {
-                    Image("ChristmasSprig").resizable().scaledToFit().opacity(0.18)
+                    Image(decorative: "ChristmasGarland").resizable().scaledToFit().opacity(0.18)
                         .frame(maxWidth: 126, maxHeight: 64)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .allowsHitTesting(false).accessibilityHidden(true)

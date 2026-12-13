@@ -57,6 +57,7 @@ extension PropertyColor {
 struct CircuitPalette {
     let background, night, seat, field, highlight, text, secondary, accent, caution: Color
     var isChristmas = false
+    var pink = false
     static let christmas = Self(
         background: Color(hex: 0x0A302E), night: Color(hex: 0x061D20),
         seat: Color(hex: 0x143D39), field: Color(hex: 0x174E45), highlight: Color(hex: 0x236056),
@@ -67,7 +68,7 @@ struct CircuitPalette {
         background: Color(hex: 0x43233C), night: Color(hex: 0x281627),
         seat: Color(hex: 0x552B50), field: Color(hex: 0x663755), highlight: Color(hex: 0x80456B),
         text: Color(hex: 0xFFF2F8), secondary: Color(hex: 0xEED1E3),
-        accent: Color(hex: 0xFFC0E1), caution: Color(hex: 0xFFE0A5), isChristmas: true
+        accent: Color(hex: 0xFFC0E1), caution: Color(hex: 0xFFE0A5), isChristmas: true, pink: true
     )
     static let harbor = Self(
         background: Color(hex: 0x112C38), night: Color(hex: 0x08171E),
@@ -194,7 +195,7 @@ struct TableBackground: View {
             RadialGradient(colors: [.clear, .black.opacity(0.45)], center: .center, startRadius: 180, endRadius: 720)
             if style.circuit.isChristmas {
                 if contrast == .increased { Color.black.opacity(0.55) }
-                ChristmasSky(playing: playing)
+                ChristmasScene(surface: playing ? .table : .room, pink: style == .christmas_pink)
             }
         }
         .ignoresSafeArea()

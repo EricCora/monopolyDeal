@@ -92,6 +92,8 @@ struct WinningPlay: Equatable {
 
 /// The table stays in place and the winning public cards land in a short spotlight.
 struct WinningPlayView: View {
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(\.colorSchemeContrast) private var contrast
     var play: WinningPlay
     var reducedMotion: Bool
     var onFinish: () -> Void
@@ -144,10 +146,15 @@ struct WinningPlayView: View {
                         Text(play.headline)
                             .font(.system(compact ? .title3 : .title, design: .rounded, weight: .black))
                             .foregroundStyle(.white)
-                        Text(play.score(at: count))
-                            .contentTransition(reducedMotion ? .identity : .numericText(value: Double(count)))
-                            .font(.footnote.weight(.heavy))
-                            .foregroundStyle(Palette.gold)
+                        HStack(spacing: 6) {
+                            if app?.preferences.tableStyle.circuit.isChristmas == true && contrast != .increased {
+                                ChristmasScore(count: count, goal: play.neededSets, size: compact ? 15 : 23)
+                            }
+                            Text(play.score(at: count))
+                                .contentTransition(reducedMotion ? .identity : .numericText(value: Double(count)))
+                                .font(.footnote.weight(.heavy))
+                                .foregroundStyle(Palette.gold)
+                        }
                     }
                     .multilineTextAlignment(.center)
                     .accessibilityElement(children: .combine)

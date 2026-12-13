@@ -1,3 +1,4 @@
+import { ChristmasScore } from '../christmas/ChristmasScene';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { tableScoreboard } from './tableScoreboardModel';
 import { getCardDefinition, formatPropertyColor, getSetSize } from '../../cards/catalog';
@@ -18,6 +19,7 @@ interface Props {
 /** The face of each deed is its actual, standalone earning power, not the
  * highest rent from another lane of the same color. Tap to see its full stack. */
 export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, laneClass }: Props) {
+  const complete = getSetCompletionCount(player, 'classic');
   const lanes = boardLanes(player, 'classic');
   lanes.sort((a, b) => Number(b.isComplete) - Number(a.isComplete));
   const rail = useRef<HTMLDivElement>(null);
@@ -43,8 +45,10 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
     <div className={`club-seat ${me ? 'mine' : ''}`} data-flip-origin={player.id}>
       <button type="button" onClick={onOpen} className="club-identity" aria-label={me ? 'Your bank and cards' : `Show ${player.name}'s whole board`}>
         <i aria-hidden="true">{player.name.slice(0, 1).toUpperCase()}</i>
-        <span><strong>{me ? 'You' : player.name}</strong>
-          <small>{getSetCompletionCount(player, 'classic')}/{goal} sets · {player.hand.length} {player.hand.length === 1 ? 'card' : 'cards'}</small>
+        <span><strong>{me ? 'You' : player.name}
+            {me && <ChristmasScore count={complete} goal={goal} size={Math.min(16, 48 / goal)} />}
+          </strong>
+          <small>{complete}/{goal} sets · {player.hand.length} {player.hand.length === 1 ? 'card' : 'cards'}</small>
           {status && <small>{status}</small>}
         </span>
       </button>

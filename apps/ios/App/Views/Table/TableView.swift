@@ -109,6 +109,10 @@ struct TableView: View {
             let landscape = isLandscape(geometry.size)
             ZStack(alignment: .bottom) {
                 TableBackground(style: app.preferences.tableStyle, playing: true)
+                if app.preferences.tableStyle.circuit.isChristmas, cardsAnimate,
+                   !responseInFront, let cue = cardFeedback {
+                    ChristmasWindows().id(cue.id)
+                }
 
                 if isTurningSideways(geometry.size) {
                     Color.clear

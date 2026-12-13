@@ -80,7 +80,7 @@ struct HomeView: View {
                 .accessibilityIdentifier("home.wordmark")
                 if !typeSize.isAccessibilitySize {
                     if style.circuit.isChristmas {
-                        Image("ChristmasSprig").resizable().scaledToFit()
+                        Image(decorative: "ChristmasGarland").resizable().scaledToFit()
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: 68)
                             .layoutPriority(-1).allowsHitTesting(false).accessibilityHidden(true)
                     } else { Spacer() }
@@ -109,8 +109,8 @@ struct HomeView: View {
                         .foregroundStyle(colors.text)
                         HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion || app.preferences.reducedEffects,
                                       fitsCompactWidth: true)
-                            .padding(.top, 7)
-                            .padding(.bottom, style.circuit.isChristmas ? 13 : 0)
+                            .padding(.top, style.circuit.isChristmas ? 35 : 7)
+                            .padding(.bottom, style.circuit.isChristmas ? 33 : 0)
                         HStack {
                             Text("Win within \(turns) turns")
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))

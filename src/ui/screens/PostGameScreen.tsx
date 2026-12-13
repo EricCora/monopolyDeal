@@ -1,3 +1,4 @@
+import { ChristmasScene } from '../christmas/ChristmasScene';
 import { useMemo, useState, type RefObject } from 'react';
 import { formatPropertyColor } from '../../cards/catalog';
 import { boardLanes, cssColor } from '../table/boardModel';
@@ -91,6 +92,7 @@ export function PostGameScreen({
       {celebrate ? <Confetti /> : null}
 
       <header className="postgame-hero">
+        <ChristmasScene surface="results" />
         {defeat ? <span className="postgame-defeat-icon" aria-hidden="true"><Icon name="flag" /></span>
           : <span className="postgame-trophy" aria-hidden="true"><Icon name="trophy" /></span>}
         <h2 id="postgame-title" ref={titleRef} tabIndex={-1}>

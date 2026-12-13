@@ -1,3 +1,4 @@
+import { ChristmasScore } from '../christmas/ChristmasScene';
 import { useEffect, useRef, useState } from 'react';
 import type { WinningPlay } from '../table/winningPlay';
 import { CardView } from './CardView';
@@ -82,6 +83,7 @@ export function WinningPlayReveal({ play, reducedMotion, onFinish }: {
         ) : null}
         <p className="winning-play-result" id="winning-play-result">
           <strong>{play.winner === 'You' ? 'You win!' : `${play.winner} wins!`}</strong>
+          <ChristmasScore count={setCount} goal={play.neededSets} size={22} />
           <span className="winning-play-count" key={setCount} data-set-count={setCount}>
             {wonOnSets ? `${setCount} of ${play.neededSets} sets` : `${setCount} complete ${setCount === 1 ? 'set' : 'sets'}`}
           </span>

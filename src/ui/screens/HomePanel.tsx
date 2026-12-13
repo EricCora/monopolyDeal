@@ -1,3 +1,4 @@
+import { ChristmasScene } from '../christmas/ChristmasScene';
 import { getCardDisplayName } from '../../cards/catalog';
 import { colorLabel } from '../../engine/core';
 import type { HomePanelModel, HomeSeat, HomeTable } from '../../stats/homePanel';
@@ -17,6 +18,7 @@ export function HomePanel({ panel, onPlayDaily, onOpenStats, singleDailyEntry = 
     const names = panel.hand.map((id) => getCardDisplayName(id)).join(', ');
     return (
       <section className="home-felt is-deal" aria-label="Today's deal">
+        <ChristmasScene surface="deal" />
         <Eyebrow title="Today's deal" detail={dayText(panel.day)} />
         <p className="home-felt-title">Your opening hand</p>
         <div className="home-dealt" role="img" aria-label={names}>

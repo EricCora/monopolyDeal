@@ -1,0 +1,62 @@
+{
+  "ChristmasHouses": [
+    "brown_1#1", "brown_1#2", "light_blue_1#1", "light_blue_1#2",
+    "light_blue_1#3", "pink_1#1", "pink_1#2", "pink_1#3",
+    "orange_1#1", "orange_1#2", "orange_1#3", "red_1#1",
+    "red_1#2", "red_1#3", "yellow_1#1", "yellow_1#2"
+  ],
+  "ChristmasLandmarks": [
+    "yellow_1#3", "green_1#1", "green_1#2", "green_1#3",
+    "dark_blue_1#1", "dark_blue_1#2", "railroad_1#1", "railroad_1#2",
+    "railroad_1#3", "railroad_1#4", "utility_1#1", "utility_1#2",
+    "house#1", "hotel#1", "shack#1"
+  ],
+  "ChristmasTreasures": [
+    "wild_blue_green#1", "wild_brown_light_blue#1", "wild_light_blue_railroad#1", "wild_pink_orange#1",
+    "wild_red_yellow#1", "wild_railroad_green#1", "wild_railroad_utility#1", "wild_all#1",
+    "money_1#1", "money_2#1", "money_3#1", "money_4#1",
+    "money_5#1", "money_10#1", "money_15#1"
+  ],
+  "ChristmasKeys": [
+    "rent_color#1", "rent_brown_light_blue#1", "rent_pink_orange#1", "rent_red_yellow#1",
+    "rent_green_dark_blue#1", "rent_railroad_utility#1", "rent_any_color#1", "double_rent#1",
+    "double_rent_brown_light_blue#1", "double_rent_pink_orange#1", "double_rent_red_yellow#1", "double_rent_green_dark_blue#1",
+    "double_rent_railroad_utility#1", "double_rent_any_color#1", "pass_go#1", "pass_go_go_go#1"
+  ],
+  "ChristmasActions": [
+    "debt_collector#1", "its_my_birthday#1", "sly_deal#1", "forced_deal#1",
+    "deal_breaker#1", "just_say_no#1", "forced_debt#1", "go_again#1",
+    "heist#1", "market_crash#1", "repossession#1", "super_sly_deal#1",
+    "tax_collector#1", "tough_luck#1", "unfair_trade#1", "yoink#1"
+  ],
+  "ChristmasCoins": [
+    "money_1#2", "money_1#3", "money_1#4", "money_1#5",
+    "money_1#6", "money_2#2", "money_2#3", "money_2#4",
+    "money_2#5", "money_3#2", "money_3#3", "money_4#2",
+    "money_4#3", "money_5#2", "wild_pink_orange#2", "wild_red_yellow#2"
+  ],
+  "ChristmasSleighs": [
+    "wild_all#2", "pass_go#2", "pass_go#3", "pass_go#4",
+    "pass_go#5", "pass_go#6", "pass_go#7", "pass_go#8",
+    "pass_go#9", "pass_go#10", "pass_go_go_go#2", "pass_go_go_go#3",
+    "pass_go_go_go#4", "house#2", "house#3", "hotel#2"
+  ],
+  "ChristmasRents": [
+    "rent_color#2", "rent_color#3", "rent_brown_light_blue#2", "rent_pink_orange#2",
+    "rent_red_yellow#2", "rent_green_dark_blue#2", "rent_railroad_utility#2", "double_rent#2",
+    "rent_any_color#2", "rent_any_color#3", "double_rent_any_color#2", "double_rent_any_color#3",
+    "shack#2", "shack#3", "debt_collector#2", "debt_collector#3"
+  ],
+  "ChristmasDeals": [
+    "its_my_birthday#2", "its_my_birthday#3", "sly_deal#2", "sly_deal#3",
+    "forced_deal#2", "forced_deal#3", "deal_breaker#2", "deal_breaker#3",
+    "just_say_no#2", "just_say_no#3", "just_say_no#4", "just_say_no#5",
+    "forced_debt#2", "forced_debt#3", "go_again#2", "go_again#3"
+  ],
+  "ChristmasNoMercy": [
+    "heist#2", "heist#3", "market_crash#2", "market_crash#3",
+    "repossession#2", "super_sly_deal#2", "super_sly_deal#3", "tax_collector#2",
+    "tough_luck#2", "tough_luck#3", "unfair_trade#2", "yoink#2",
+    "yoink#3"
+  ]
+}
