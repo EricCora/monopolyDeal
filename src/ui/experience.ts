@@ -4,6 +4,7 @@ export const TABLE_STYLE_OPTIONS = [
   { value: 'carbon', label: 'Carbon' },
   { value: 'harbor', label: 'Harbor' },
   { value: 'christmas', label: 'Christmas' },
+  { value: 'christmas_pink', label: 'Pink Christmas' },
   { value: 'premium_tabletop', label: 'Premium Tabletop' },
   { value: 'classic_green', label: 'Classic Felt' },
   { value: 'neon_arcade', label: 'Neon Arcade' },

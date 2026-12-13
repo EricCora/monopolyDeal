@@ -178,7 +178,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
             let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             shape.fill(LinearGradient(colors: app.preferences.tableStyle.feltColors, startPoint: .bottomLeading, endPoint: .topTrailing))
                 .overlay(alignment: .bottomTrailing) {
-                    Image(app.preferences.tableStyle == .christmas ? "ChristmasVillage" : "ExchangeSkyline").resizable().scaledToFit()
+                    Image(app.preferences.tableStyle.circuit.isChristmas ? "ChristmasVillage" : "ExchangeSkyline").resizable().scaledToFit()
                         .frame(maxWidth: 320, maxHeight: 80)
                         .opacity(0.13)
                         .accessibilityHidden(true)

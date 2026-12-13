@@ -171,7 +171,7 @@ struct CircuitAppearance: View {
                             .overlay {
                                 if selected {
                                     Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
-                                } else if style == .christmas {
+                                } else if style.circuit.isChristmas {
                                     Image(systemName: "snowflake").font(.headline).foregroundStyle(style.accent)
                                 }
                             }

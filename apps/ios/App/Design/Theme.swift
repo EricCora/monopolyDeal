@@ -63,6 +63,12 @@ struct CircuitPalette {
         text: Color(hex: 0xFFF7E4), secondary: Color(hex: 0xD0E4D8),
         accent: Color(hex: 0xFFDA86), caution: Color(hex: 0xFFB5A2), isChristmas: true
     )
+    static let christmasPink = Self(
+        background: Color(hex: 0x43233C), night: Color(hex: 0x281627),
+        seat: Color(hex: 0x552B50), field: Color(hex: 0x663755), highlight: Color(hex: 0x80456B),
+        text: Color(hex: 0xFFF2F8), secondary: Color(hex: 0xEED1E3),
+        accent: Color(hex: 0xFFC0E1), caution: Color(hex: 0xFFE0A5), isChristmas: true
+    )
     static let harbor = Self(
         background: Color(hex: 0x112C38), night: Color(hex: 0x08171E),
         seat: Color(hex: 0x173B48), field: Color(hex: 0x1A4D57), highlight: Color(hex: 0x215E66),
@@ -83,6 +89,7 @@ extension TableTheme {
         case .carbon: return .carbon
         case .harbor: return .harbor
         case .christmas: return .christmas
+        case .christmas_pink: return .christmasPink
         default:
             let colors = feltColors
             return CircuitPalette(background: colors[1], night: colors[2], seat: colors[1], field: colors[0],
@@ -94,7 +101,7 @@ extension TableTheme {
     /// Nine colors for a 3x3 mesh, top-left to bottom-right.
     var meshColors: [Color] {
         switch self {
-        case .carbon, .harbor, .christmas:
+        case .carbon, .harbor, .christmas, .christmas_pink:
             [circuit.background, circuit.seat, circuit.background,
              circuit.background, circuit.field, circuit.background,
              circuit.night, circuit.night, circuit.night]
@@ -140,7 +147,7 @@ extension TableTheme {
     /// The poker table's felt, lightest in the middle.
     var feltColors: [Color] {
         switch self {
-        case .carbon, .harbor, .christmas: [circuit.highlight, circuit.seat, circuit.night]
+        case .carbon, .harbor, .christmas, .christmas_pink: [circuit.highlight, circuit.seat, circuit.night]
         case .premium_tabletop: [Color(hex: 0x167677), Color(hex: 0x10545D), Color(hex: 0x0A3748)]
         case .classic_green: [Color(hex: 0x2E7A50), Color(hex: 0x1E5A3A), Color(hex: 0x123D27)]
         case .neon_arcade: [Color(hex: 0x3B1A78), Color(hex: 0x2A115A), Color(hex: 0x170A38)]
@@ -152,7 +159,7 @@ extension TableTheme {
 
     var accent: Color {
         switch self {
-        case .carbon, .harbor, .christmas: circuit.accent
+        case .carbon, .harbor, .christmas, .christmas_pink: circuit.accent
         case .premium_tabletop: Palette.gold
         case .classic_green: Color(hex: 0xF4E3A1)
         case .neon_arcade: Color(hex: 0x4DE3FF)
@@ -185,7 +192,7 @@ struct TableBackground: View {
                 .opacity(style == .neon_arcade || style == .midnight_vault ? 0.05 : 0.055)
                 .blendMode(.overlay)
             RadialGradient(colors: [.clear, .black.opacity(0.45)], center: .center, startRadius: 180, endRadius: 720)
-            if style == .christmas {
+            if style.circuit.isChristmas {
                 if contrast == .increased { Color.black.opacity(0.55) }
                 ChristmasSky(playing: playing)
             }
@@ -254,8 +261,8 @@ private struct DealGlass<S: InsettableShape>: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let christmas = app?.preferences.tableStyle == .christmas
-        let panel = christmas ? CircuitPalette.christmas.seat : Palette.solidPanel
+        let palette = app?.preferences.tableStyle.circuit
+        let panel = palette.flatMap { $0.isChristmas ? $0.seat : nil } ?? Palette.solidPanel
         if reduceTransparency || contrast == .increased {
             content
                 .background {

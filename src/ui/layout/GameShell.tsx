@@ -25,7 +25,7 @@ export function GameShell({
       data-still={reducedMotion || undefined}
       className={`game-shell text-scale-${textScale} table-style-${tableStyle.replace('_', '-')} card-back-${cardBack.replace('_', '-')} ${highContrast ? 'is-high-contrast' : ''} ${screenClassName ?? ''}`}
     >
-      {tableStyle === 'christmas' && !highContrast && (
+      {(tableStyle === 'christmas' || tableStyle === 'christmas_pink') && !highContrast && (
         <div className="christmas-sky" aria-hidden="true">
           <div className="christmas-snow" />
           <div className="christmas-lights" />

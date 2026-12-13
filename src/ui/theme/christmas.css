@@ -1,10 +1,10 @@
 /* Christmas Express. These assets are the very same vector files used by the
    native app. The decorative layers never receive input or change table layout. */
-.table-style-christmas {
+:is(.table-style-christmas, .table-style-christmas-pink) {
   --swatch: url('../../../apps/ios/App/Assets.xcassets/ChristmasVillage.imageset/ChristmasVillage.svg') center bottom / 100% auto no-repeat,
             linear-gradient(#072834, #226153);
 }
-.game-shell.table-style-christmas {
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink) {
   --felt-0: #236056; --felt-1: #143d39; --felt-2: #061d20;
   --mat: #174e45; --room: #0a302e; --type-main: #fff7e4; --type-note: #d0e4d8;
   --accent: #ffda86; --signal: #ffb5a2;
@@ -15,9 +15,9 @@
   --holiday-wrap: url('../../../apps/ios/App/Assets.xcassets/ChristmasRibbon.imageset/ChristmasRibbon.svg');
   --wall: radial-gradient(ellipse at 55% 20%, #17473d, transparent 63%), linear-gradient(145deg, var(--background), var(--night));
 }
-.table-style-christmas.game-shell::before { background: var(--wall); }
-.table-style-christmas.game-shell::after { opacity: .26; }
-.table-style-christmas .christmas-sky {
+:is(.table-style-christmas, .table-style-christmas-pink).game-shell::before { background: var(--wall); }
+:is(.table-style-christmas, .table-style-christmas-pink).game-shell::after { opacity: .26; }
+:is(.table-style-christmas, .table-style-christmas-pink) .christmas-sky {
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -48,23 +48,23 @@
   background-size: 273px 173px;
 }
 .christmas-snow::before { opacity: .65; inset: 0 0 -173px 42px; background-position: 82px 106px; }
-.table-style-christmas:has(.game-table-screen) .christmas-snow {
+:is(.table-style-christmas, .table-style-christmas-pink):has(.game-table-screen) .christmas-snow {
   mask-image: linear-gradient(90deg, black, transparent 7% 93%, black);
 }
-.table-style-christmas:has(.game-table-screen) .christmas-lights { top: -4px; }
-.game-shell.table-style-christmas .club-table { background: transparent; }
-.game-shell.table-style-christmas .club-table .table-main::before {
+:is(.table-style-christmas, .table-style-christmas-pink):has(.game-table-screen) .christmas-lights { top: -4px; }
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink) .club-table { background: transparent; }
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink) .club-table .table-main::before {
   background: linear-gradient(#0c473dcc,#0c473dc9), var(--holiday-village) right bottom / min(78%, 440px) auto no-repeat, var(--mat-gradient);
   border-color: #ffda8680;
 }
-.table-style-christmas .card-view.card-back {
+:is(.table-style-christmas, .table-style-christmas-pink) .card-view.card-back {
   background:
     var(--holiday-wrap) center / 100% 100% no-repeat,
     repeating-linear-gradient(45deg, #fff2 0 0.5px, transparent 0.5px calc(var(--u) * 10)),
     linear-gradient(135deg, var(--back-a, #c42b35), var(--back-b, #8e1721));
 }
-.table-style-christmas .card-view.card-back .card-back-frame { border-color: #ffdd90a8; }
-.table-style-christmas .circuit-brand::before {
+:is(.table-style-christmas, .table-style-christmas-pink) .card-view.card-back .card-back-frame { border-color: #ffdd90a8; }
+:is(.table-style-christmas, .table-style-christmas-pink) .circuit-brand::before {
   content: '';
   order: 1;
   flex: 1 1 0;
@@ -73,33 +73,33 @@
   background: var(--holiday-sprig) center / contain no-repeat;
   pointer-events: none;
 }
-.table-style-christmas .home-screen .circuit-brand button {
+:is(.table-style-christmas, .table-style-christmas-pink) .home-screen .circuit-brand button {
   order: 2;
   background: #7f2639;
   border-color: #eec77d7a;
   color: #ffe3aa;
 }
-.table-style-christmas .circuit-brand .home-wordmark strong { text-shadow: 0 3px #a63447; }
-.table-style-christmas .home-screen .home-felt {
+:is(.table-style-christmas, .table-style-christmas-pink) .circuit-brand .home-wordmark strong { text-shadow: 0 3px #a63447; }
+:is(.table-style-christmas, .table-style-christmas-pink) .home-screen .home-felt {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   box-shadow: inset 0 0 0 1px #ffda8680, inset 0 0 0 5px #11342a52, 0 12px 24px #00171566;
 }
-.table-style-christmas .home-screen .home-felt.is-deal {
+:is(.table-style-christmas, .table-style-christmas-pink) .home-screen .home-felt.is-deal {
   --tracks: 65px;
   background: var(--holiday-village) center bottom var(--tracks) / 100% auto no-repeat,
     linear-gradient(#092c37, #16504b 64%, #0e3832);
 }
-.table-style-christmas .home-screen .home-felt.is-deal .home-dealt { margin-bottom: 22px; }
-.table-style-christmas .postgame-hero,
-.table-style-christmas .club-try { position: relative; isolation: isolate; overflow: hidden; --tracks: 0px; }
-.table-style-christmas .postgame-hero::before {
+:is(.table-style-christmas, .table-style-christmas-pink) .home-screen .home-felt.is-deal .home-dealt { margin-bottom: 22px; }
+:is(.table-style-christmas, .table-style-christmas-pink) .postgame-hero,
+:is(.table-style-christmas, .table-style-christmas-pink) .club-try { position: relative; isolation: isolate; overflow: hidden; --tracks: 0px; }
+:is(.table-style-christmas, .table-style-christmas-pink) .postgame-hero::before {
   content: '';
   background: var(--holiday-village) center bottom / 100% auto no-repeat;
   opacity: .34;
 }
-.table-style-christmas :is(.home-felt.is-deal, .club-try, .postgame-hero)::after {
+:is(.table-style-christmas, .table-style-christmas-pink) :is(.home-felt.is-deal, .club-try, .postgame-hero)::after {
   content: '';
   position: absolute;
   width: 26%;
@@ -111,47 +111,47 @@
   transform: translateX(45%);
   z-index: -1;
 }
-.table-style-christmas .club-try { background: var(--swatch); }
-.table-style-christmas .final-play-panel, .table-style-christmas .final-play-seat {
+:is(.table-style-christmas, .table-style-christmas-pink) .club-try { background: var(--swatch); }
+:is(.table-style-christmas, .table-style-christmas-pink) .final-play-panel, :is(.table-style-christmas, .table-style-christmas-pink) .final-play-seat {
   background: var(--surface);
   border-color: var(--glass-edge);
   color: var(--foreground);
 }
-.table-style-christmas .final-play-seat { background: var(--night); }
-.table-style-christmas .final-play-seat p { color: var(--muted); }
-.table-style-christmas .final-play-caption { color: var(--accent); }
-.table-style-christmas .home-list .home-row { border-color: var(--glass-edge); }
-.game-shell.table-style-christmas :is(.panel.club-settings, .panel.club-online) { background: transparent; }
-.game-shell.table-style-christmas :is(.panel.club-settings, .panel.club-online) .menu-nav {
+:is(.table-style-christmas, .table-style-christmas-pink) .final-play-seat { background: var(--night); }
+:is(.table-style-christmas, .table-style-christmas-pink) .final-play-seat p { color: var(--muted); }
+:is(.table-style-christmas, .table-style-christmas-pink) .final-play-caption { color: var(--accent); }
+:is(.table-style-christmas, .table-style-christmas-pink) .home-list .home-row { border-color: var(--glass-edge); }
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink) :is(.panel.club-settings, .panel.club-online) { background: transparent; }
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink) :is(.panel.club-settings, .panel.club-online) .menu-nav {
   background: transparent;
   border-color: var(--glass-edge);
 }
-.game-shell.table-style-christmas .match-settings-dialog:has(.club-settings) { background: var(--wall); }
-.table-style-christmas .club-ticket,
-.table-style-christmas .friends-entry .multiplayer-entry-card {
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink) .match-settings-dialog:has(.club-settings) { background: var(--wall); }
+:is(.table-style-christmas, .table-style-christmas-pink) .club-ticket,
+:is(.table-style-christmas, .table-style-christmas-pink) .friends-entry .multiplayer-entry-card {
   background: linear-gradient(#0e3d36dd, #0e3d36dd), var(--holiday-village) center bottom / 100% auto no-repeat, var(--mat-gradient);
 }
-.table-style-christmas .club-ticket, .table-style-christmas .home-screen .home-felt:not(.is-deal) {
+:is(.table-style-christmas, .table-style-christmas-pink) .club-ticket, :is(.table-style-christmas, .table-style-christmas-pink) .home-screen .home-felt:not(.is-deal) {
   outline: 1px dashed #ffda8666;
   outline-offset: -6px;
 }
 
-/* Nine swatches now form a full three-by-three tray rather than an orphan. */
-.club-tiles { grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: auto repeat(3,1fr) auto; }
+/* Allow the tenth swatch without collapsing its row. */
+.club-tiles { grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: auto repeat(4,1fr) auto; }
 @media (max-height: 520px) {
   .club-tiles { gap: 6px; }
   .club-tiles button { gap: 3px; }
-  .table-style-christmas .home-screen .home-felt.is-deal { --tracks: 60px; }
+  :is(.table-style-christmas, .table-style-christmas-pink) .home-screen .home-felt.is-deal { --tracks: 60px; }
 }
 @media (min-height: 610px) and (min-width: 700px) {
-  .table-style-christmas .home-screen .home-felt.is-deal { --tracks: 84px; }
-  .table-style-christmas .home-screen .home-felt.is-deal .home-dealt { margin-bottom: 43px; }
+  :is(.table-style-christmas, .table-style-christmas-pink) .home-screen .home-felt.is-deal { --tracks: 84px; }
+  :is(.table-style-christmas, .table-style-christmas-pink) .home-screen .home-felt.is-deal .home-dealt { margin-bottom: 43px; }
 }
 @media (max-width: 680px) {
   .club-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: auto repeat(5,1fr) auto; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .game-shell.table-style-christmas:not([data-still],.is-high-contrast) {
+  .game-shell:is(.table-style-christmas, .table-style-christmas-pink):not([data-still],.is-high-contrast) {
     .christmas-snow { animation: christmas-drift 12s linear infinite; }
     .christmas-snow::before { animation: christmas-drift 9s linear infinite; }
     .christmas-lights { animation: christmas-glow 2.8s ease-in-out infinite alternate; }
@@ -161,12 +161,39 @@
 @keyframes christmas-drift { from { transform: translate3d(-6px,0,0); } to { transform: translate3d(-6px,173px,0); } }
 @keyframes christmas-glow { from { opacity: .63; } to { opacity: 1; } }
 @keyframes christmas-express { from { transform: translateX(-100%); } to { transform: translateX(385%); } }
-.game-shell.table-style-christmas.is-high-contrast {
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink).is-high-contrast {
   --holiday-sprig: none; --holiday-village: none; --holiday-train: none; --holiday-wrap: none;
   --wall: black; --accent: #ffdf62; --glass-edge: white; --swatch: black;
 }
-.game-shell.table-style-christmas.is-high-contrast :is(.club-try, .home-felt, .club-table .table-main::before, .club-ticket, .circuit-brand button) {
+.game-shell:is(.table-style-christmas, .table-style-christmas-pink).is-high-contrast :is(.club-try, .home-felt, .club-table .table-main::before, .club-ticket, .circuit-brand button) {
   background: black;
   color: white;
   border-color: white;
 }
+
+/* Candy-pink winter palette. Keep the traditional art and all motion rules. */
+.table-style-christmas-pink {
+  --swatch: url('../../../apps/ios/App/Assets.xcassets/ChristmasVillage.imageset/ChristmasVillage.svg') center bottom / 100% auto no-repeat,
+            linear-gradient(#3d183c, #8b426d);
+}
+.game-shell.table-style-christmas-pink:not(.is-high-contrast) {
+  --felt-0: #80456b; --felt-1: #552b50; --felt-2: #281627;
+  --mat: #663755; --room: #43233c; --type-main: #fff2f8; --type-note: #eed1e3;
+  --accent: #ffc0e1; --signal: #ffe0a5;
+  --glass-edge: #ffc0e155;
+  --wall: radial-gradient(ellipse at 55% 20%, #703558, transparent 67%), linear-gradient(145deg, #422038, #281627);
+}
+.table-style-christmas-pink:not(.is-high-contrast) .home-screen .circuit-brand button {
+  background: #743656; border-color: #ffc0e17a; color: #ffe0f0;
+}
+.table-style-christmas-pink:not(.is-high-contrast) .circuit-brand .home-wordmark strong { text-shadow: 0 3px #a63b77; }
+.table-style-christmas-pink:not(.is-high-contrast) .home-screen .home-felt.is-deal {
+  background: var(--holiday-village) center bottom var(--tracks) / 100% auto no-repeat,
+    linear-gradient(#3d183c, #733758 64%, #49213e);
+}
+.game-shell.table-style-christmas-pink:not(.is-high-contrast) .club-table .table-main::before,
+.table-style-christmas-pink:not(.is-high-contrast) :is(.club-ticket,.friends-entry .multiplayer-entry-card) {
+  background: linear-gradient(#532746d9,#532746d9), var(--holiday-village) right bottom / min(78%, 440px) auto no-repeat, var(--mat-gradient);
+  border-color: var(--glass-edge);
+}
+.table-style-christmas-pink:not(.is-high-contrast) .christmas-lights { filter: hue-rotate(290deg); }

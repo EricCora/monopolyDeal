@@ -26,7 +26,7 @@ struct HomeView: View {
                         if wide {
                             HStack(spacing: 24) {
                                 VStack(spacing: 10) {
-                                    HomeWordmark(accent: style.accent, compact: geometry.size.height < 550, christmas: style == .christmas)
+                                    HomeWordmark(accent: style.accent, compact: geometry.size.height < 550, christmas: style.circuit.isChristmas)
                                     playButtons
                                     resumeRoomRow
                                     modeList(panel)
@@ -79,7 +79,7 @@ struct HomeView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("home.wordmark")
                 if !typeSize.isAccessibilitySize {
-                    if style == .christmas {
+                    if style.circuit.isChristmas {
                         Image("ChristmasSprig").resizable().scaledToFit()
                             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: 68)
                             .layoutPriority(-1).allowsHitTesting(false).accessibilityHidden(true)
@@ -87,12 +87,12 @@ struct HomeView: View {
                 }
                 Button { app.path.append(.settings) } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: style == .christmas ? "snowflake" : "paintpalette.fill")
+                        Image(systemName: style.circuit.isChristmas ? "snowflake" : "paintpalette.fill")
                         Text(style.label).font(.system(.footnote, design: .rounded, weight: .bold))
                     }
                     .foregroundStyle(colors.accent)
                     .padding(.horizontal, 14).frame(minHeight: 44)
-                    .background(style == .christmas ? Color(hex: 0x7F2639) : colors.seat, in: Capsule())
+                    .background(style.circuit.isChristmas ? Color(hex: style == .christmas_pink ? 0x743656 : 0x7F2639) : colors.seat, in: Capsule())
                 }
                 .accessibilityLabel("Table appearance: \(style.label)")
                 .accessibilityIdentifier("home.appearance")
@@ -110,7 +110,7 @@ struct HomeView: View {
                         HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion || app.preferences.reducedEffects,
                                       fitsCompactWidth: true)
                             .padding(.top, 7)
-                            .padding(.bottom, style == .christmas ? 13 : 0)
+                            .padding(.bottom, style.circuit.isChristmas ? 13 : 0)
                         HStack {
                             Text("Win within \(turns) turns")
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
