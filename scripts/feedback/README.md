@@ -24,7 +24,7 @@ flowchart LR
   3. The oldest new report.
 
   Each report gets a worktree in `~/Developer/monopolyDeal-feedback-work/` and a headless `claude -p --permission-mode auto` session. The watcher, not Claude, runs the checks, rebases, and pushes to `master`:
-  - **The checks a change needs,** chosen by the watcher's own copy of `npm run verify` (`scripts/verify/run.mjs`; the fix doesn't choose its own checks): `quality`, DealKit for rules, multiplayer and saves, the UI tests that reach the changed code plus a smoke set on iPhone, and the smoke set (plus any changed or iPad-only reached test) on iPad. Each failure is retried once inside the same run (a pass that needed it is recorded as flaky), then compared with `master`'s recorded results, so a test that is already broken can't stop every fix. When the session already ran `npm run verify` on the same commit (and nothing else changed: base, rules, Xcode), that pass is reused. `docs/verification.md` has the tiers and timings.
+  - The watcher's own copy of [the verification gate](../../docs/verification.md) selects and runs the checks. It reuses matching committed passes. A regression named in a report must pass on the affected device even if the same test fails on `master`.
   - A refusal if the branch commits anything under `.feedback/`.
 
   A failed check goes back to the same session, at most three times.
