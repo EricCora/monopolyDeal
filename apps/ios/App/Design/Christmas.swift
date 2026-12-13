@@ -98,10 +98,11 @@ struct ChristmasSky: View {
 struct ChristmasMat: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let bottomInset: CGFloat
+    var pink = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            LinearGradient(colors: [Color(hex: 0x092C37), Color(hex: 0x16504B), Color(hex: 0x0E3832)],
+            LinearGradient(colors: (pink ? [0x3D183C, 0x733758, 0x49213E] : [0x092C37, 0x16504B, 0x0E3832]).map { Color(hex: $0) },
                            startPoint: .top, endPoint: .bottom)
             if contrast != .increased {
                 ChristmasVillage()

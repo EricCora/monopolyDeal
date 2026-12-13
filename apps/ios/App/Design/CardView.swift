@@ -487,7 +487,7 @@ struct CardBack: View {
                 }
                 context.stroke(pattern, with: .color(.white.opacity(0.14)), lineWidth: s(1))
             }
-            if app?.preferences.tableStyle == .christmas {
+            if app?.preferences.tableStyle.circuit.isChristmas == true {
                 Image("ChristmasRibbon").resizable().allowsHitTesting(false).accessibilityHidden(true)
             }
             Circle().fill(colors[1]).overlay(Circle().stroke(edge, lineWidth: s(1.5)))

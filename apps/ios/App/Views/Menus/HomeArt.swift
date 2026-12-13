@@ -58,8 +58,8 @@ struct HomePanelView: View {
         .padding(12)
         .frame(maxWidth: .infinity)
         .background {
-            if style == .christmas, case .deal = panel {
-                ChristmasMat(bottomInset: 61).clipShape(RoundedRectangle(cornerRadius: 20))
+            if style.circuit.isChristmas, case .deal = panel {
+                ChristmasMat(bottomInset: 61, pink: style == .christmas_pink).clipShape(RoundedRectangle(cornerRadius: 20))
             }
         }
         .background(
@@ -70,7 +70,7 @@ struct HomePanelView: View {
                 ))
                 .shadow(color: .black.opacity(0.5), radius: 14, y: 10)
         )
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder((style == .christmas ? style.accent : Palette.mint).opacity(0.48), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder((style.circuit.isChristmas ? style.accent : Palette.mint).opacity(0.48), lineWidth: 1))
     }
 
     @ViewBuilder
