@@ -11,9 +11,9 @@ export function parseDiff(diff) {
   const files = new Map();
   let current = null;
   for (const line of diff.split('\n')) {
-    const header = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
+    const header = /^diff --git a\/(.+) b\/\1$/.exec(line);
     if (line.startsWith('diff --git ') && !header) throw Error('Cannot safely read path: ' + line);
-    if (header) { current = { file: header[2], lines: [], deleted: false }; files.set(current.file, current); continue; }
+    if (header) { current = { file: header[1], lines: [], deleted: false }; files.set(current.file, current); continue; }
     if (!current) continue;
     if (line.startsWith('deleted file mode')) current.deleted = true;
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
@@ -79,11 +79,11 @@ export function readSources(cwd) {
   };
 }
 
-/** The changed app files as they were at `base`, to tell new declarations from changed ones. */
+/** The changed app and UI test files as they were at `base`, to tell new declarations from changed ones. */
 export function baseSourcesFor(cwd, base, changes) {
   const out = {};
   for (const { file } of changes) {
-    if (!file.startsWith('apps/ios/App/') || !file.endsWith('.swift')) continue;
+    if (!/^apps\/ios\/(App|AppUITests)\/.*\.swift$/.test(file)) continue;
     if (git(cwd, 'ls-tree', '--name-only', base, '--', file)) out[file] = rawGit(cwd, 'show', `${base}:${file}`);
   }
   return out;

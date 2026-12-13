@@ -66,7 +66,7 @@ try {
 const requiredUi = Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [name, plan.required[kind]]));
 
 // The device that's already booted goes first: a booted simulator saves a minute or two (docs/verification.md).
-const alreadyBooted = plan.ui ? bootedDevice(Object.values(DEVICES)) : null;
+const alreadyBooted = plan.ui && !flag('--plan') ? bootedDevice(Object.values(DEVICES)) : null;
 const deviceTests = Object.entries(plan.ui ?? {}).filter(([, tests]) => tests.length)
   .sort(([a], [b]) => Number(DEVICES[b] === alreadyBooted) - Number(DEVICES[a] === alreadyBooted));
 log(`Verifying ${checkout === process.cwd() ? 'this checkout' : checkout} against ${base.slice(0, 9)}: ${changes.length} changed file(s), tier ${plan.tier}.`);
@@ -142,7 +142,12 @@ function finish(summary) {
   overflow?.finish(summary.ok);
   if (recordable && !summary.route && summary.reused === undefined && !summary.infra && !summary.deferred) {
     const all = readJson('runs.json', {});
-    all[runKey] = { head, base, also: alsoTests, full: flag('--full'), steps: summary.steps?.map(({ name, ok, seconds, tests }) => ({ name, ok, seconds, tests })), ok: summary.ok, plan: planKey, at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky };
+    const steps = summary.steps?.map(({ name, ok, seconds, tests }) => ({ name, ok, seconds, tests }));
+    all[runKey] = {
+      head, base, also: alsoTests, full: flag('--full'), steps, ok: summary.ok, plan: planKey,
+      at: new Date().toISOString(), seconds: summary.seconds, tier: plan.tier, attempt, reason: summary.reason,
+      failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky,
+    };
     // Keep the newest 200.
     writeJson('runs.json', Object.fromEntries(Object.entries(all).sort((a, b) => a[1].at.localeCompare(b[1].at)).slice(-200)));
   }
@@ -160,6 +165,7 @@ function finish(summary) {
 }
 
 if (plan.tier === 'none') finish(result);
+if (plan.preflight === 'native' && !deviceTests.length) fail('Native verification found no runnable UI cases', true);
 
 let release;
 if (needsHeavy && flag('--defer-heavy')) {

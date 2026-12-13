@@ -53,7 +53,7 @@ export function classifyPath(file) {
     // The verification tooling is checked by what it does, not by running every app test (2026-12-06):
     // the selector by replaying master's recent plans; the runner by a fast test and planted failures on
     // each device, which the background run can't do for it (it runs on the same runner code).
-    [/^scripts\/verify\/(select|changes|plan-diff)\.mjs$/, { tier: 'quality', planDiff: true, area: 'the test selector (master\'s recent plans replayed)' }],
+    [/^scripts\/verify\/(select|changes|plan-diff|metrics)\.mjs$/, { tier: 'quality', planDiff: true, area: 'the test selector (master\'s recent plans replayed)' }],
     [/^scripts\/(ios_verify\.mjs|verify\/)/, { tier: 'targeted', dealkit: true, planDiff: true, runner: true, area: 'the verification runner (DealKit, a fast test and planted failures on both devices)' }],
     [/^apps\/ios\/AppUITests\/RunnerSelfTests\.swift$/, { tier: 'targeted', runner: true, dealkit: true, planDiff: true, area: 'runner self-tests' }],
     // Shared rules: the Swift engine must keep matching the TypeScript one, and every game screen plays them.
@@ -73,18 +73,16 @@ export function classifyPath(file) {
     [/^apps\/ios\/App\/.*\.swift$/, { tier: 'targeted', ui: 'impact', area: 'iOS app' }],
     [/^apps\/ios\/(README\.md|.*\.md)$/, { tier: 'quality', area: 'docs' }],
     [/^apps\/ios\//, { tier: 'full', area: 'iOS (unrecognised file)' }],
-    // The web app, its tests and the rest: `quality` builds and tests all of it.
+    // Web entry points, tests and tooling need the full web check.
     [/^src\//, { tier: 'quality', area: 'web app' }],
     [/^(public|packages)\//, { tier: 'quality', area: 'web app' }],
-    [/^(index\.html|vite\.config\.ts|tsconfig[^/]*\.json|eslint\.config\.js|package(-lock)?\.json|vercel\.json|render\.yaml)$/, { tier: 'quality', area: 'web build' }],
+    [/^((?:index|final-play)\.html|vite\.config\.ts|tsconfig[^/]*\.json|eslint\.config\.js|package(-lock)?\.json|vercel\.json|render\.yaml)$/, { tier: 'quality', area: 'web build' }],
     [/^scripts\//, { tier: 'quality', area: 'scripts (tested by quality)' }],
     [/^(docs\/|\.github\/|[^/]+\.md$|\.gitignore$)/, { tier: 'quality', area: 'docs and CI' }],
   ];
   for (const [pattern, rule] of rules) if (pattern.test(file)) return { ...rule };
   return { tier: 'full', area: `unrecognised path ${file}` };
 }
-
-// ---------- Swift source reading (good enough for this codebase's formatting, and tested on it) ----------
 
 /** Only prose in known documentation locations qualifies. An asset can be shared by the web. */
 export const isDoc = file => /^(?:[^/]+|docs\/.+|apps\/ios\/README|packages\/shared\/PROTOCOL_COMPATIBILITY)\.md$/.test(file);
@@ -94,9 +92,11 @@ export function preflightFor(changes) {
   if (!code.length) return changes.length ? 'docs' : 'none';
   // The app and XCTest sources are built by Xcode. DealKit fixtures, online code,
   // packages, assets imported by web CSS and unknown paths keep the web checks.
+  if (code.some(c => classifyPath(c.file).runner)) return 'quality';
   return code.every(c => /^apps\/ios\/(?:App|AppUITests)\/.*\.swift$/.test(c.file)) ? 'native' : 'quality';
 }
 
+// Swift source reading follows the formatting of this codebase.
 const ID_LITERAL = /"([a-z][A-Za-z0-9]*\.(?:[A-Za-z0-9]+|\\\([^)"]*\))(?:\.(?:[A-Za-z0-9]+|\\\([^)"]*\)))*)"/g;
 
 /** Identifier-shaped string literals: "home.seeAll", "hand.\(index)". */
@@ -188,18 +188,41 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
     if (!callers.has(type)) callers.set(type, types.filter(t => t !== type && mentions(t.text, type.name)));
     return callers.get(type);
   };
+  // A private method may only be called inside its type. Follow those calls to
+  // the outward-facing member instead of attributing every use of the type to it.
+  // Fall back to the type on overloads, extensions, cycles or unknown callers.
+  const localCallers = (origin, name, all) => {
+    const text = sources[origin.file];
+    const methods = swiftMembers(text, origin);
+    const start = methods.filter(m => m.name === name);
+    if (start.length !== 1 || !/\bprivate func\b/.test(slice(text, start[0])) || all.some(t => t.name === origin.name)) return [];
+    const follow = (member, path) => {
+      if (path.includes(member) || path.length >= 4 || GENERIC_MEMBERS.has(member.name)) return [];
+      const users = all.filter(t => new RegExp('[.]' + member.name + '(?![A-Za-z0-9_])').test(t.text));
+      const parents = methods.filter(m => m !== member && mentions(slice(text, m), member.name));
+      for (const caller of parents) {
+        const reached = follow(caller, [...path, member]);
+        if (!reached.length) return [];
+        users.push(...reached);
+      }
+      return users;
+    };
+    return follow(start[0], []);
+  };
   const climb = (origin, member) => {
     const from = member ? origin.name + '.' + member : origin.name;
     const all = usersOf(origin);
     const direct = member ? all.filter(t => new RegExp('[.]' + member + '(?![A-Za-z0-9_])').test(t.text)) : [];
+    if (member && !direct.length) direct.push(...localCallers(origin, member, all));
     const queue = [{ type: origin, path: member && !direct.length ? from + ' (through ' + origin.name + ')' : from, depth: 1 }];
     const visited = new Set([origin]);
     let reached = false;
+    const issues = unresolved.length;
     for (const { type, path, depth } of queue) {
       const users = type === origin && direct.length ? direct : usersOf(type);
       // A leaf SwiftUI view never constructed anywhere in the app cannot
       // display a dependency. An edit to the view itself still needs a trace.
-      if (!users.length && type !== origin && /^.*struct \w+: View \{/m.test(type.text)) continue;
+      if (!users.length && type !== origin && type.kind === 'struct' && /^\w* *struct \w+: View \{/m.test(type.text)) continue;
       if (!users.length) { unresolved.push(path + ': no screen uses it'); continue; }
       for (const user of users) {
         if (visited.has(user)) continue;
@@ -213,7 +236,7 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
         } else queue.push({ type: user, path: next, depth: depth + 1 });
       }
     }
-    if (!reached && all.length && !unresolved.length) unresolved.push(from + ': no path to a screen');
+    if (!reached && all.length && issues === unresolved.length) unresolved.push(from + ': no path to a screen');
   };
   for (const { file, lines: changedLines } of changes) {
     const text = sources[file];
@@ -223,6 +246,8 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
     const memberIsNew = (span, member) => Boolean(before && before.types.has(span.name) && !before.members.get(span.name)?.has(member.name));
     if (text === undefined) { unresolved.push(`${file}: not readable`); continue; }
     const spans = swiftTopLevel(text);
+    const members = new Map();
+    const checked = new Set();
     for (const line of lines) {
       const span = spans.find((s) => line >= s.start && line <= s.end);
       if (!span) { // imports or comments above the first declaration: the whole file
@@ -232,9 +257,14 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
       const key = `${file}:${span.start}`;
       const type = types.find((t) => t.file === file && t.start === span.start);
       if (typeIsNew(span)) { if (!seen.has(key)) via.push(`${span.name} is new: traced through the changed code that uses it`); seen.add(key); continue; }
+      if (!members.has(span)) members.set(span, swiftMembers(text, span));
+      const member = members.get(span).find(m => line >= m.start && line <= m.end);
+      // Whole-file changes often touch hundreds of lines in the same ViewBuilder.
+      if (checked.has(member ?? span)) continue;
+      checked.add(member ?? span);
       // Narrow view builders and keep the entire screen for shared state, actions, and body.
       if (type.ids.length) {
-        const part = swiftMembers(text, span).find((m) => line >= m.start && line <= m.end);
+        const part = member;
         const partText = part ? slice(text, part) : '';
         const viewBuilder = part && new RegExp(`\\b(?:var ${part.name}\\s*:|func ${part.name}\\([^\\n]*?\\)\\s*->)\\s*some View\\s*\\{`).test(partText);
         if (viewBuilder && !GENERIC_MEMBERS.has(part.name)) {
@@ -252,9 +282,8 @@ export function impactedIds(sources, changes, { testIds, baseSources } = {}) {
         seen.add(key);
         continue;
       }
-      const down = rendered(type);
+      const down = type.rendered ??= rendered(type);
       if (down.size && !seen.has(`${key}:down`)) { seen.add(`${key}:down`); down.forEach((id) => ids.add(id)); via.push(`${span.name} builds views showing ${down.size} identifiers`); }
-      const member = swiftMembers(text, span).find((m) => line >= m.start && line <= m.end);
       const specific = member && !GENERIC_MEMBERS.has(member.name);
       const name = specific ? member.name : span.name;
       const memberKey = `${key}:${name}`;
@@ -294,7 +323,7 @@ export function indexUiTests(testFiles) {
       const own = new Set([...idLiterals(body), ...matchPatterns(body)]);
       if (/^test/.test(f.name) && f.cls === 'RunnerSelfTests') return;
       if (/^test/.test(f.name) && f.cls) tests[`${f.cls}/${f.name}`] = { file, own, body, line: f.start, end, ids: new Set(), helpers: new Set(), ...onlyOn(body) };
-      else (helpers[f.name] ??= []).push({ file, own, body, line: f.start, end, local: f.local });
+      else (helpers[f.name] ??= []).push({ file, name: f.name, own, body, line: f.start, end, local: f.local });
     });
   }
   const expand = (body, test, depth = 0) => {
@@ -355,13 +384,20 @@ export function testsTouching(index, appIds, prefixes = []) {
     .sort();
 }
 
-/** UI tests whose own lines, or a helper's, changed. A changed helper selects every test in its file. */
-export function testsChanged(index, file, lines) {
+/** Keep every test in the file for a changed helper, plus its cross-file callers.
+ * A brand-new private helper can only have new callers in the same file. */
+export function testsChanged(index, file, lines, before) {
   const inFile = Object.entries(index).filter(([, t]) => t.file === file);
   const hit = inFile.filter(([, t]) => lines.some((l) => l >= t.line && l <= t.end)).map(([n]) => n);
-  const outside = lines.some((l) => !inFile.some(([, t]) => l >= t.line && l <= t.end));
-  if (!outside) return hit.sort();
-  return Object.keys(index).filter(n => index[n].file === file || [...index[n].helpers].some(h => h.file === file && lines.some(l => l >= h.line && l <= h.end))).sort();
+  const outside = lines.filter(l => !inFile.some(([, t]) => l >= t.line && l <= t.end));
+  if (!outside.length) return hit.sort();
+  const callers = Object.entries(index).filter(([, t]) =>
+    [...t.helpers].some(h => h.file === file && outside.some(l => l >= h.line && l <= h.end)));
+  const newHelpers = callers.flatMap(([, t]) => [...t.helpers]).filter(h =>
+    h.file === file && h.local && before !== undefined && !mentions(before, h.name));
+  const onlyAdded = outside.every(l => newHelpers.some(h => l >= h.line && l <= h.end));
+  const local = onlyAdded ? hit : inFile.map(([n]) => n);
+  return [...new Set([...local, ...callers.map(([n]) => n)])].sort();
 }
 
 // A screen map supplements identifier tracing. A layout-only edit may use the
@@ -394,6 +430,23 @@ function withoutLayout(text) {
     .replace(/ViewThatFits\(in: \.horizontal\) \{\n(Text\(\w+(?:\.\w+)*\))\n\1\n\}/g, '$1');
 }
 
+// The install sheet is presented by a UIKit overlay, outside the SwiftUI view
+// graph. Keep the app smoke set and the report suite, including both date orders.
+function installChange(change, text, index) {
+  const { file, lines } = change;
+  if (change.deleted || !text || !lines.length || !file.startsWith('apps/ios/App/Report/')) return false;
+  const tests = ['testALaterInstallEndsTheWaitForAnEarlierRequest', 'testAnEarlierInstallDoesNotEndTheWait'];
+  if (!tests.every(name => index['ReportUITests/' + name])) return false;
+  const spans = swiftTopLevel(text);
+  const members = new Set(['installInFlight', 'refresh', 'requestInstall', 'installProgress', 'covers', 'setPendingInstall']);
+  return lines.every(line => {
+    const span = spans.find(s => s.start <= line && s.end >= line);
+    if (span?.name === 'InstallSheet') return true;
+    if (span?.name !== 'ReportCenter') return false;
+    return swiftMembers(text, span).some(m => members.has(m.name) && m.start <= line && m.end >= line);
+  });
+}
+
 function mappedScreen(change, appSources, baseSources) {
   const { file, lines } = change;
   const before = baseSources?.[file];
@@ -422,7 +475,7 @@ function mappedScreen(change, appSources, baseSources) {
  * }} input
  */
 export function plan({ changes, appSources, uiTestFiles, baseSources }) {
-  const preflight = changes.some(c => classifyPath(c.file).runner) ? 'quality' : preflightFor(changes);
+  const preflight = preflightFor(changes);
   const replay = changes.some(c => /^(?:src\/(?:engine|ai|cards|replay)\/|apps\/ios\/DealKit\/Sources\/(?:DealEngine|DealAI)\/|scripts\/replay_verify\.mjs$)/.test(c.file));
   const index = indexUiTests(uiTestFiles);
   const testIds = [...new Set(Object.values(index).flatMap((t) => [...t.ids]))];
@@ -450,11 +503,16 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
     if (rule.runner) runnerCheck = true;
     if (isDoc(change.file)) { reasons.push(change.file + ': documentation'); continue; }
     reasons.push(`${change.file}: ${rule.area} → ${rule.tier}${rule.dealkit ? ' + DealKit' : ''}`);
-    if (rule.ui === 'impact' && change.file.startsWith('apps/ios/App/')) appChanges.push(change);
+    if (rule.ui === 'impact' && change.file.startsWith('apps/ios/App/')) {
+      if (installChange(change, appSources[change.file], index)) {
+        allTests.filter(t => t.startsWith('ReportUITests/')).forEach(t => mapped.add(t));
+        reasons.push('Install progress is covered by the report suite and smoke checks.');
+      } else appChanges.push(change);
+    }
     if (rule.ui === 'impact' && rule.ids) add(testsTouching(index, [], rule.ids), `${rule.area}`);
     if (rule.ui === 'self') {
       if (change.deleted) { tier = higherTier(tier, 'broad'); reasons.push(`${change.file}: a UI test file was deleted → broad`); continue; }
-      const changedTests = testsChanged(index, change.file, change.lines);
+      const changedTests = testsChanged(index, change.file, change.lines, baseSources?.[change.file]);
       if (!changedTests.length) {
         tier = higherTier(tier, 'broad');
         reasons.push(change.file + ': no UI test owner found → broad');
@@ -470,15 +528,16 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
     smoke = false;
     reasons.push('Only UI tests changed. Run their affected cases on supported devices.');
   }
-  let layout = false;
-  for (const change of appChanges) {
-    const screen = mappedScreen(change, appSources, baseSources);
-    for (const t of screen.tests) if (index[t]) mapped.add(t);
-    if (screen.layout && screen.tests.size === mapped.size && code.length === 1 && !change.deleted) {
-      layout = true;
-      smoke = false;
-      reasons.push('Only mapped layout modifiers changed. Require the screen regressions on each supported device.');
-    }
+  // A regression written with the fix adds its own requirements. It cannot turn
+  // a presentation-only edit into a behavior change or displace any screen test.
+  const screens = appChanges.map(c => mappedScreen(c, appSources, baseSources));
+  for (const screen of screens) for (const t of screen.tests) if (index[t]) mapped.add(t);
+  const layout = appChanges.length > 0 && tier === 'targeted'
+    && code.every(c => !c.deleted && (appChanges.includes(c) || classifyPath(c.file).ui === 'self'))
+    && screens.every(s => s.layout && [...s.tests].every(t => index[t]));
+  if (layout) {
+    smoke = false;
+    reasons.push('Only mapped layout modifiers changed. Require the screen regressions on each supported device.');
   }
   add([...mapped], 'mapped screen regression');
   if (appChanges.length && !layout) {
@@ -515,7 +574,7 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
     ui = { phone: withCheck(ui?.phone), pad: withCheck(ui?.pad) };
     RUNNER_CHECK_TESTS.forEach((t) => { why[t] ??= 'the runner changed: checked on each device'; });
   }
-  if (tier === 'broad' || tier === 'full') reasons.push('Wide selection: ' + reasons.find(r => r.includes('→ ' + tier)));
+  if (tier === 'broad' || tier === 'full') reasons.unshift('Wide selection: ' + reasons.find(r => r.includes('→ ' + tier)).trim());
   const devices = Object.fromEntries(allTests.filter(t => index[t].device).map(t => [t, index[t].device]));
   return { tier, preflight, replay, dealkit, ui, required, devices, why, reasons, smoke: smoke ? smokeHere : [], allTests, planDiff, runnerCheck };
 }

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { changesSince } from './changes.mjs';
-import { isDoc, preflightFor } from './select.mjs';
+import { preflightFor } from './select.mjs';
 
 export function preflightCommand(preflight, checkout, base) {
   if (preflight === 'docs') return ['run', 'verify:docs', '--', checkout, base];
@@ -19,7 +19,7 @@ export function checkDocs(checkout, base) {
   if (preflightFor(changes) !== 'docs') throw Error('Expected a documentation-only diff');
   const errors = [];
   for (const { file, lines, deleted } of changes) {
-    if (!isDoc(file) || deleted) continue;
+    if (deleted) continue;
     const path = join(checkout, file);
     const text = readFileSync(path, 'utf8');
     if (!text.trim() || text.includes('\0')) errors.push(file + ' is empty or binary');
@@ -41,7 +41,7 @@ export function checkDocs(checkout, base) {
     if (fence) errors.push(file + ' unclosed code fence');
   }
   if (errors.length) throw Error(errors.join('\n'));
-  console.log('Documentation checked (' + changes.length + ' files)');
+  console.log('Documentation checked. Changed files: ' + changes.length);
 }
 
 export function ciPreflight(checkout, base) {

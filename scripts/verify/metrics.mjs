@@ -43,9 +43,14 @@ export function compareFailure(record, selected) {
     }
   }
   if (!checks.length) {
-    if (record.reason === 'npm run quality failed') check('web quality', selected.preflight === 'quality', selected.preflight !== 'quality' && requested.preflight === 'quality');
+    const failed = record.steps?.find(s => !s.ok)?.name;
+    if (failed === 'replay') check('replay', selected.replay, requested.replay && !selected.replay);
+    else if (['native', 'docs'].includes(failed)) check(failed, selected.preflight === failed);
+    else if (failed === 'quality' || record.reason === 'npm run quality failed') check('web quality', selected.preflight === 'quality', selected.preflight !== 'quality' && requested.preflight === 'quality');
     else if (record.reason === 'The app or its UI tests did not build') check('app build', Boolean(selected.ui));
-    else check(record.reason ?? 'unknown failure', false);
+    else if (failed?.startsWith('plan diff')) check('plan diff', selected.planDiff);
+    else if (failed?.startsWith('the runner')) check('runner self-test', selected.runnerCheck);
+    else checks.push({ name: record.reason ?? 'no failure detail', unknown: true });
   }
   return checks;
 }
@@ -69,19 +74,26 @@ export function replayFailures(cwd, entries) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const file = join(process.env.MD_VERIFY_STATE ?? join(homedir(), 'Library/Application Support/MonopolyDealVerify'), 'runs.json');
-  const i = process.argv.indexOf('--since');
-  const since = i < 0 ? 0 : Date.parse(process.argv[i + 1]);
-  if (!Number.isFinite(since)) throw Error('Expected --since YYYY-MM-DD or an ISO timestamp');
+  const time = (flag, fallback) => {
+    const i = process.argv.indexOf(flag);
+    if (i < 0) return fallback;
+    const value = Date.parse(process.argv[i + 1]);
+    if (!Number.isFinite(value)) throw Error('Expected ' + flag + ' YYYY-MM-DD or an ISO timestamp');
+    return value;
+  };
+  const since = time('--since', 0), until = time('--until', Infinity);
+  if (until <= since) throw Error('Expected --until later than --since');
   const runs = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-  const entries = Object.entries(runs).filter(([, r]) => Date.parse(r.at) >= since && r.tier !== 'none');
+  const entries = Object.entries(runs).filter(([, r]) => Date.parse(r.at) >= since && Date.parse(r.at) < until && r.tier !== 'none');
   const report = { records: entries.length, tiers: stats(entries.map(([, r]) => r)) };
   if (process.argv.includes('--replay')) {
     report.failures = replayFailures(process.cwd(), entries);
     const checks = report.failures.flatMap(r => r.checks ?? []);
     report.coverage = { checks: checks.length, automatic: checks.filter(c => c.automatic).length,
-      pinnedOnly: checks.filter(c => !c.automatic && c.pinned).length, missed: checks.filter(c => !c.covered).length,
+      pinnedOnly: checks.filter(c => !c.automatic && c.pinned).length, missed: checks.filter(c => c.covered === false).length,
+      unknown: checks.filter(c => c.unknown).length,
       unreadable: report.failures.filter(r => r.error).length };
-    if (report.coverage.missed || report.coverage.unreadable || !checks.length) process.exitCode = 1;
+    if (report.coverage.missed || report.coverage.unknown || report.coverage.unreadable || !checks.length) process.exitCode = 1;
   }
   console.log(JSON.stringify(report, null, 2));
 }

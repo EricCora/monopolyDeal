@@ -43,7 +43,7 @@ function show(cwd, commit, file) {
 export function summarize(plan) {
   const all = plan.allTests?.length ?? 0;
   const preflight = plan.preflight ?? (plan.tier === 'none' ? 'none' : 'quality');
-  const count = (tests) => (tests ? (tests.length === all ? `all ${all}` : String(tests.length)) : '0');
+  const count = (tests) => (tests ? (tests.length === all && plan.allTests.every(t => tests.includes(t)) ? `all ${all}` : String(tests.length)) : '0');
   return {
     tier: plan.tier, preflight, replay: Boolean(plan.replay),
     required: plan.required ?? { phone: [], pad: [] },
@@ -101,7 +101,7 @@ export function compareHistory({ cwd, base, count, oldPlan, newPlan }) {
       continue;
     }
     let before;
-    try { before = summarize(oldPlan(input)); } catch (error) { before = { tier: 'error', dealkit: false, phone: [], pad: [], text: `old rules threw (${error.message})` }; }
+    try { before = summarize(oldPlan(input)); } catch (error) { before = { ...summarize({ tier: 'error' }), text: `old rules threw (${error.message})` }; }
     const issue = problem(input.changes, after);
     if (issue) failed = true;
     rows.push({ sha, subject, before, after, change: difference(before, after), problem: issue });
@@ -116,6 +116,7 @@ async function main() {
   const tools = resolve(import.meta.dirname, '../..');
   const base = git(checkout, 'rev-parse', option('--base') ?? 'origin/master');
   const count = Number(option('--count') ?? 50);
+  if (!Number.isSafeInteger(count) || count < 1) throw Error('Expected a positive number of commits');
   // The base's selector, loaded from git: select.mjs imports nothing, so one file is enough.
   const dir = mkdtempSync(join(tmpdir(), 'plan-diff-'));
   try {
@@ -124,9 +125,16 @@ async function main() {
     const { plan: oldPlan } = await import(pathToFileURL(oldFile).href);
     const { plan: newPlan } = await import(pathToFileURL(join(tools, 'scripts/verify/select.mjs')).href);
     const { rows, failed } = compareHistory({ cwd: checkout, base, count, oldPlan, newPlan });
+    if (!rows.length) throw Error('No comparable commits in history');
     if (option('--json')) writeFileSync(option('--json'), JSON.stringify(rows, null, 2) + '\n');
     const changed = rows.filter((r) => r.change);
     console.log(`Plans for the last ${rows.length} commits on ${base.slice(0, 9)}: ${changed.length} change under the new rules.`);
+    for (const side of ['before', 'after']) {
+      const plans = rows.map(r => r[side]).filter(Boolean);
+      const wide = plans.filter(p => ['broad', 'full'].includes(p.tier)).length;
+      const calls = plans.reduce((sum, p) => sum + p.phone.length + p.pad.length, 0);
+      console.log('  ' + side + ': ' + wide + ' broad/full, ' + calls + ' scheduled simulator cases');
+    }
     for (const r of rows) if (r.change || r.problem) console.log(`  ${r.sha.slice(0, 9)} ${r.subject.slice(0, 60)}\n      ${r.problem ? `PROBLEM: ${r.problem}` : r.change}`);
     console.log(failed ? 'FAIL  plan diff: the new rules broke on a real commit' : 'PASS  plan diff');
     process.exitCode = failed ? 1 : 0;
