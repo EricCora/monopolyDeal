@@ -120,7 +120,7 @@ To run it on an iPhone, select your phone in Xcode and press Run. iOS and browse
 - Nearby play: iPhones close together can play at one table with no internet, over Bluetooth and peer-to-peer Wi-Fi. One phone hosts and runs the rules. This is iOS only, because a browser can't make those connections.
 
 - Rules: `apps/ios/DealKit/Sources/DealEngine` mirrors `src/engine`. `npm run traces:record` records games from the TypeScript engine, and the Swift tests must reproduce them exactly.
-- Verification: `npm run ios:verify` runs the Swift tests, including full matches against a local room server, then builds the app and runs its UI tests.
+- For changes use [the verifier](docs/verification.md). The full iOS suite also runs in the background on `master`.
 - Links: `monopolydeal://join/CODE` opens the app on a room code.
 
 ## Tech Stack
@@ -176,11 +176,12 @@ The installed app opens in its own full-screen window. Local saves and settings 
 - `npm run lint` - run ESLint
 - `npm run test` - run tests once
 - `npm run test:watch` - run tests in watch mode
-- `npm run quality` - run lint + tests + build as one baseline gate
+- `npm run quality` - standalone web checks for troubleshooting, already included where needed by the verifier
 - `npm run tree` - print a trimmed repo tree snapshot
 - `npm run replay:verify` - deterministic replay fingerprint verification (seed + command log)
 - `npm run traces:record` - record games for the Swift engine to match, after a rule or bot change
 - `npm run verify` - run the checks a change needs directly. AgentRunner can share identical work and route waiting iOS checks on already published commits to free public macOS runners. See [verification](docs/verification.md) for local-only checks and evidence.
+- `npm run verify:stats` - summarize local verification time and failures by tier. Add `-- --replay` to check historical failure selection.
 - `npm run ios:verify` - the whole iOS suite: Swift tests, app build and every UI test on iPhone and iPad. `-- --skip-ui` leaves out the simulators
 - `npm run build:turn-api` - bundle the turn-by-turn room function, after server or engine changes
 - `npm run verify:turn-live` - play a short turn-by-turn game against the deployed site
@@ -254,7 +255,7 @@ To reduce regressions during refactors:
 1. Define behavior contracts for impacted flows before code changes.
 2. Add characterization tests when behavior is currently untested.
 3. Keep refactor commits small and phase-based.
-4. Run `npm run test`, `npm run build`, and `npm run lint` before handoff.
+4. Use focused tests while editing and the [single verification gate](docs/verification.md) before handoff.
 5. Update both user docs (`README.md`) and agent docs (`docs/LLM_AGENT_GUIDE.md`) for workflow or UX changes.
 
 ## Persistence

@@ -51,11 +51,7 @@ Preferred commit phases:
 
 ### Step D: Verification Gates
 
-Required before handoff:
-1. `npm run test`
-2. `npm run build`
-3. `npm run lint` (document any pre-existing warnings)
-4. Manual smoke checks for changed UX flows (document exact steps)
+Use the [verification guide](verification.md). Prove the affected contracts with focused tests. Run the change-aware gate once before handoff, or let the watcher do it for a feedback fix. Document exact manual smoke steps for changed UX flows.
 
 ## 3) UI and Visual Regression Guardrails
 
@@ -88,9 +84,8 @@ Use this summary shape:
 - `<risk>` and mitigation
 
 4. Verification:
-- `npm run test`: pass/fail
-- `npm run build`: pass/fail
-- `npm run lint`: pass/fail (+ warnings)
+- Selected gate, outcome, warnings and gaps
+- Why broad or full testing was needed, if selected
 - Manual smoke paths executed
 
 ## 6) References

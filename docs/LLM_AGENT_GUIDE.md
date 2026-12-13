@@ -191,7 +191,7 @@ UI layers (steal banners/highlights, draw animation) should prefer `details` and
 
 ## Replay Determinism Gate
 
-- Deterministic replay verifier: `scripts/replay_verify.mjs` (run via `npm run replay:verify`)
+- Deterministic replay verifier: `scripts/replay_verify.mjs` (included by the verifier for rule, bot, card and replay changes)
 - Determinism tests:
   - `src/test/replay.test.ts`
   - `src/test/determinism.test.ts`
@@ -223,15 +223,9 @@ Suggested contract anchors in this repo:
 3. Keep branch slices phase-based with tracker updates after each phase.
 4. Add explicit rollback notes for risky deltas (what to revert first if regression appears).
 
-### C) Regression Gates (must pass before handoff)
+### C) Regression checks before handoff
 
-1. `npm run test`
-2. `npm run build`
-3. `npm run lint` (or document pre-existing warnings)
-4. `npm run replay:verify` for engine/rules-flow changes
-5. Docs sync:
-- user-visible workflow changes reflected in `README.md`
-- agent-facing architecture/workflow changes reflected in this guide
+Follow [the verification guide](verification.md). Use focused tests as you work. Commit and run the selected gate once with any required regression. The feedback watcher owns that last step for its fixes. Update `README.md` for user-visible changes and this guide for architecture or workflow changes.
 
 ### D) UI/Visual Reliability Rule
 
@@ -270,9 +264,7 @@ Use this checklist for feature-milestone commits:
 
 1. Keep each commit cohesive (feature + tests + minimal docs).
 2. Do not mix structural refactors with behavioral changes unless required.
-3. Run and verify:
-- `npm run test`
-- `npm run build`
+3. Report the selected checks, outcomes and remaining gaps from the [verification guide](verification.md).
 4. Confirm invariant safety:
 - Turn phase progression remains valid.
 - Single pending interaction model remains intact.
@@ -302,8 +294,7 @@ Implementation hints:
 - Add tests in: <test files>
 
 Validation:
-- Run npm run test
-- Run npm run build
+- Use focused tests while editing. Follow docs/verification.md for the final gate.
 - Summarize changed behavior + risks
 ```
 

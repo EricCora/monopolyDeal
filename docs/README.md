@@ -7,6 +7,7 @@
 | `README.md` | What the game does, scripts, deployment |
 | `CLAUDE.md` | One-page orientation for Claude Code |
 | `AGENTS.md` | Invariants and working rules for any agent |
+| `docs/verification.md` | Authoritative test selection, required regressions, timings and evidence |
 | `docs/PARALLEL_WORK.md` | Worktrees, ports, shared resources, conflict-prone files |
 | `DECISIONS.md` | Rule and behavior decisions, with reasons. Superseded ones stay, marked |
 | `docs/LLM_AGENT_GUIDE.md` | Deeper architecture map and change playbooks |

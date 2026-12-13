@@ -347,9 +347,8 @@ function verifyAndShip(id, path) {
 
 /**
  * The checks a fix needs, chosen from its change by the watcher's own copy of `npm run verify`
- * (scripts/verify/run.mjs here, not the fix's: a fix doesn't choose its own checks). It runs quality,
- * DealKit and the UI tests that reach the change, reruns failures once, and lets only failures master
- * doesn't share block the fix. When the fix session already ran the same checks on this exact code, it
+ * (scripts/verify/run.mjs here, not the fix's: a fix doesn't choose its own checks). It runs the selected
+ * preflight and native checks. Required regressions must pass even when master also fails. When the fix session already ran the same checks on this exact code, it
  * reuses that result instead of running them again. Returns null, a problem for the session, or { infra }.
  */
 function gate(id, path) {
@@ -361,7 +360,7 @@ function gate(id, path) {
   const tier = /tier (\w+)\./.exec(planned.output)?.[1] ?? 'unknown';
   const what = planned.output.split('\n').find((l) => l.trim().startsWith('→'))?.trim().replace(/^→ /, '') ?? '';
   log(id, `checks: ${tier} (${what})`);
-  setStatus(id, { phase: tier === 'quality' ? 'checks' : 'ios_checks', step: `${tier} checks: ${what}`.slice(0, 160), stepAt: new Date().toISOString() });
+  setStatus(id, { phase: ['docs', 'quality', 'none'].includes(tier) ? 'checks' : 'ios_checks', step: `${tier} checks: ${what}`.slice(0, 160), stepAt: new Date().toISOString() });
   const result = run('node', [verify, '--checkout', path, '--base', BASE, '--defer-heavy', ...alsoArgs], { cwd: path, check: false, timeoutMinutes: config.iosVerifyMinutes, group: true });
   const line = result.output.split('\n').reverse().find((l) => l.startsWith('VERIFY_RESULT '));
   const summary = line ? JSON.parse(line.slice('VERIFY_RESULT '.length)) : null;

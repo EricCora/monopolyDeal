@@ -2,6 +2,14 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-12 | Verify the risk of the whole diff
+
+The [audit and evaluation](docs/verification-evaluation.md) found a one-file seat fix selected every iPhone test and missed the iPad audit that exposed the clipping. Follow [one verification policy](docs/verification.md) in all handoffs. Use a focused check while editing and one final gate, owned by the watcher for feedback fixes. The gate now includes deterministic replay for engine, bot, card and replay changes.
+
+- Documentation gets a prose check. Isolated app and UI-test Swift changes get the test-index checks and their native plan. Cross-language fixtures and shared art keep web quality because the web build reads them. The ordinary CI job follows the portable portion and defaults to web quality and replay when the base is unavailable.
+- Distinguish shared callers from dead ends, trace local helper methods, and select supported devices. A narrowly recognized layout edit gets explicit affected-screen checks. Installation progress uses report tests because its UIKit overlay sits outside the SwiftUI graph. Keep changed cases and reported regressions mandatory. A missing or skipped required result cannot be excused by a baseline failure.
+- Preserve broad and full fallbacks, smoke for behavior changes, Swift conformance and full background testing. The remaining risk is that source tracing can miss an unrelated interaction until a later sweep. Record step timings and failures locally and compare old and new plans before changing the policy. No hosted results are required to run this evaluation.
+
 ## 2026-12-12: Christmas is a table style, not a timed event
 
 The same original village, train and gift ribbon ship in both apps. Keep Carbon
@@ -355,6 +363,8 @@ Both real reports so far (20261118-235940-rno7, 20261127-080654-vpgu) hit the 90
 - **What a session leaves running is stopped before the gate (measured in the vpgu dry run, 2026-11-29):** the session reported "fixed" while its own background `ios:verify` was still running, and the gate's run shared that checkout's room server and build cache, so 17 DealKit tests failed that pass on their own. Now the watcher stops processes in the worktree that started after the session began and have no terminal. A shell or editor someone has open there is left alone; the first version wasn't that narrow and stopped two such shells. The prompt also asks the session to let its checks finish before reporting.
 
 ## 2026-11-29: Checks sized to the change, chosen by `npm run verify`
+
+Partially superseded by the December 6 tiers and December 12 whole-diff policy above.
 - **Decision:** one command, `npm run verify`, decides from the diff what a change needs. `quality` always; DealKit for rules, bots, multiplayer, saves and the room server; the UI tests that reach the changed code, plus a five-test smoke set, on iPhone and iPad; the whole suite on iPhone for rule changes; everything for build settings, the verification tooling and any path the rules don't know. Fix sessions, ordinary sessions and the report watcher's gate all use it. Spec: `docs/specs/2026-11-29-fast-verify.md`; measurements and tiers: `docs/verification.md`.
 - **How UI tests are chosen:** the identifiers a changed view shows (`"saves.inProgress"`), or, for model code and helper views, the screens that use what changed, followed upwards; each UI test is indexed by the identifiers it and its helpers touch. Wholly new code isn't traced (its callers are in the diff). Anything it can't place escalates to the whole suite on iPhone. Checked against both real reports: See All selects its 2 tests plus smoke (6 in all); rearrange players selects the 5 New Game tests, its 2 changed tests and smoke (11).
 - **The gate uses the watcher's own copy of the rules,** not the fix's: a fix doesn't choose its own checks. A change to the rules themselves runs everything.
@@ -473,6 +483,9 @@ Eric disliked the home screen without being able to say why. The review (`docs/u
 The engine stamps the game and every event with the wall clock to the millisecond, so a test that runs the same action twice and compares the states failed whenever the millisecond ticked between them (`DrawPickTests`, 4 of 20 runs). `Engine.pinnedNow` is a task-local time the engine uses when set; tests set it with `Engine.$pinnedNow.withValue`, and being task-local it can't leak into tests running in parallel. The app never sets it, so play still uses the wall clock.
 
 ## 2026-12-06: Checks matched to the kind of change (approved by Eric)
+
+Partially superseded by the December 12 whole-diff policy for web quality, UI selection and required cases.
+
 Spec: `docs/specs/2026-12-06-tiered-verify.md`. Measurements: `docs/verification.md`. This refines the 2026-11-29 tiers; where they differ, this entry wins.
 - **A failed UI test is retried inside the same run** (`-retry-tests-on-failure -test-iterations 2`), not in a second xcodebuild run. A retry no longer pays 2 to 4 min of simulator setup. A pass that needed the retry still counts, but it is printed, kept in the run's record and added to `flaky.json` in the verify state folder, so a flaky test shows up early instead of costing a whole gate.
 - **The verification tooling is checked by what it does.** A selector change runs `quality` and the plan diff: what the base rules and the new ones choose for master's last 50 commits, failing if the new rules throw or give a change no checks. A runner change also runs DealKit, one fast test and two planted failures (`RunnerSelfTests`) on each device. The planted failure must fail after a retry, and the planted flake must come back flaky. It is not the whole suite, because the background run on master can't catch a runner bug: it runs on the same runner code. Before this, 18 of 98 commits ran everything for 57 to 75 min.

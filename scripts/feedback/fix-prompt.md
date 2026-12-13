@@ -20,9 +20,9 @@ Steps:
    - Prefer UI tests that don't depend on gesture timing: they run on iPhone and iPad, and a drag that works on one can fail on the other. Where a gesture matters, also give it a button or an accessibility action, and test through that.
 4. Verify with one command, then report back. You have about 60 minutes in all, and the watcher stops you after that.
    - While you work, run just the UI test you're writing: `npm run verify -- --only <Class/test>` (both devices; add `--device phone` while iterating). `npx vitest run <file>` for web tests.
-   - Commit the fix after your focused checks. The watcher runs `npm run verify` on that exact commit after you report back. It chooses lint, web tests, build, Swift tests and simulator checks based on the change. You can see the plan with `npm run verify -- --plan`.
+   - Commit the fix after your focused checks. The watcher runs `npm run verify` on that exact commit after you report back. It selects the checks described in `docs/verification.md` and requires any reported regression. You can see the plan with `npm run verify -- --plan`.
    - Leave the full verification command to the watcher. Long simulator runs can outlive the fix session's shell. If a check fails, the watcher compares it with the baseline and returns any new failures to you.
-   - Any other heavy command you run yourself (xcodebuild, a simulator) goes under `node ~/.claude/skills/agentrunner/ar.mjs lock heavy -- <command>`, so it never overlaps another session's checks on this Mac. `npm run verify` already takes that lock itself.
+   - Any other heavy command you run yourself (xcodebuild, a simulator) goes under `~/.local/bin/ar lock heavy -- <command>`, so it never overlaps another session's checks on this Mac. `npm run verify` already takes that lock itself.
    - For a visible change, check the real screen once: the iOS simulator, or headless Chrome for web.
    - Commit everything on `{{BRANCH}}` with clear messages. Don't merge, push or switch branches. The watcher does that after checking your work.
 5. Write `{{REPORT_DIR}}/result.json` as your last action, once nothing you started is still running (the watcher stops anything left behind, then runs its checks in this worktree):

@@ -1,9 +1,83 @@
-# Verification: how a change is checked, and what it costs
+# How to verify a change
 
-Measured on Eric's M1 MacBook Pro, 8 GB, Xcode 27 and iOS 27 simulators, 2026-11-29. Spec: `docs/specs/2026-11-29-fast-verify.md`. Decisions: `DECISIONS.md` (2026-11-29).
+This is the project's testing policy. The executable rules live in [select.mjs](../scripts/verify/select.mjs) and [run.mjs](../scripts/verify/run.mjs). See the [December 12 evaluation](verification-evaluation.md) for evidence and limitations.
 
-## In one paragraph
-`npm run verify` reads a change and runs what it needs. A web change gets `quality` (about 40 s). An iOS screen change gets `quality`, then the UI tests that reach the changed code plus a five-test smoke set, on iPhone and then iPad. Rules, multiplayer and saves add DealKit. Rule changes add the whole UI suite on iPhone. Build settings, the verification tooling, and anything the rules can't place get everything. Ordinary sessions and the report watcher's gate use the same command. Report fix sessions run focused checks while editing and hand committed fixes to the watcher. An existing exact pass can still be reused. After a fix ships, the watcher runs the whole suite on `master` in the background, a chunk at a time between reports, and files a report if something newly breaks.
+## One final verification
+
+1. Identify what could break and the check that would expose it. For a bug, commit the failing regression first. While editing, run that case or the closest focused tests. Inspect the affected screen for any visible change.
+2. Preview the whole branch against its merge base with `origin/master`. Include any known regression on its affected device. Check the plan names it. Explain the printed reason for a broad or full plan. If the plan misses a risk, add evidence or expand it.
+3. Commit the change and run **one** final `npm run verify` with any required cases. The feedback watcher runs this step for its own fixes. Report the verdict and remaining gaps. The verifier includes the applicable lint, build, replay, Swift and simulator checks. Avoid repeating them as standalone commands or AgentRunner jobs.
+
+### Focused iterations
+
+Choose the relevant line. An isolated UI run is never saved as a final result.
+
+```sh
+npm run test -- src/test/saved-games-screen.test.tsx
+npm run verify -- --only AccessibilityAuditTests/testTablePassesTheAudit --device pad
+```
+
+### Normal handoff
+
+```sh
+npm run verify -- --plan
+npm run verify
+```
+
+### Handoff with a known failure
+
+For example, use this handoff to require an iPad case even if it already fails on the base. A bare case applies to all supported devices. Multiple cases are comma-separated and `dealkit` adds the Swift package suite.
+
+```sh
+npm run verify -- --plan --also 'iPad Pro 13-inch (M5)|AccessibilityAuditTests/testTablePassesTheAudit'
+npm run verify -- --also 'iPad Pro 13-inch (M5)|AccessibilityAuditTests/testTablePassesTheAudit'
+```
+
+## What the verifier selects
+
+The first check considers **every** path, including untracked files and both sides of a rename. The native checks are additive. One higher-risk file can widen a whole branch.
+
+| Change | First check |
+|---|---|
+| No diff | No verification. Use `--base` to compare a historical revision, or explicitly request a regression. |
+| Markdown only, in the root, `docs/`, iOS and feedback README files or shared protocol guide | Check changed prose for unresolved conflicts and missing local links, check fences and reject empty or binary content. No application run. |
+| Only Swift under `apps/ios/App/` or ordinary `AppUITests/`, optionally with documentation | Focused tests for the selector, real XCTest index and device rules. The native build and selected UI cases follow. |
+| Anything else | `quality` checks the generated API bundle, lint, all TypeScript tests and web build. Shared assets, DealKit fixtures, runner self-tests and mixed web/native diffs stay here. |
+| Engine, bots, cards or replay code | Also run `replay:verify`. Regenerate traces and the API bundle when their inputs change. |
+
+The Linux CI job uses the same first-check policy. It runs replay with full web quality. Missing history defaults to full web checks. The native gate remains a separate responsibility. A Linux pass cannot prove simulator behavior.
+
+| Native risk | Required work |
+|---|---|
+| Only a UI test | Run changed cases on supported devices. Changed existing helpers include their file and detected cross-file callers. A new private helper uses its changed callers. |
+| Mapped layout only | Compare both versions. Only simple presentation modifiers or equivalent duplicate text layouts qualify. Require the mapped cases on supported devices and any changed UI tests. |
+| Other app changes | Reached iPhone tests and smoke on both devices. Add changed tests, mapped cases and reached iPad-only tests on iPad. |
+| Swift package tests and fixtures | DealKit. |
+| Multiplayer, server and shared protocol, Swift save and stats code | DealKit plus the matching UI flows and smoke. |
+| Shared rules or Swift bots | DealKit, smoke, three iPhone game playthroughs and any affected screens. |
+| Broad | Unresolved existing code or deleted app files run every iPhone test, plus iPad smoke, iPad-only, changed and mapped tests. |
+| Full | Build settings, package manifest, unknown paths or explicit `--full` run DealKit and every app test on both devices. |
+| Selector or plan reporting | Web quality and the last 50 first-parent plans under old and new rules. A changed plan is shown for review. A failed selection, an empty plan for a change or an omitted required case fails. |
+| Runner | Also run DealKit and a fast real UI test with two planted failures on each device. The permanent failure and the retry-only pass must both be recognized. |
+
+### How a screen is identified
+
+- The selector follows Swift declarations, members, callers and child views to identifiers touched by UI tests. It follows nested helpers and distinguishes a shared caller from a dead end. The trace is a heuristic based on source formatting. Unknown ownership widens testing.
+- Explicit mappings cover the seat pill, home title and home view, and room roster controls. Installation status lives in a UIKit overlay and gets the report suite plus smoke. Edits to actions or data do not qualify as presentation-only. With missing mappings the normal trace remains in effect.
+- Smoke checks cover menus, hidden hands, save and relaunch, online room creation and tapping a card. The runner retries a failing UI case once in the same invocation and records flaky passes. A required case cannot be absent, skipped or excused by a failure on `master`.
+- The background watcher checks the complete native suite in chunks on `master`. A regression outside the selected tests can surface later. Use `--full` for a risk that truly needs both complete suites. Keep the tests intact.
+
+## Measuring cost and coverage
+
+The local log retains up to 200 results keyed by tree, base, rules and environment. It omits dirty runs, focused iterations, reused results, deferrals and hosted work. A new result can replace an earlier one. Failure counts describe recorded outcomes, including retries and early failures. They cannot measure personal waiting time or prove that a selected test would fail again.
+
+```sh
+npm run verify:stats
+npm run verify:stats -- --since 2026-12-07T08:00:00Z --replay
+node scripts/verify/plan-diff.mjs --base origin/master --count 50 --json /tmp/monopoly-plans.json
+```
+
+The optional failure replay reads historical trees without running historical code. It distinguishes automatically selected cases from explicitly requested ones. It returns nonzero if evidence is missing, unknown, unreadable or empty. Use `--until` for an exclusive timestamp. Inspect misses before changing selection. A recorded stage failure identifies the stage, sometimes without a test name.
 
 ## When the Mac is busy
 
@@ -14,6 +88,21 @@ Run `npm run verify` or `npm run ios:verify` directly. Each command protects its
 - GitHub checks the exact committed tree, requested tests, Xcode build, iOS runtime and device models. The local verifier checks the returned evidence, including runner self-tests and required tests. Public results and logs are visible on GitHub. The workflow uploads no artifacts or build caches. Local result bundles stay on the Mac.
 - A hosted pass can be reused separately for up to 24 hours for the same commit, base, selection, rules and local environment. A cancellation or failed test remains visible. Unavailable capacity or incompatible tools leave the local queue open. After a lost connection the next matching request looks up the original run before trying to run anywhere.
 - `npm run verify -- --plan` is local and never dispatches. A hosted result includes the run link and `route` in the JSON. Exit 75 means deferred. Exit 2 means there was no reliable verdict.
+
+**Verification results can be reused:**
+- A pass is recorded under the tree, the base, the rules (a hash of `scripts/verify`) and the environment (Node for a documentation-only run, otherwise also Xcode, simulator runtime, macOS and Swift). Any change reruns the checks, and uncommitted work is never recorded.
+- The watcher owns final verification and can reuse an exact pass when one already exists. An identical concurrent run in the same checkout waits for the active result. A two-process fixture verified one successful run and one failing run with its normal retry. Both callers got the same verdict.
+- `master`'s per-test results are kept per commit and environment. They come from the background run and from earlier comparisons, so a failure is compared with `master` without running `master` again.
+
+**Sharing the Mac:**
+- With a compatible AgentRunner, standalone `verify`, `ios:verify` and background regression chunks report heavy-lock waits, acquisition and the final verdict to the local Compute Queue. A chunk is not a whole sweep. A busy lock is deferred, not failed; missing proof never earns a pass. Only fixed task tags are passed to the observer. Older installations work unchanged.
+- Simulators and Swift builds take AgentRunner's `heavy` lock. A known live owner can run for over an hour. Work waits for a valid lease, moves to an eligible hosted runner, or explicitly defers. An unreadable installed lock cannot grant permission to run.
+- One of verify's simulators is booted at a time. Verify only shuts down simulators it booted itself; another session's simulator is left alone. Standalone checks shut down their verifier-owned simulator before releasing the heavy lock. Background verification keeps it warm only when the next scheduled chunk uses that same device, for up to 10 minutes (`MD_SIM_KEEP_MINUTES`). AgentRunner's idle reaper timing is unchanged and is the fallback for abandoned jobs.
+- The background run never waits for the lock, steps aside for 10 minutes after any `npm run verify`, and runs only on power without memory pressure.
+
+# Historical benchmarks and demos
+
+The following measurements describe earlier revisions. Use the policy above for current work.
 
 ## Before (the pipeline as handed over)
 Measured 2026-11-29: the full `npm run ios:verify` as handed over (`ff2ab61`, which is `master` plus the watcher fixes), in a new checkout, with nothing else running.
@@ -102,48 +191,6 @@ Measured from this Mac's records, 2026-11-29 to 12-06: 125 Xcode result bundles,
 - Retries: 71 rerun bundles took 239 min. Two whole gates (107 min) failed only on the drag flake.
 - Flaky tests: the lobby drag test failed 34 of 63 runs, local game screens 10 of 47, deleting saves 10 of 38 (including a planted bug), the table audit 3 of 25. Each passed every run after its last fix (7, 3, 3 and 3 runs).
 - Repriced under the new tiers with one model (per-test medians plus 150 s setup a device run), the same recorded gates come to 4.2 h instead of 11.2 h: tooling 4.1 h saved, rules 2.2 h, app changes 0.8 h. This is an estimate, to check against a week of runs under the new rules.
-
-
-## The tiers
-Chosen by `scripts/verify/select.mjs` from the diff against where the branch left `master`. `npm run verify -- --plan` prints the choice and every reason. Revised 2026-12-06 (spec `docs/specs/2026-12-06-tiered-verify.md`, measurements under "Audit of 2026-12-06" below).
-
-| Tier | When | What runs |
-|---|---|---|
-| quality | always | `npm run quality`: lint, 700+ TypeScript tests (engine, fuzz, conformance traces, app, watcher, selector), web build. About 1 min. |
-| quality + plan diff | the selector (`select.mjs`, `changes.mjs`, `plan-diff.mjs`) | `scripts/verify/plan-diff.mjs`: what the base rules and the new ones choose for master's last 50 commits, every changed plan listed. Fails if the new rules throw or give a change no checks. About 30 s. |
-| DealKit | Swift tests and fixtures; also added for rules, bots, saves, multiplayer, the shared protocol and the room server | The Swift package tests on macOS, no simulator: conformance with 1,000 recorded TypeScript games, fuzzing, bots, saves, and online matches against a real room server. About 3 min. |
-| targeted | app screens, UI tests, multiplayer, the room server | iPhone: the UI tests that reach the changed code, and the smoke set. iPad: the smoke set, any UI test changed in the diff, and iPad-only tests the change reaches. |
-| targeted (runner) | `run.mjs`, `ios.mjs`, `regression.mjs`, `ios_verify.mjs` | The plan diff, DealKit, and on each device one fast test plus `RunnerSelfTests`: a planted failure that must fail after its retry, and a planted flake that must come back flaky. |
-| rules | `src/engine`, `DealEngine`, `DealAI` | DealKit; on iPhone the smoke set and the three games played to a winner (Classic, No Mercy, the speed game), plus tests for any screen the change touches; the smoke set on iPad. |
-| broad | deleted app files, existing app code no screen reaches | Every UI test on iPhone; the smoke set and the iPad-only tests on iPad. |
-| full | build settings (`.pbxproj`, `Info.plist`, schemes, `Package.swift`), any path no rule knows | Everything on both devices, and DealKit. |
-
-**Retries and flaky tests:** every UI run passes `-retry-tests-on-failure -test-iterations 2`, so a failure is retried once inside the same run. A test that passed only on its retry counts as a pass. It is printed as flaky, kept in the run's record (`flaky` in `VERIFY_RESULT`), and added to `flaky.json` in the verify state folder (`~/Library/Application Support/MonopolyDealVerify`). The background run records its flakes there too.
-
-**Where iPad coverage went:** the whole suite runs on both devices for every master commit in the background run, so an iPad-only bug that the smoke set misses is found up to one background pass later (one pass took 102 min of work spread over about 9.5 h on 2026-12-06).
-
-**How UI tests are chosen (no list to maintain):**
-- Each UI test is indexed by the screen identifiers it touches (`"home.seeAll"`), including those of the helpers it calls.
-- A change inside a view-building member can use that member's identifiers and the views it builds, two levels down. Changes to the view's body, shared state or actions use the whole view. Only identifiers some test touches count: an SF Symbol name like `"cpu.fill"` looks the same but isn't one.
-- Model code, and views that show nothing a test touches, are traced upwards through the types that use what changed, until something a test touches is found.
-- Code that is new since the base isn't traced, because its callers are in the same diff.
-- Existing code that no screen reaches (the app's root, a service) escalates to broad.
-- A test that skips on one kind of device (`XCTSkipUnless(... == .pad)`, `guard ... == .phone else { throw XCTSkip`) is known as device-only, so it's run where it actually runs.
-- `RunnerSelfTests` aren't app tests. They skip unless the runner sets `TEST_RUNNER_DEAL_RUNNER_SELFTEST`, and only the runner tier picks them.
-- A changed UI test runs itself. A changed helper in a test file runs every test in that file.
-- **Smoke set** (about 2 minutes per device): `testMenusOpen`, `testPassAndPlayHidesHandsUntilRevealed`, `testSavedGameSurvivesRelaunch`, `testCreatesAnOnlineRoom` and `testTappingACardStillOpensItsOptions`. Together they cover launch, every menu, a local turn, a save across relaunch, an online room, and the hand.
-
-**Verification results can be reused:**
-- A pass is recorded under the tree, the base, the rules (a hash of `scripts/verify`) and the environment (Xcode, simulator runtime, macOS, Node, Swift). Any change reruns the checks, and uncommitted work is never recorded.
-- The watcher owns final verification and can reuse an exact pass when one already exists. An identical concurrent run in the same checkout waits for the active result. A two-process fixture verified one successful run and one failing run with its normal retry. Both callers got the same verdict.
-- `master`'s per-test results are kept per commit and environment. They come from the background run and from earlier comparisons, so a failure is compared with `master` without running `master` again.
-
-**Sharing the Mac:**
-- With a compatible AgentRunner, standalone `verify`, `ios:verify` and background regression chunks report heavy-lock waits, acquisition and the final verdict to the local Compute Queue. A chunk is not a whole sweep. A busy lock is deferred, not failed; missing proof never earns a pass. Only fixed task tags are passed to the observer. Older installations work unchanged.
-- Simulators and Swift builds take AgentRunner's `heavy` lock. A known live owner can run for over an hour. Work waits for a valid lease, moves to an eligible hosted runner, or explicitly defers. An unreadable installed lock cannot grant permission to run.
-- One of verify's simulators is booted at a time. Verify only shuts down simulators it booted itself; another session's simulator is left alone. Standalone checks shut down their verifier-owned simulator before releasing the heavy lock. Background verification keeps it warm only when the next scheduled chunk uses that same device, for up to 10 minutes (`MD_SIM_KEEP_MINUTES`). AgentRunner's idle reaper timing is unchanged and is the fallback for abandoned jobs.
-- The background run never waits for the lock, steps aside for 10 minutes after any `npm run verify`, and runs only on power without memory pressure.
-
 
 ## Replays of the two original reports
 The first See All replay used the broader selector. The watcher picked it up about 4 seconds after submission. The fix was committed about 6 minutes after pickup. The session spent about an hour in total, including multiple verification invocations, before handing it to the gate. No reusable result had been saved. The gate selected 22 tests on each device and retried two failures on each. The watcher stopped before publishing a verdict and kept both commits. The abandoned verification process was stopped after capturing its result bundles, so it released the shared lock.

@@ -3,15 +3,17 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-export const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
+const rawGit = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+export const git = (cwd, ...args) => rawGit(cwd, ...args).trim();
 
 /** Parses `git diff -U0` into the changed lines of each file, as numbered in the new version. */
 export function parseDiff(diff) {
   const files = new Map();
   let current = null;
   for (const line of diff.split('\n')) {
-    const header = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
-    if (header) { current = { file: header[2], lines: [], deleted: false }; files.set(current.file, current); continue; }
+    const header = /^diff --git a\/(.+) b\/\1$/.exec(line);
+    if (line.startsWith('diff --git ') && !header) throw Error('Cannot safely read path: ' + line);
+    if (header) { current = { file: header[1], lines: [], deleted: false }; files.set(current.file, current); continue; }
     if (!current) continue;
     if (line.startsWith('deleted file mode')) current.deleted = true;
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
@@ -38,10 +40,16 @@ export function baseOf(cwd, base) {
 /** Folders that are never part of a change: a report's files (.feedback) and AgentRunner's results (.ar). */
 export const notPartOfAChange = (file) => /^\.(feedback|ar)\//.test(file);
 
+/** Keep the deleted path of a rename. Otherwise code moved into docs looks like prose. */
+export function diffBetween(cwd, base, head) {
+  const refs = head ? [base, head] : [base, '--', '.', ':!.feedback', ':!.ar'];
+  return parseDiff(rawGit(cwd, '-c', 'core.quotePath=false', 'diff', '-U0', '--no-renames', '--no-color', '--no-ext-diff', ...refs));
+}
+
 /** Committed and uncommitted changes since `base`, plus untracked files. */
 export function changesSince(cwd, base) {
-  const changes = parseDiff(git(cwd, 'diff', '-U0', '--no-color', '--no-ext-diff', base, '--', '.', ':!.feedback', ':!.ar'));
-  const untracked = git(cwd, 'ls-files', '--others', '--exclude-standard').split('\n').filter((f) => f && !notPartOfAChange(f));
+  const changes = diffBetween(cwd, base);
+  const untracked = rawGit(cwd, 'ls-files', '-z', '--others', '--exclude-standard').split('\0').filter((f) => f && !notPartOfAChange(f));
   for (const file of untracked) {
     const n = readFileSync(join(cwd, file), 'utf8').split('\n').length;
     changes.push({ file, lines: Array.from({ length: n }, (_, i) => i + 1), deleted: false });
@@ -71,12 +79,12 @@ export function readSources(cwd) {
   };
 }
 
-/** The changed app files as they were at `base`, to tell new declarations from changed ones. */
+/** The changed app and UI test files as they were at `base`, to tell new declarations from changed ones. */
 export function baseSourcesFor(cwd, base, changes) {
   const out = {};
   for (const { file } of changes) {
-    if (!file.startsWith('apps/ios/App/') || !file.endsWith('.swift')) continue;
-    try { out[file] = git(cwd, 'show', `${base}:${file}`); } catch { /* new in this change */ }
+    if (!/^apps\/ios\/(App|AppUITests)\/.*\.swift$/.test(file)) continue;
+    if (git(cwd, 'ls-tree', '--name-only', base, '--', file)) out[file] = rawGit(cwd, 'show', `${base}:${file}`);
   }
   return out;
 }
