@@ -101,6 +101,29 @@ describe('post-match decision review', () => {
     expect(point({ ...estimate(60), percent: Number.NaN })).toBeNull();
   });
 
+  it.each([0, 1, 2, 3])('keeps %i graded choices distinct from checked moves and gates numeric accuracy', (evaluated) => {
+    const options = props();
+    const { snapshot } = options;
+    snapshot.summary = { ...snapshot.summary!, evaluated, accuracy: evaluated ? 100 : null, low: 81, high: 100 };
+    const { total } = coverage(snapshot);
+    expect(coverage(snapshot).evaluated).toBe(evaluated);
+    expect(coverage(snapshot).accuracy).toBe(evaluated < 3 ? undefined : 100);
+    render(<GameReview {...options} />);
+    const panel = screen.getByRole('dialog');
+    expect(panel).toHaveTextContent(`${evaluated}/${total} graded`);
+    if (evaluated < 3) {
+      expect(panel).toHaveTextContent('Accuracy withheld');
+      expect(panel).toHaveTextContent('Need 3');
+      expect(panel).not.toHaveTextContent('100% accuracy');
+    } else {
+      expect(panel).toHaveTextContent('100% accuracy');
+      expect(panel).toHaveTextContent('81–100%');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'How to read this review' }));
+    expect(screen.getByRole('region', { name: 'How to read this review' }))
+      .toHaveTextContent(`${evaluated < 3 ? 'Accuracy withheld' : '100% accuracy'} · ${evaluated} of ${total} graded`);
+  });
+
   it('does not turn unsupported alternatives, uncertainty or model disagreement into regret', () => {
     for (const status of ['uncertain', 'insufficient', 'sensitive', 'worse'] as const) {
       const frame = exampleSnapshot().frames.get(selected)!;

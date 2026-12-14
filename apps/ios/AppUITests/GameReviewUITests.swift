@@ -19,9 +19,11 @@ final class GameReviewUITests: XCTestCase {
         review.tap()
         let elements = app.descendants(matching: .any)
         let score = elements.matching(identifier: "review.accuracy").firstMatch
-        let ready = NSPredicate(format: "label CONTAINS 'graded' AND label CONTAINS 'accuracy'")
+        let ready = NSPredicate(format: "label CONTAINS 'Accuracy withheld' AND (label CONTAINS '1/' OR label CONTAINS '2/') AND label CONTAINS 'graded'")
         let evaluated = XCTNSPredicateExpectation(predicate: ready, object: score)
         XCTAssertEqual(XCTWaiter.wait(for: [evaluated], timeout: 50), .completed)
+        XCTAssertTrue(score.label.contains("Need 3"), score.label)
+        XCTAssertFalse(score.label.contains("%"), score.label)
         let original = elements.matching(identifier: "review.played").firstMatch
         XCTAssertTrue(original.waitForExistence(timeout: 5))
         XCTAssertTrue(original.label.contains("%"), original.label)

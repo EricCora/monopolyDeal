@@ -197,16 +197,21 @@ export function keyMoments(snapshot: ReviewSnapshot) {
   return chosen;
 }
 
+// A display floor, not a statistical test. Sparse coverage still gets counted.
+export const MIN_GRADED_DECISIONS = 3;
+
 export function coverage(snapshot: ReviewSnapshot) {
   const total = snapshot.decisions.length;
   const checked = snapshot.decisions.filter(({ index }) => frameAt(snapshot, index)?.detail).length;
   const summary = snapshot.summary;
-  const graded = snapshot.qualification === 'conditional' && summary && summary.total === total && Number.isSafeInteger(summary.evaluated)
+  const valid = snapshot.qualification === 'conditional' && summary && summary.total === total && Number.isSafeInteger(summary.evaluated)
     && summary.evaluated > 0 && summary.evaluated <= checked && summary.accuracy != null
     && [summary.low, summary.accuracy, summary.high].every(Number.isInteger)
     && 0 <= summary.low && summary.low <= summary.accuracy && summary.accuracy <= summary.high
     && summary.high <= 100 ? summary : undefined;
-  return { checked, total, accuracy: graded?.accuracy ?? undefined, graded };
+  const evaluated = valid?.evaluated ?? 0;
+  const graded = evaluated >= MIN_GRADED_DECISIONS ? valid : undefined;
+  return { checked, total, evaluated, accuracy: graded?.accuracy ?? undefined, graded };
 }
 
 /** Leave holes across unscored decisions. Terminal facts aren't estimates. */
