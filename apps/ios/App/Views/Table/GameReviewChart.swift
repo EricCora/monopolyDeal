@@ -20,23 +20,23 @@ struct GameReviewChart: View {
         let selected = model.index
         let marks: [Mark?] = choices.enumerated().map { order, choice -> Mark? in
             guard let position = model.frames[choice.index]?.position, !position.terminal,
-                  let value = position.before.reviewPercent else { return nil }
+                  let value = position.before.chartValue(model.tier) else { return nil }
             return Mark(
                 x: choices.count > 1 ? CGFloat(order) / CGFloat(choices.count - 1) : 0.5,
-                value: CGFloat(value), low: CGFloat(position.before.low), high: CGFloat(position.before.high)
+                value: value, low: CGFloat(position.before.low), high: CGFloat(position.before.high)
             )
         }
         let order = choices.firstIndex { $0.index == selected }
         let result = model.frames[selected]?.position?.before
         let described = result.flatMap { estimate in
-            estimate.reviewPercent.map { "\($0)%, range \(estimate.reviewInterval)" }
+            estimate.chartValue(model.tier).map { _ in "\(estimate.display(model.tier)), range \(estimate.reviewInterval)" }
         }
         let current = model.decision.map { choice in
             "Turn \(choice.turn), move \(choice.index + 1), \(choice.played). " + (described ?? "No estimate")
         } ?? "Between decisions"
         VStack(spacing: compact ? 5 : 9) {
             HStack {
-                Text("Your win chance").font(.subheadline.weight(.heavy))
+                Text(model.tier == .illustrative ? "Trial win rate" : "Model win chance").font(.subheadline.weight(.heavy))
                 Spacer(minLength: 4)
                 Text("Slide to explore").foregroundStyle(palette.secondary)
             }
@@ -70,7 +70,7 @@ struct GameReviewChart: View {
                         .onEnded { _ in dragOrder = nil })
                 }
             }
-            .frame(height: compact ? 76 : 136)
+            .frame(height: compact ? 66 : 136)
             HStack(spacing: 5) {
                 if let first = choices.first { Text("Turn \(first.turn)") }
                 Spacer(minLength: 2)
@@ -90,7 +90,9 @@ struct GameReviewChart: View {
         .background(palette.field, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(palette.secondary.opacity(0.28)))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Your win chance before each decision, 95 percent simulation range")
+        .accessibilityLabel(model.tier == .illustrative ?
+            "Trial win rate before each decision, 95 percent simulation range" :
+            "Model win chance before each decision, 95 percent simulation range")
         .accessibilityValue(current)
         .accessibilityHint("Adjust to compare decisions.")
         .accessibilityAdjustableAction { direction in
@@ -171,11 +173,14 @@ struct GameReviewBar: View {
     var body: some View {
         let position = model.frames[index]?.position
         let estimate = position?.terminal == false ? position?.before : nil
-        let odds = estimate?.reviewPercent
+        let odds = estimate?.chartValue(model.tier)
+        let value = estimate?.display(model.tier) ?? ""
+        let raw = model.tier == .illustrative
         let waiting = position == nil && (model.busy || model.index != index)
-        let title = position?.terminal == true ? "Result" : odds.map { "You \($0)%" } ?? (waiting ? "…" : "Review")
+        let title = position?.terminal == true ? "Result" : odds.map { _ in (raw ? "Sim " : "You ") + value } ?? (waiting ? "…" : "Review")
+        let prefix = raw ? "Simulated wins" : "Estimated win chance"
         let label = position?.terminal == true ? "Match over" :
-            (odds.map { "Estimated win chance \($0)%, range \(estimate?.reviewInterval ?? "")" } ??
+            (odds.map { _ in "\(prefix) \(value), range \(estimate?.reviewInterval ?? "")" } ??
                 (waiting ? "Estimating win chance" : "Open game review"))
         Button(action: onOpen) {
             VStack(spacing: 2) {
@@ -187,7 +192,7 @@ struct GameReviewBar: View {
                     let scale = proxy.size.width / 100
                     Capsule().fill(palette.highlight)
                     if let odds, let estimate {
-                        Capsule().fill(palette.accent).frame(width: scale * CGFloat(odds))
+                        Capsule().fill(palette.accent).frame(width: scale * odds)
                         Rectangle().fill(palette.text.opacity(0.55))
                             .frame(width: scale * CGFloat(estimate.high - estimate.low), height: 7)
                             .offset(x: scale * CGFloat(estimate.low), y: -1.5)

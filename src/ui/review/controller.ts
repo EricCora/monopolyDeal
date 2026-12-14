@@ -84,7 +84,7 @@ export class ReviewController {
       } else {
         const moments = keyMoments({ decisions: list.decisions, frames: new Map() });
         const selection = index ?? moments[0].index;
-        this.update({ phase: 'ready', decisions: list.decisions, index: selection });
+        this.update({ phase: 'ready', qualification: list.qualification, decisions: list.decisions, index: selection });
         await this.seek(selection, mode);
       }
     } catch {
@@ -139,7 +139,7 @@ export class ReviewController {
         if (!cached && full && target === index && !existing) {
           const glimpse = await session.preview(target);
           if (revision !== this.revision) return;
-          if (glimpse.status === 'ready' && glimpse.position?.index === target) {
+          if (glimpse.status === 'ready' && glimpse.qualification === this.state.qualification && glimpse.position?.index === target) {
             this.update({ frames: new Map(this.state.frames).set(target, glimpse) });
           }
         }
@@ -150,7 +150,8 @@ export class ReviewController {
       }
       if (revision !== this.revision) return;
       count++;
-      if (report.version !== 1 || report.status === 'unavailable') { incomplete = true; break; }
+      if (report.version !== 1 || report.status === 'unavailable' ||
+        (report.status === 'ready' && report.qualification !== this.state.qualification)) { incomplete = true; break; }
       if (report.status === 'unsupported') {
         this.update({ skipped: new Set(this.state.skipped).add(target) });
         continue;

@@ -18,7 +18,22 @@ extension GameReviewEstimate {
               censored >= 0, simulations > censored || immediateResult != nil else { return nil }
         return percent
     }
-    var reviewOdds: String { reviewPercent.map { "\($0)%" } ?? "Withheld" }
+    var trialWins: String? {
+        guard let wins, wins >= 0, wins <= simulations, simulations > 0, censored == 0,
+              reviewPercent != nil else { return nil }
+        return "\(wins)/\(simulations)"
+    }
+
+    func display(_ tier: GameReviewQualification) -> String {
+        if tier == .conditional || immediateResult != nil { return reviewPercent.map { "\($0)%" } ?? "Withheld" }
+        return tier == .illustrative ? trialWins ?? "Withheld" : "Withheld"
+    }
+
+    func chartValue(_ tier: GameReviewQualification) -> CGFloat? {
+        if tier == .conditional, let reviewPercent { return CGFloat(reviewPercent) }
+        guard tier == .illustrative, trialWins != nil, let wins else { return nil }
+        return 100 * CGFloat(wins) / CGFloat(simulations)
+    }
     var reviewInterval: String { "\(low)–\(high)%" }
 }
 
@@ -26,7 +41,7 @@ extension GameReviewAlternative {
     var reviewStatus: String {
         switch status {
         case .supported: "Clear gain"
-        case .worse: "Lower odds"
+        case .worse: "Your move ahead"
         case .uncertain: "Too close"
         case .sensitive: "Models differ"
         case .insufficient: "Withheld"
@@ -58,7 +73,8 @@ extension GameReviewResult {
     }
 
     var reviewAward: GameReviewDetail.Award? {
-        guard canCompare, let detail, let award = detail.award else { return nil }
+        guard qualification == .conditional || qualification == .illustrative,
+              canCompare, let detail, let award = detail.award else { return nil }
         switch award {
         case .blunder: return supportedMove == nil ? nil : award
         case .brilliant:
@@ -76,6 +92,10 @@ extension GameReviewResult {
         if detail.alternatives.contains(where: { $0.estimate.immediateResult != nil && $0.estimate.percent == 100 }) {
             return "You had an immediate win."
         }
+        if detail.after.immediateResult == "Loses now" { return "This move ends the match in a loss." }
+        if detail.alternatives.contains(where: { $0.estimate.immediateResult == "Loses now" }) {
+            return "One option loses immediately."
+        }
         guard canCompare, !detail.alternatives.isEmpty,
               !detail.alternatives.contains(where: { $0.status == .insufficient || $0.estimate.reviewPercent == nil })
         else { return "Too little evidence to rank these moves." }
@@ -86,6 +106,21 @@ extension GameReviewResult {
             return "Your move led the tested options."
         }
         return "Too close to call. No clear advantage."
+    }
+
+    func choiceLabel(expanded: Bool) -> String {
+        if expanded && reviewAward == .blunder { return "Blunder" }
+        if reviewAward == .brilliant { return "Brilliant" }
+        if let delta = supportedMove?.delta { return "+\(delta) pp" }
+        guard let detail else { return expanded ? "Not checked" : "View" }
+        if detail.after.immediateResult == "Wins now" { return "Won here" }
+        if detail.after.immediateResult == "Loses now" { return "Lost here" }
+        if detail.alternatives.contains(where: { $0.estimate.immediateResult == "Wins now" }) { return "Win available" }
+        if detail.alternatives.contains(where: { $0.estimate.immediateResult == "Loses now" }) { return "Risk avoided" }
+        if detail.alternatives.isEmpty || !canCompare || detail.alternatives.contains(where: { $0.status == .insufficient }) { return "No estimate" }
+        if detail.alternatives.allSatisfy({ $0.status == .worse }) { return "Ahead" }
+        if detail.alternatives.contains(where: { $0.status == .sensitive }) { return "Models differ" }
+        return "Too close"
     }
 }
 
@@ -102,6 +137,7 @@ final class GameReviewModel {
     @ObservationIgnored private var closed = false
 
     private(set) var phase: Phase = .loading
+    private(set) var tier: GameReviewQualification = .withhold
     private(set) var index = 0
     private(set) var busy = false
     private(set) var incomplete = false
@@ -138,7 +174,7 @@ final class GameReviewModel {
     var checked: Int { decisions.filter { frames[$0.index]?.detail != nil }.count }
 
     var graded: GameReviewSummary? {
-        guard let summary, summary.total == decisions.count, summary.evaluated > 0,
+        guard tier == .conditional, let summary, summary.total == decisions.count, summary.evaluated > 0,
               summary.evaluated <= checked, summary.accuracy != nil else { return nil }
         return summary
     }
@@ -202,6 +238,7 @@ final class GameReviewModel {
                     if list.status == .unavailable { self.phase = .failed; return }
                     guard list.status == .ready, !list.decisions.isEmpty else { self.phase = .unavailable; return }
                     self.decisions = list.decisions
+                    self.tier = list.qualification ?? .withhold
                     self.index = requested ?? self.keyMoments.first?.index ?? 0
                     self.phase = .ready
                 }
@@ -245,7 +282,8 @@ final class GameReviewModel {
             if cached == nil, full, target == index, frames[target] == nil {
                 let glimpse = try await session.preview(index: target)
                 try Task.checkCancellation()
-                if glimpse.status == .ready, glimpse.position?.index == target { frames[target] = glimpse }
+                if glimpse.status == .ready, (glimpse.qualification ?? .withhold) == tier,
+                   glimpse.position?.index == target { frames[target] = glimpse }
             }
             let report: GameReviewResult
             if let cached { report = cached }
@@ -254,7 +292,8 @@ final class GameReviewModel {
             try Task.checkCancellation()
             count += 1
             if report.status == .unsupported { skipped.insert(target); continue }
-            guard report.status == .ready, report.position?.index == target, !full || report.detail != nil
+            guard report.status == .ready, (report.qualification ?? .withhold) == tier,
+                  report.position?.index == target, !full || report.detail != nil
             else { incomplete = true; return }
             frames[target] = report
             if let update = report.summary, update.total == decisions.count,

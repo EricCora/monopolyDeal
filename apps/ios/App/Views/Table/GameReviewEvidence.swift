@@ -9,7 +9,9 @@ struct GameReviewEvidence: View {
     let busy: Bool
     let compact: Bool
     let dataOpen: Bool
+    let prompt: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+    private var tier: GameReviewQualification { frame.qualification ?? .withhold }
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 7 : 11) {
@@ -18,14 +20,15 @@ struct GameReviewEvidence: View {
                 Text("The match is over. Choose an earlier decision to see your chances before it ended.")
             } else if dataOpen, let detail = frame.detail {
                 comparisons(detail)
-                if let next, !next.terminal, next.before.reviewPercent != nil {
-                    Text("Next position · \(next.before.reviewOdds) (\(next.before.reviewInterval)). Includes newly visible information. Excluded from regret.")
+                if let next, !next.terminal, next.before.chartValue(tier) != nil {
+                    Text("Next position · \(next.before.display(tier)) (\(next.before.reviewInterval)). Includes newly visible information. Excluded from regret.")
                         .foregroundStyle(palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else if let position = frame.position {
                 verdict
                 VStack(spacing: 0) {
-                    row("Before the move", estimate: position.before, id: "before")
+                    row(prompt.map { "Before \($0)" } ?? "Before the move", estimate: position.before, id: "before")
                     if let detail = frame.detail {
                         separator
                         row("After your choice", title: decision?.played, estimate: detail.after, id: "played")
@@ -37,6 +40,9 @@ struct GameReviewEvidence: View {
                             separator
                             row("Immediate win", title: alternative.label, estimate: alternative.estimate,
                                 highlight: true, id: "alternative")
+                        } else if let alternative = detail.alternatives.first(where: { $0.estimate.immediateResult == "Loses now" }) {
+                            separator
+                            row("Immediate loss", title: alternative.label, estimate: alternative.estimate, id: "alternative")
                         } else if frame.canCompare, let alternative = detail.alternatives.first(where: { $0.status != .insufficient }) {
                             separator
                             row("Also tested · \(alternative.reviewStatus)", title: alternative.label,
@@ -51,6 +57,8 @@ struct GameReviewEvidence: View {
             }
         }
         .font(.caption.weight(.medium))
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
         .monospacedDigit()
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 5)
@@ -99,6 +107,7 @@ struct GameReviewEvidence: View {
         let layout = typeSize.isAccessibilitySize ?
             AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 6))
         let color = highlight ? palette.accent : palette.text
+        let value = estimate.display(tier)
         return layout {
             VStack(alignment: .leading, spacing: 1) {
                 Text(label).foregroundStyle(palette.secondary)
@@ -108,12 +117,12 @@ struct GameReviewEvidence: View {
             let oddsLayout = title == nil ?
                 AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(alignment: .trailing, spacing: 1))
             oddsLayout {
-                if estimate.reviewPercent != nil, title == nil {
+                if value != "Withheld", title == nil {
                     Text(estimate.immediateResult ?? estimate.reviewInterval).foregroundStyle(palette.secondary)
                 }
-                Text(estimate.reviewOdds).font(title == nil ? .subheadline.weight(.heavy) : .headline.weight(.black))
+                Text(value).font(title == nil ? .subheadline.weight(.heavy) : .headline.weight(.black))
                     .foregroundStyle(color)
-                if estimate.reviewPercent != nil, title != nil {
+                if value != "Withheld", title != nil {
                     Text(estimate.immediateResult ?? estimate.reviewInterval).foregroundStyle(palette.secondary)
                 }
             }
@@ -144,10 +153,14 @@ struct GameReviewEvidence: View {
                 .foregroundStyle(palette.accent)
                 .accessibilityIdentifier("review.comparisons")
             Group {
-                Text("Difference from your choice, in percentage points (pp).")
+                if let wins = detail.after.trialWins, tier != .withhold {
+                    Text("Your seat won \(wins) trials.")
+                        .foregroundStyle(palette.secondary)
+                }
+                Text("Smoothed differences in percentage points (pp).")
                     .foregroundStyle(palette.secondary)
                 if let loss = detail.lossRange {
-                    Text("Regret for this move: \(loss.low)–\(loss.high) pp after accounting for uncertainty across the match.")
+                    Text("Regret: \(loss.low)–\(loss.high) pp (match-wide range).")
                         .foregroundStyle(palette.secondary)
                 }
                 if detail.after.censored > 0 {
@@ -159,8 +172,9 @@ struct GameReviewEvidence: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(move.label).font(.subheadline.weight(.heavy))
                         Text("\(move.reviewStatus) · \(move.reviewDelta)").foregroundStyle(palette.accent)
-                        if move.estimate.reviewPercent != nil {
-                            Text("\(move.estimate.reviewOdds) win chance · \(move.estimate.immediateResult ?? move.estimate.reviewInterval)")
+                        if move.estimate.display(tier) != "Withheld" {
+                            let wins = tier == .conditional ? move.estimate.trialWins.map { " · \($0) trials won" } ?? "" : ""
+                            Text("\(move.estimate.display(tier)) · \(move.estimate.immediateResult ?? move.estimate.reviewInterval)\(wins)")
                                 .foregroundStyle(palette.secondary)
                         }
                         if move.estimate.censored > 0 {
@@ -174,6 +188,7 @@ struct GameReviewEvidence: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

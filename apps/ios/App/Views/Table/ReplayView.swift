@@ -170,14 +170,25 @@ struct ReplayView: View {
         }
             .overlay {
                 if let review, reviewOpen, retry == nil {
+                    let choice = match.choices.first { $0.id == review.index }
                     GameReviewPanel(
                         model: review, palette: app.preferences.tableStyle.circuit,
-                        canPractice: match.choices.contains { $0.id == review.index },
+                        canPractice: choice != nil, prompt: choice?.kind == .payment ? choice?.title : nil,
                         onWatch: { index in
-                            match.seek(index)
-                            reviewOpen = false
-                            returnToReplay = true
-                            if review.phase == .ready { review.seek(index, panel: false) }
+                            let moved = index != match.index
+                            // A jump is not a play. Don't animate the hidden table
+                            // from the prior frame as this overlay gets dismissed.
+                            var jump = Transaction(animation: nil)
+                            jump.disablesAnimations = true
+                            withTransaction(jump) {
+                                match.seek(index)
+                                reviewOpen = false
+                                returnToReplay = true
+                            }
+                            if review.phase == .ready {
+                                // A new index is scheduled exactly once by onChange.
+                                if moved { review.pause() } else { review.seek(index, panel: false) }
+                            }
                             else { review.close(); self.review = nil }
                         },
                         onPractice: { index in

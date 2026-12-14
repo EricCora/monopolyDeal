@@ -13,6 +13,7 @@ export interface ReviewEstimate {
   high: number;
   simulations: number;
   censored: number;
+  wins?: number;
 }
 
 export interface ReviewAlternative {
@@ -32,8 +33,11 @@ export interface ReviewSummary {
   total: number;
 }
 
+export type Qualification = 'conditional' | 'illustrative' | 'withhold';
+
 export interface ReviewResult {
   version: 1;
+  qualification?: Qualification;
   status: 'ready' | 'unavailable' | 'unsupported';
   decisions: readonly ReviewDecision[];
   position?: { index: number; before: ReviewEstimate; terminal: boolean };
@@ -59,6 +63,7 @@ export interface ReviewSession {
 
 export interface ReviewSnapshot {
   decisions: readonly ReviewDecision[];
+  qualification?: Qualification;
   frames: ReadonlyMap<number, ReviewResult>;
   /** A separately validated aggregate, never an average of positions on screen. */
   summary?: ReviewSummary;
@@ -85,13 +90,34 @@ export function percent(estimate?: ReviewEstimate): string {
   return value == null ? 'Withheld' : `${value}%`;
 }
 
+/** A smoothed, rounded percentage does not uniquely determine this count. */
+export function trialWins(estimate?: ReviewEstimate): string | undefined {
+  if (!estimate || estimate.wins == null || !Number.isSafeInteger(estimate.wins) ||
+      estimate.wins < 0 || estimate.wins > estimate.simulations || estimate.censored !== 0 ||
+      estimate.simulations < 1 || point(estimate) == null) return;
+  return `${estimate.wins}/${estimate.simulations}`;
+}
+
+/** Unqualified rules show raw bot tallies, not win-probability estimates.
+ * Missing or unknown qualification is conservative, never a personal forecast. */
+export function displayedValue(estimate: ReviewEstimate | undefined, tier?: Qualification) {
+  if (immediateResult(estimate) || tier === 'conditional') return percent(estimate);
+  return tier === 'illustrative' ? trialWins(estimate) ?? 'Withheld' : 'Withheld';
+}
+
+export function chartValue(estimate: ReviewEstimate | undefined, tier?: Qualification) {
+  if (tier === 'conditional') return point(estimate);
+  if (tier !== 'illustrative' || !estimate || !trialWins(estimate)) return null;
+  return 100 * estimate.wins! / estimate.simulations;
+}
+
 export function range(estimate: ReviewEstimate): string {
   return `${estimate.low}–${estimate.high}%`;
 }
 
 export function frameAt(snapshot: ReviewSnapshot, index: number) {
   const frame = snapshot.frames.get(index);
-  return frame?.status === 'ready' && frame.position?.index === index
+  return frame?.status === 'ready' && frame.qualification === snapshot.qualification && frame.position?.index === index
     && (!frame.detail || frame.detail.index === index) ? frame : undefined;
 }
 
@@ -102,14 +128,14 @@ export function comparison(frame?: ReviewResult) {
   const best = detail.best == null ? null : detail.alternatives[detail.best];
   if (best?.status === 'supported' && point(best.estimate) != null && best.delta != null
     && best.low > 0 && best.low <= best.delta && best.delta <= best.high && best.high <= 100) {
-    return { alternative: best, award: detail.award === 'blunder' ? 'Blunder' : undefined };
+    return { alternative: best, award: frame.qualification && frame.qualification !== 'withhold' && detail.award === 'blunder' ? 'Blunder' : undefined };
   }
   const decision = frame.decisions.find((item) => item.index === detail.index);
   const allWorse = decision && detail.alternatives.length === decision.choices - 1
     && detail.alternatives.length > 0 && detail.alternatives.every((alt) => (
       alt.status === 'worse' && point(alt.estimate) != null && alt.high < 0
     ));
-  return { award: allWorse && detail.award === 'brilliant' ? 'Brilliant' : undefined };
+  return { award: frame.qualification && frame.qualification !== 'withhold' && allWorse && detail.award === 'brilliant' ? 'Brilliant' : undefined };
 }
 
 export function comparisonNote(frame: ReviewResult) {
@@ -119,6 +145,10 @@ export function comparisonNote(frame: ReviewResult) {
   if (detail.alternatives.some((alt) => immediateResult(alt.estimate) === 'Wins now')) {
     return 'You had an immediate win.';
   }
+  if (immediateResult(detail.after) === 'Loses now') return 'This move ends the match in a loss.';
+  if (detail.alternatives.some((alt) => immediateResult(alt.estimate) === 'Loses now')) {
+    return 'One option loses immediately.';
+  }
   if (point(frame.position?.before) == null || point(detail.after) == null || !detail.alternatives.length
     || detail.alternatives.some((alt) => alt.status === 'insufficient' || point(alt.estimate) == null)) {
     return 'Too little evidence to rank these moves.';
@@ -126,6 +156,23 @@ export function comparisonNote(frame: ReviewResult) {
   if (detail.alternatives.some((alt) => alt.status === 'sensitive')) return 'The models disagree about this choice.';
   if (detail.alternatives.every((alt) => alt.status === 'worse')) return 'Your move led the tested options.';
   return 'Too close to call. No clear advantage.';
+}
+
+export function choiceLabel(frame: ReviewResult | undefined, expanded: boolean) {
+  const { award, alternative } = comparison(frame);
+  if (award === 'Brilliant' || (award && expanded)) return award;
+  if (alternative) return `+${alternative.delta} pp`;
+  const detail = frame?.detail;
+  if (!detail) return expanded ? 'Not checked' : 'View';
+  if (immediateResult(detail.after) === 'Wins now') return 'Won here';
+  if (immediateResult(detail.after) === 'Loses now') return 'Lost here';
+  if (detail.alternatives.some((alt) => immediateResult(alt.estimate) === 'Wins now')) return 'Win available';
+  if (detail.alternatives.some((alt) => immediateResult(alt.estimate) === 'Loses now')) return 'Risk avoided';
+  if (!detail.alternatives.length || point(detail.after) == null ||
+      detail.alternatives.some((alt) => alt.status === 'insufficient')) return 'No estimate';
+  if (detail.alternatives.every((alt) => alt.status === 'worse')) return 'Ahead';
+  if (detail.alternatives.some((alt) => alt.status === 'sensitive')) return 'Models differ';
+  return 'Too close';
 }
 
 /** Prefer defensible improvements, then a mix of prompts. A turn is not a unique key. */
@@ -154,7 +201,7 @@ export function coverage(snapshot: ReviewSnapshot) {
   const total = snapshot.decisions.length;
   const checked = snapshot.decisions.filter(({ index }) => frameAt(snapshot, index)?.detail).length;
   const summary = snapshot.summary;
-  const graded = summary && summary.total === total && Number.isSafeInteger(summary.evaluated)
+  const graded = snapshot.qualification === 'conditional' && summary && summary.total === total && Number.isSafeInteger(summary.evaluated)
     && summary.evaluated > 0 && summary.evaluated <= checked && summary.accuracy != null
     && [summary.low, summary.accuracy, summary.high].every(Number.isInteger)
     && 0 <= summary.low && summary.low <= summary.accuracy && summary.accuracy <= summary.high
@@ -169,12 +216,13 @@ export function chartSeries(snapshot: ReviewSnapshot) {
   const last = snapshot.decisions.length - 1;
   snapshot.decisions.forEach(({ index }, order) => {
     const position = frameAt(snapshot, index)?.position;
-    if (!position || position.terminal || point(position.before) == null) {
+    const value = chartValue(position?.before, snapshot.qualification);
+    if (!position || position.terminal || value == null) {
       start = true;
       return;
     }
     if (start) runs.push([]);
-    runs[runs.length - 1].push({ index, estimate: position.before, x: last ? 100 * order / last : 50 });
+    runs[runs.length - 1].push({ index, estimate: { ...position.before, percent: value }, x: last ? 100 * order / last : 50 });
     start = false;
   });
   return runs;

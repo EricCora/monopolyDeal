@@ -37,7 +37,7 @@ describe('post-match decision review', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try another move' }));
     expect(options.onWatch).toHaveBeenCalledWith(selected);
     expect(options.onPractice).toHaveBeenCalledWith(selected);
-    expect(within(screen.getByRole('region', { name: 'Key moments' })).getAllByRole('button')).toHaveLength(3);
+    expect(within(screen.getByRole('region', { name: 'Key moments' })).getAllByRole('button', { name: /^Turn/ })).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: /Block the action/ }));
     expect(options.onSelect).toHaveBeenCalledWith(decisions[4].index);
     fireEvent.change(screen.getByRole('slider', { name: 'Explore decisions' }), { target: { value: '1' } });
@@ -65,6 +65,23 @@ describe('post-match decision review', () => {
     expect(screen.queryByText('Blunder')).toBeNull();
     expect(screen.getByText('Accuracy withheld')).toBeVisible();
     expect(screen.queryByText('Pay from the bank')).toBeNull();
+  });
+
+  it('lets the player jump directly to every choice and distinguishes pending evidence', () => {
+    const options = props();
+    const frames = new Map(options.snapshot.frames);
+    frames.delete(decisions[0].index);
+    render(<GameReview {...options} snapshot={{ ...options.snapshot, frames }} prompt="Before Double Rent · $2" />);
+    expect(screen.getByText('Before Double Rent · $2')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'See all decisions' }));
+    const ledger = within(screen.getByRole('region', { name: 'All decisions' }));
+    expect(ledger.getByText('Blunders 1 · Brilliant 1')).toBeVisible();
+    expect(ledger.getAllByRole('button', { pressed: false })).toHaveLength(decisions.length - 1);
+    const first = ledger.getByRole('button', { name: /Build your bank/ });
+    expect(first).toHaveTextContent('Not checked');
+    fireEvent.click(first);
+    expect(options.onSelect).toHaveBeenCalledWith(decisions[0].index);
+    expect(screen.queryByRole('region', { name: 'All decisions' })).toBeNull();
   });
 
   it('refuses stale evidence and breaks the curve at gaps and withheld values', () => {

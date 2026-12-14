@@ -236,9 +236,10 @@ function ReviewPanel({ controller, choices, onWatch, onPractice, onClose }: {
   onWatch: (target: number) => void; onPractice: (target: number) => void; onClose: () => void;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
+  const choice = choices.find((item) => item.index === state.index);
   return <GameReview phase={state.phase} snapshot={state} index={state.index} busy={state.busy}
     incomplete={state.incomplete} unsupported={state.skipped.has(state.index)}
-    canPractice={choices.some((choice) => choice.index === state.index)}
+    canPractice={Boolean(choice)} prompt={choice?.kind === 'payment' ? `Before ${choice.title}` : undefined}
     onSelect={(target) => void controller.seek(target, 'panel', true)}
     onPause={() => controller.pause()}
     onRetry={() => void (state.phase === 'ready' ? controller.seek(state.index) : controller.start())}
