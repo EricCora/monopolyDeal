@@ -89,6 +89,8 @@ import { GameTableScreen } from './ui/screens/GameTableScreen';
 import { collapseShackPlacements } from './ui/shackOptions';
 import { shouldAskFirst, type CardInput } from './ui/tapPolicy';
 import { ReplayScreen } from './ui/screens/ReplayScreen';
+import { canOfferReview } from './ui/review/controller';
+import { createGameReviewSession } from './review/runtime';
 import { newlyUnlocked } from './ui/unlockables';
 import { orderRentChoices } from './ui/table/rentChoices';
 import { autoSelectPayment, paymentCardValue, paymentSelection } from './ui/paymentSelection';
@@ -364,7 +366,7 @@ function App() {
   const [localMatch, setLocalMatch] = useState<LocalMatchOptions>(NO_MATCH_OPTIONS);
   const [localClock, setLocalClock] = useState<{ playerId: string; startedAt: number; deadlineMs: number | null } | null>(null);
   const [newUnlocks, setNewUnlocks] = useState<string[]>([]);
-  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; source?: MatchRecordV1; resumeIndex?: number } | null>(null);
+  const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; source?: MatchRecordV1; resumeIndex?: number; review?: boolean } | null>(null);
   const replayLogRef = useRef<GameReplayLog | null>(null);
   /** Log length when each undo snapshot was taken, so undo can rewind the log too. */
   const replayMarksRef = useRef<number[]>([]);
@@ -2362,6 +2364,18 @@ function App() {
     );
   }
 
+  // The evaluator starts only after an explicit Review Match action. Watching
+  // a regular replay, including a multiplayer replay, stays computation-free.
+  const reviewAvailable = typeof Worker === 'function';
+  const finishedLog = screen === 'game_over' ? replayLogRef.current : null;
+  const finishedSource = finishedLog && game
+    ? history.find((match) => match.id === `${game.createdAt}-${game.updatedAt}`) : undefined;
+  const openFinishedReplay = (review: boolean) => {
+    if (!finishedLog) return;
+    setReplayView({ log: finishedLog, returnTo: 'game_over', mode: localMatchMode, source: finishedSource, review });
+    setScreen('replay');
+  };
+
   const settings = screen === 'settings' || settingsOpen ? (
     <SettingsScreen
       uiPreferences={uiPreferences}
@@ -2862,6 +2876,8 @@ function App() {
           matchMode={replayView.mode}
           turnBased={replayView.turnBased}
           source={replayView.source}
+          review={replayView.review ? createGameReviewSession : undefined}
+          startReview={replayView.review}
           onRetry={replayView.source ? startRetry : undefined}
           onOpenSettings={openMatchSettings}
           settingsOpen={settingsOpen}
@@ -2883,7 +2899,8 @@ function App() {
           dailyChallenge={displayedDaily}
           replays={loadReplays()}
           initialMatchId={statsReturnId}
-          onWatchReplay={(replay) => {
+          reviewAvailable={reviewAvailable}
+          onWatchReplay={(replay, review) => {
             const match = history.find((entry) => entry.id === replay.id);
             setReplayView({
               log: replay,
@@ -2891,6 +2908,7 @@ function App() {
               mode: replay.mode ?? match?.mode,
               turnBased: replay.turnBased ?? (match?.roomCode ? isTurnRoomCode(match.roomCode) : undefined),
               source: match?.surface === 'local' ? match : undefined,
+              review: !!review && reviewAvailable && canOfferReview(replay, match),
             });
             setScreen('replay');
           }}
@@ -2954,11 +2972,9 @@ function App() {
           ) : undefined}
           series={localMatch.series}
           newUnlocks={newUnlocks}
-          onWatchReplay={replayLogRef.current ? () => {
-            const source = game ? history.find((match) => match.id === `${game.createdAt}-${game.updatedAt}`) : undefined;
-            setReplayView({ log: replayLogRef.current as GameReplayLog, returnTo: 'game_over', mode: localMatchMode, source });
-            setScreen('replay');
-          } : undefined}
+          onWatchReplay={finishedLog ? () => openFinishedReplay(false) : undefined}
+          onReviewMatch={reviewAvailable && finishedLog && canOfferReview(finishedLog, finishedSource)
+            ? () => openFinishedReplay(true) : undefined}
           onShareImage={() => void sharePostGameImage()}
           onOpenSetup={() => {
             const names = game?.players.map((player) => player.name);

@@ -2,6 +2,14 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-14 | Review the decision, not the ending
+
+Offer **Review Match** only from the original result or history of a complete, compatible local game with one human and bots. No live advice, shared-hand or network games, daily challenges or practice results. Selecting a move returns to the position **before** it. **Try another move** uses the existing isolated practice session. Watching a replay normally does not start a review.
+
+The actual hidden hands and deck order can explain a replay but would give a player impossible foresight. Instead, compare choices in the same sampled deals consistent with the player's observations. Keep newly revealed information out of the comparison. A possible improvement is not necessarily a blunder, and a tight comparison is not proof that the choices are equal. Require stronger evidence for awards. Only default two-player Classic against Easy qualified for model odds and an accuracy summary over graded choices in the [held-out study](docs/game-review/validation.md). Elsewhere show counts from the simulations or withhold the estimate. Human skill and untested alternatives remain unknown.
+
+One [evaluator](docs/game-review/engine.md) runs in a local web worker or the app's bundled JavaScriptCore context. A seek cancels obsolete work; a timeout or interruption never substitutes a previous estimate. Pausing and continuing preserves completed comparisons in the open session. Closing it discards the review cache. No server, telemetry, saved scores or ongoing service costs. See the [runtime guide](docs/game-review/integration.md) for limits and reproduction.
+
 ## 2026-12-13 | Christmas by lamplight
 
 Both Christmas styles use the same [card index](apps/ios/App/Assets.xcassets/ChristmasCardMap.dataset/ChristmasCards.json) on web and iOS. It maps each real deck ID to one cell of an original four-by-four image sheet. Sharing across variants keeps the 106 Classic and 115 No Mercy cards to 155 illustrations. Use one collectible motif per effect with individual variations for each copy. Base IDs in previews and nonstandard replay suffixes use the first copy. Face-down cards never select face art.

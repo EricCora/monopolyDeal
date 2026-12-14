@@ -216,6 +216,14 @@ export function allocatePropertySetId(
  */
 export function propertySets(player: PlayerState, color: PropertyColor, variant: GameVariant = 'classic'): PropertySetView[] {
   const entries = player.properties[color] ?? [];
+  // Queries revisit all ten colors for every seat at every decision. Most
+  // lanes are empty or a single physical set. Keep a fresh entries array
+  // with the original placements, just as the general grouping path does.
+  if (!entries.length) return [];
+  const onlyId = entries[0].setId;
+  if (onlyId && entries.every(entry => entry.setId === onlyId)) {
+    return [{ setId: onlyId, entries: entries.slice() }];
+  }
   const required = PROPERTY_SET_SIZES[color];
   const groups: PropertySetView[] = [];
   const byId = new Map<string, PropertySetView>();
@@ -276,6 +284,7 @@ export function propertySets(player: PlayerState, color: PropertyColor, variant:
 /** Materialize deterministic IDs for a player before mutating a property lane. */
 export function normalizePropertySets(player: PlayerState, variant: GameVariant = 'classic'): void {
   for (const color of PROPERTY_COLORS) {
+    if (player.properties[color]?.every(entry => entry.setId)) continue;
     for (const set of propertySets(player, color, variant)) {
       for (const entry of set.entries) entry.setId = set.setId;
     }
@@ -358,6 +367,7 @@ function consolidateOnce(player: PlayerState, color: PropertyColor, variant: Gam
  */
 export function consolidatePropertySets(player: PlayerState, variant: GameVariant = 'classic'): void {
   for (const color of PROPERTY_COLORS) {
+    if (!player.properties[color]?.length) continue;
     while (consolidateOnce(player, color, variant));
   }
 }
@@ -520,6 +530,7 @@ export function countCompleteSets(player: PlayerState, variant: GameVariant = 'c
 }
 
 export function isCompleteSet(player: PlayerState, color: PropertyColor, setId?: string, variant: GameVariant = 'classic'): boolean {
+  if (!player.properties[color]?.length) return false;
   const sets = propertySets(player, color, variant);
   if (setId) {
     const set = sets.find((candidate) => candidate.setId === setId);

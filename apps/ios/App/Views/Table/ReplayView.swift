@@ -115,12 +115,18 @@ struct ReplayRequest: Identifiable {
     var log: GameLog
     var source: MatchRecord? = nil
     var modeLabel: String? = nil
+    var review = false
 }
 
 struct ReplayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var match: ReplayMatch
+    @State private var review: GameReviewModel?
+    @State private var reviewOpen = false
+    @State private var returnToReplay = false
+    @State private var resumeReview = false
     @State private var showLog = false
     @State private var retry: LocalMatch?
     @State private var picker: PracticeDecision?
@@ -133,10 +139,16 @@ struct ReplayView: View {
         return match
     }
 
-    init(log: GameLog, source: MatchRecord? = nil, modeLabel: String? = nil) {
+    init(log: GameLog, source: MatchRecord? = nil, modeLabel: String? = nil, review: Bool = false) {
         self.source = source
         self.modeLabel = modeLabel
-        _match = State(initialValue: ReplayMatch(log: log, source: source))
+        let match = ReplayMatch(log: log, source: source)
+        if review, let source, !match.choices.isEmpty, GameReviewModel.eligible(log, source: source) {
+            match.seek(0)
+            _review = State(initialValue: GameReviewModel(log: log, source: source))
+            _reviewOpen = State(initialValue: true)
+        }
+        _match = State(initialValue: match)
     }
 
     var body: some View {
@@ -152,12 +164,44 @@ struct ReplayView: View {
                 }
                 // Reset the hand, prompt, selection and animation state on every fork.
                 .id(retry.map { ObjectIdentifier($0) })
-                .allowsHitTesting(picker == nil && retry?.isGameOver != true)
-                .accessibilityHidden(picker != nil || retry?.isGameOver == true)
+                .allowsHitTesting(!reviewOpen && picker == nil && retry?.isGameOver != true)
+                .accessibilityHidden(reviewOpen || picker != nil || retry?.isGameOver == true)
             }
         }
             .overlay {
-                if let choice = picker {
+                if let review, reviewOpen, retry == nil {
+                    let choice = match.choices.first { $0.id == review.index }
+                    GameReviewPanel(
+                        model: review, palette: app.preferences.tableStyle.circuit,
+                        canPractice: choice != nil, prompt: choice?.kind == .payment ? choice?.title : nil,
+                        onWatch: { index in
+                            let moved = index != match.index
+                            // A jump is not a play. Don't animate the hidden table
+                            // from the prior frame as this overlay gets dismissed.
+                            var jump = Transaction(animation: nil)
+                            jump.disablesAnimations = true
+                            withTransaction(jump) {
+                                match.seek(index)
+                                reviewOpen = false
+                                returnToReplay = true
+                            }
+                            if review.phase == .ready {
+                                // A new index is scheduled exactly once by onChange.
+                                if moved { review.pause() } else { review.seek(index, panel: false) }
+                            }
+                            else { review.close(); self.review = nil }
+                        },
+                        onPractice: { index in
+                            if let choice = match.choices.first(where: { $0.id == index }) { play(choice) }
+                        },
+                        onClose: {
+                            if returnToReplay {
+                                reviewOpen = false
+                                review.seek(match.index, panel: false)
+                            } else { dismiss() }
+                        }
+                    )
+                } else if let choice = picker {
                     PracticePicker(choices: match.choices, originalWin: source?.viewerWon == true,
                                    selected: choice, select: { picker = $0 }, close: { picker = nil }) {
                         play(choice)
@@ -167,10 +211,29 @@ struct ReplayView: View {
                 }
             }
             .environment(\.cardBackStyle, app.preferences.cardBack)
-            .onAppear { match.begin() }
+            .onAppear {
+                match.begin()
+                if let review, reviewOpen, review.phase == .loading, !review.busy { review.seek() }
+            }
+            .onChange(of: match.index) {
+                if retry == nil && !reviewOpen && scenePhase == .active {
+                    review?.seek(match.index, panel: false, debounce: true)
+                }
+            }
+            .onChange(of: scenePhase) {
+                guard let review, retry == nil else { return }
+                if scenePhase != .active {
+                    if review.busy { resumeReview = true; review.pause() }
+                } else if resumeReview {
+                    resumeReview = false
+                    if review.phase == .loading { review.seek() }
+                    else { review.seek(reviewOpen ? review.index : match.index, panel: reviewOpen) }
+                }
+            }
             .onDisappear {
                 match.end()
                 retry?.stop()
+                review?.close()
             }
             .sheet(isPresented: $showLog) {
                 EventLogSheet(events: match.game?.history ?? [], playerNames: match.game?.players.map(\.name) ?? [], playerNamesByID: Dictionary(uniqueKeysWithValues: match.game?.players.map { ($0.id, $0.name) } ?? []))
@@ -188,6 +251,9 @@ struct ReplayView: View {
     }
 
     private func startRetry(_ state: GameState, from choice: PracticeDecision? = nil) {
+        review?.pause()
+        reviewOpen = false
+        returnToReplay = true
         retry?.stop()
         match.seek(match.index)
         origin = choice
@@ -211,6 +277,7 @@ struct ReplayView: View {
         retry?.stop()
         retry = nil
         origin = nil
+        review?.seek(match.index, panel: false)
     }
 
     private func retryResult(_ game: GameState) -> some View {
@@ -297,7 +364,14 @@ struct ReplayView: View {
                 if !match.choices.isEmpty { practiceButton }
             }
             HStack(spacing: 8) {
-                handPicker
+                if let review {
+                    GameReviewBar(model: review, index: match.index, palette: app.preferences.tableStyle.circuit) {
+                        match.seek(match.index)
+                        returnToReplay = true
+                        reviewOpen = true
+                        review.seek(match.index)
+                    }
+                } else { handPicker }
                 if let modeLabel {
                     Text(modeLabel)
                         .font(.caption2.weight(.bold))

@@ -8,6 +8,7 @@
 | `CLAUDE.md` | One-page orientation for Claude Code |
 | `AGENTS.md` | Invariants and working rules for any agent |
 | `docs/verification.md` | Authoritative test selection, required regressions, timings and evidence |
+| [Game Review](game-review/product.md) | Reviewing decisions, [model limits](game-review/engine.md), [reproduction](game-review/integration.md) and [held-out results](game-review/validation.md) |
 | `docs/PARALLEL_WORK.md` | Worktrees, ports, shared resources, conflict-prone files |
 | `DECISIONS.md` | Rule and behavior decisions, with reasons. Superseded ones stay, marked |
 | `docs/LLM_AGENT_GUIDE.md` | Deeper architecture map and change playbooks |
