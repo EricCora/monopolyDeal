@@ -155,7 +155,7 @@ export function comparisonNote(frame: ReviewResult) {
   }
   if (detail.alternatives.some((alt) => alt.status === 'sensitive')) return 'The models disagree about this choice.';
   if (detail.alternatives.every((alt) => alt.status === 'worse')) return 'Your move led the tested options.';
-  return 'Too close to call. No clear advantage.';
+  return 'Too close to call.';
 }
 
 export function choiceLabel(frame: ReviewResult | undefined, expanded: boolean) {

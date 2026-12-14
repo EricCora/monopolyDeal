@@ -87,9 +87,21 @@ function WatchReplay({ log, positions, source, matchMode, turnBased, reducedMoti
         void controller.seek(index, isPlaying ? 'playing' : 'paused', !isPlaying);
       }
     }
+    // Respect both manual pause and the foreground budget. Simply returning
+    // to a tab must not restart a review the player already put on hold.
+    let resume = document.hidden && controller.snapshot().busy;
+    function visibilityChanged() {
+      if (document.hidden) {
+        resume = Boolean(controller?.snapshot().busy);
+        if (resume) controller?.pause();
+      } else if (resume) {
+        resume = false;
+        synchronize();
+      }
+    }
     synchronize();
-    document.addEventListener('visibilitychange', synchronize);
-    return () => document.removeEventListener('visibilitychange', synchronize);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => document.removeEventListener('visibilitychange', visibilityChanged);
   }, [controller, lens, panel, index, isPlaying, settingsOpen, picker]);
 
   const replaySource = matchMode ? getMatchModeDefinition(matchMode)?.tableKicker : undefined;

@@ -105,7 +105,7 @@ function OddsCurve({ snapshot, index, onSelect }: Pick<GameReviewProps, 'snapsho
     </div>
     <div className="review-ticks" aria-hidden="true">
       <span>Turn {decisions[0]?.turn}</span>
-      <span className="review-legend">95% model range</span>
+      <span className="review-legend">95% simulation range</span>
       {decisions.length > 1 && <span>Turn {decisions.at(-1)?.turn}</span>}
     </div>
   </section>;
@@ -232,7 +232,8 @@ function Evidence({ snapshot, frame, index, decision, busy, data, prompt }: {
       {!detail && decision ? <h3>{busy ? 'Comparing your move…' : 'Comparison paused'}</h3> : alternative ? <>
         <h3>{alternative.delta} pp <span>estimated regret</span></h3>
         <p>{win ? `You had an immediate win · ${alternative.low}–${alternative.high} pp ahead` :
-          `Alternative ahead by ${alternative.low}–${alternative.high} percentage points`}</p>
+          <>Alternative ahead by {alternative.low}–{alternative.high} <span className="review-points">percentage points</span>
+            <abbr className="review-unit" title="percentage points">pp</abbr></>}</p>
       </> : <h3>{comparisonNote(frame)}</h3>}
     </div>
     <div className="review-options">
@@ -259,7 +260,7 @@ function Method({ snapshot }: { snapshot: ReviewSnapshot }) {
       your move first on the same possible deals. No peeking at the actual draw or other hands.</p>
     <p>Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Each estimate uses the
       displayed number of possible deals. Two styles of play test how comparisons depend on the whole table’s choices.
-      Unseen cards are sampled from compatible deals; the model can miss clues.
+      Unseen cards are sampled from compatible deals. The model assumes blind draws and can miss clues.
       Gaps mean no usable estimate yet.</p>
     <p>Odds and differences use the usual bot model. Comparison ranges also allow for more aggressive play.
       A supported difference means both styles agree on the direction, not the size.</p>
@@ -275,7 +276,8 @@ function Method({ snapshot }: { snapshot: ReviewSnapshot }) {
       Close calls get neither label.</p>
     <h3>{graded ? `${graded.accuracy}% accuracy · ${graded.evaluated} of ${total} graded` : 'Accuracy withheld'}</h3>
     <p>Start at 100 and subtract the average points left on the table against tested moves.
-      Only complete comparisons with a clear difference and no model conflict count. The range accounts for
+      Only complete comparisons with a clear difference and stable results across both styles count.
+      Close options still contribute to that decision’s range. The range accounts for
       uncertainty across the match. A high score on a few decisions does not mean perfect play.</p>
     <p>Only finished solo games are reviewed. Try another move to practice from the original position.
       Your result, history and stats stay the same.</p>

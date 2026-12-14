@@ -1,32 +1,30 @@
-# Game Review | product lane
+# Game Review: reading a finished match
 
-Working spec and handoff for `feature/game-review-product` at base `351e432`. Only presentation, tests and this note belong to this lane.
+## How to use it
 
-## Goal
+1. Finish a local match against bots. Choose **Review Match** on the results screen or open that original match in **Stats & History**. **Watch Replay** still works without running an evaluation. There is no new live-table control or persistent setting.
+2. The review opens at one of your decisions, preferring a late payment or response when one exists. The **Key moments** list updates as evidence arrives, prioritizing defensible comparisons over guesses. The selection stays put. Slide along the chart, step with the arrows or use **View all** to jump to a specific decision. An action number identifies a moment even if several decisions happen on the same turn.
+3. Read the choice you actually made, then compare it with the evidence-backed alternative or a different tested choice. The **Data** list button expands the tested moves, raw trials where available, estimated differences and uncertainty. Use the information button for definitions. A tested option is not necessarily the best legal option. The panel shows how many were tested.
+4. **See in replay** pauses the original table immediately before the choice. For example, before move 28, the replay has completed 27 moves. The small review meter follows the selected position and opens the details again. Only the original human seat is shown in a reviewed replay.
+5. **Try another move** opens the existing Play It Again practice copy at the exact decision where that is supported. The meter disappears. The original result, official stats and streaks do not change. Practice can still save its own latest outcome under the original match.
 
-After a finished game, let the viewer ask **Review Match** from Results or Stats & History. In a few seconds of reading, they should know which choice to revisit, how uncertain the comparison is and how to play it again. The original win or loss stays official.
+## What the numbers mean
 
-## Boundaries
+- **Before:** a model plays out the position from the information the player had at that time. It does not use the real next draw. **After:** the same possible deals, with the player’s recorded choice forced first. Draws are assumed blind. When present, the next position in Data includes newly visible information, so the change between successive points on the chart is **not** a move grade.
+- **Regret:** the estimated win percentage left on the table versus a supported alternative that was actually tested. A move from 40% to 50% is a gain of 10 percentage points (pp), not a 10% relative change. The main estimate uses the ordinary bot policy. Comparison ranges also account for a more aggressive style for the whole table. Agreement on the direction need not mean agreement on the magnitude.
+- **Uncertainty:** the band and move ranges are nominal 95% simulation intervals, not protection against a wrong model. Differences use paired comparisons. The match-wide regret range in Data is more conservative than an individual choice comparison. Known immediate endings require no simulation. Smoothed model estimates are capped at 1–99%; raw counts such as 48/48 do not prove a win.
+- **Accuracy:** 100 minus the mean largest estimated improvement among tested alternatives, bounded below by zero gain for each included decision. A complete comparison needs a clear difference and stable model evidence to count. A close alternative can still affect the score and its range. Graded coverage is separate from checked coverage. An early estimate can change as work finishes. Even a displayed 100% on a single graded decision does not mean perfect play.
+- **Blunder and Brilliant:** labels come from the evaluator, not from whether the player won or lost. A visible immediate winning move is a fact; overlooking it is not necessarily a statistically supported blunder. A weak, inconclusive or untested line does not earn a label. See the [engine notes](engine.md) for the exact policy.
+- **Qualification:** the [held-out checks](validation.md) determine what a particular ruleset, variant and table size can support. Conditional games can show model win chances and accuracy when there is sufficient evidence. Simulation-only games show raw wins / trials, the observed trial win rate and paired model comparisons, not a personal probability or score. Comparisons-only games suppress the odds chart, forecasts, grades and awards. Verified immediate endings are still facts.
 
-- Confirmed. Review is optional. Leave the live table, Settings, orientation, scoring, persistence and replay format alone. Never pass hidden cards, seeds, raw errors or a game log to a presentation component. No telemetry, server requests or background analysis on entry to a match.
-- Confirmed. Use model estimates with intervals and sample counts. Compare the played choice with a supported alternative using information available at the decision. Keep changes after new information separate. Show grades only when supported. Never infer a grade from the size of a swing or the final result.
-- Assumption pending the shared contract. Only supported finished local originals with a single human can be reviewed. No Daily, rooms, practice attempts, partial or mismatched recordings. Keep existing Watch Replay paths for older recordings. No provider means no new control.
+## Limits, performance and privacy
 
-## Plan and proof
+Review requires a supported, complete original recording with a single human. It is not available for active games, online or Nearby rooms, multiple humans, Daily Deal, practice forks or incompatible recordings. The existing watch path remains independent. An interrupted review offers retry or return to replay. A position without a usable estimate has no plotted point; a missing value is never a zero.
 
-1. Define a small read-only view model. Build matched React and SwiftUI review, progress, cancellation, recovery and unavailable states. Use independent synthetic samples for visual QA only.
-2. Add optional Results and History entry points. Connect a reviewed decision to the exact paused replay position and verified Play It Again choice. Keep a compact tappable indicator in **reviewed** replay, responsive to scrubbing and absent in practice.
-3. Check focused tests, a completed synthetic match through the real UI, responsive Carbon screens, keyboard and accessible text equivalents. Check gaps, stale selections and withheld results. Include interval and method on demand. Match history and stats must remain unchanged.
-4. Coordinate the runtime adapter with integration via the engine contract. Root owns serialized simulator proof, real iPhone landscape evidence, full verification and release. A sample preview cannot prove runtime accuracy or native layout.
+The view asks for the selected position first, then comparisons and highlights. The chart deliberately breaks across gaps. A seek supersedes older requests; it never substitutes a nearby frame. Reviewed playback requests only the exact position and bounded lookahead. A foreground sweep checks its budget before each new position and stops after 32 new positions or about 30 seconds, whichever comes first. One in-flight position can take longer. Pause or continue without discarding completed work. Leaving the review closes its session. No review history, telemetry, networking, analytics service or subscription is added. See [runtime and cancellation](integration.md).
 
-## Checkpoint
+## Reproducing the checks
 
-Read the release addendum and both platforms' Results, History, Replay and Play It Again implementations. The replay index is the zero-based position **before** the action. A turn can have several choices, including a payment on another player's turn. Reuse that index and check eligibility again before practice. The engine contract is pending. No tests run yet.
-
-### Web presentation
-
-React reads a summary projection of the engine's v1 contract. A selected decision opens its comparison, intervals and counts. The bar reads only the current position. The paired estimate uses the recorded action on the original information. An optional next-position estimate is separate. A missing point makes a gap. Additional verdicts require explicit evidence from an evaluator. The v1 contract does not certify accuracy, Brilliant or Blunder.
-
-The [synthetic preview](product-preview.html) lives outside the two production build entries. In a Vite development session open `/docs/game-review/product-preview.html` and try `?theme=harbor&large`, `?contrast` or `?phase=failed`. The sample does not run an evaluator. Six focused web rendering tests, focused ESLint and TypeScript passed. Local Chromium launch and loopback listening were denied by the sandbox. No pixel check yet.
-
-The shared Git index lock is read-only in this lane. Local commits with the assigned branch name use the same worktree and temporary metadata. The base-relative handoff is `/private/tmp/monopoly-review-20261213-product-git/product.bundle`. The shared ref remains at the base unless root advances it.
+- Web presentation: `npm run test -- src/test/game-review.test.tsx src/test/game-review-controller.test.ts --maxWorkers=1`. The first covers certainty, uncertainty, grading, qualification, loading, failure, ledger and replay meter. The second exercises rapid navigation, deferred worker responses, pause, resume, cancellation and budget boundaries.
+- Web runtime: `npm run test -- src/test/game-review-app.test.tsx` uses a generated finished game, not prefilled odds. The [layout sample](product-preview.html) is a synthetic development-only screen, outside the production entry points. It supports `?theme=harbor&large`, `?contrast` and `?phase=failed`. It is **not** numerical or end-to-end evidence.
+- iOS: use the repository verifier with the two selectors `GameReviewUITests/testDefaultClassicReviewShowsQualifiedOddsAndCoverage` and `GameReviewUITests/testPaymentReviewScrubPracticeAndHistory`. Both use isolated, seeded self-play through the actual app. The first checks qualifying standard rules. The second checks a Double Rent payment, alternate outcome, return to the original result and reopening from History. XCTest attaches full-screen captures. On iPhone it also checks that the table stays landscape and review actions fit 44-point targets. No real player recording is required.

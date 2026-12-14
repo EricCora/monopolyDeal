@@ -230,6 +230,7 @@ button.review-entry {
 .review-verdict h3 span { font-size: 0.7em; letter-spacing: -0.02em; }
 .review-verdict p, .review-new-info { color: var(--muted); font-size: 0.9em; font-weight: 600; }
 .review-verdict p { margin-top: 5px; }
+.review-unit { display: none; text-decoration: none; }
 .review-award { display: inline-flex; align-items: center; gap: 5px; float: right; border-radius: 8px; padding: 5px 8px;
   margin: 0 0 4px 6px; font-size: 0.86em; font-weight: 900; color: var(--caution); background: var(--night); }
 .review-options { background: var(--night); border-radius: 15px; }
@@ -346,6 +347,25 @@ button.review-bar {
   .review-detail { --gap: 4px; }
   .review-evidence { gap: 5px; }
   .review-option { padding-block: 4px; }
+  .review-points { display: none; }
+  .review-unit { display: inline; }
+}
+
+@media (min-width: 35em) and (max-height: 345px) {
+  .game-review { --inset: 8px; --gap: 4px; }
+  .review-overview, .review-evidence { gap: 3px; }
+  .review-detail { --gap: 3px; }
+  .review-curve { padding: 6px 8px; }
+  .review-curve .review-caption { display: none; }
+  .review-graph { height: 44px; }
+  .review-option { padding-block: 2px; }
+  .review-verdict h3 { font-size: 1.06em; }
+  .review-verdict p { font-size: 0.78em; }
+  .review-option-copy span, .review-numbers span, .review-evidence > .review-caption { font-size: 0.76em; }
+  .review-option-copy strong { font-size: 0.91em; }
+  .review-numbers strong { font-size: 1.05em; }
+  .review-index { margin: -8px -8px -4px; }
+  .review-index button { min-height: 44px; }
 }
 
 @media (max-width: 49em) {
