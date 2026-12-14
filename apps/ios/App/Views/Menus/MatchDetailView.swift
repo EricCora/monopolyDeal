@@ -12,6 +12,7 @@ struct MatchDetailView: View {
     @State private var loaded = false
     @State private var practice: PracticeResult?
     @State private var turns: [LogTurn] = []
+    @State private var reviewAvailable = false
 
     private var modeLabel: String {
         guard let code = match.roomCode else { return match.mode.label }
@@ -72,6 +73,15 @@ struct MatchDetailView: View {
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .accessibilityIdentifier("match.replay")
+                        if reviewAvailable {
+                            Button {
+                                app.replayToWatch = ReplayRequest(log: replay.log, source: match, modeLabel: modeLabel, review: true)
+                            } label: {
+                                Label("Review Match", systemImage: "chart.line.uptrend.xyaxis")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .accessibilityIdentifier("match.review")
+                        }
                         SectionTitle(text: "Game Log")
                         ForEach(turns) { LogTurnCard(turn: $0) }
                     } else if loaded {
@@ -94,11 +104,19 @@ struct MatchDetailView: View {
         .task {
             replay = app.store.replays().first { $0.id == match.id }
             loaded = true
-            guard let log = replay?.log else { return }
-            turns = await Task.detached(priority: .userInitiated) {
-                let final = log.positions().last ?? log.initial
-                return GameLogModel.turns(final.history, playerNames: final.players.map(\.name), finished: true)
+            guard let replay else { return }
+            let log = replay.log
+            let source = match
+            let eligible = replay.endedAt == source.endedAt && GameReviewModel.eligible(log, source: source)
+            let result = await Task.detached(priority: .userInitiated) {
+                let positions = log.positions()
+                let final = positions.last ?? log.initial
+                let turns = GameLogModel.turns(final.history, playerNames: final.players.map(\.name), finished: true)
+                return (turns, eligible && !log.practiceDecisions(in: positions, source: source).isEmpty)
             }.value
+            guard !Task.isCancelled else { return }
+            turns = result.0
+            reviewAvailable = result.1
         }
     }
 }
