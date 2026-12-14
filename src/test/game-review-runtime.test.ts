@@ -86,6 +86,34 @@ describe('finished review transport', () => {
     expect(decodeReport('{bad', 27, 40).status).toBe('unavailable');
   });
 
+  it('does not manufacture confidence from an interrupted simulation or a cold cache entry', async () => {
+    const valid = report(27);
+    const same = (position: NonNullable<ReviewResult['position']>) =>
+      decodeReport(JSON.stringify({ ...valid, position }), 27, 40);
+    const position = valid.position!;
+    for (const before of [
+      { ...withheld, percent: 65 },
+      { percent: 41, low: 41, high: 41, simulations: 0, censored: 0 },
+      { percent: 100, low: 95, high: 100, simulations: 0, censored: 0 },
+    ]) expect(same({ ...position, before }).status).toBe('unavailable');
+    for (const percent of [0, 100]) {
+      const before = { percent, low: percent, high: percent, simulations: 0, censored: 0 };
+      expect(same({ ...position, before }).status).toBe('ready');
+    }
+    const { log, source } = completedGame();
+    vi.stubGlobal('Worker', ControlledWorker);
+    const session = createGameReviewSession(log, source);
+    const worker = session.review(27);
+    ControlledWorker.instances[0].reply({ ...valid, summary: { accuracy: null, low: 0, high: 100, evaluated: 0, total: 1 } });
+    await worker;
+    const unsupported = session.review(26);
+    const unscored = { version: 1, status: 'unsupported', decisions: [] } as const;
+    ControlledWorker.instances[0].reply({ ...unscored, decisions: [] });
+    expect(await unsupported).toEqual(unscored);
+    expect(session.cached(26)).toEqual(unscored);
+    session.close();
+  });
+
   it('supersedes scrub requests, reuses only aligned hits, and forgets everything on close', async () => {
     const { log, source } = completedGame();
     const snapshot = JSON.stringify({ log, source });
