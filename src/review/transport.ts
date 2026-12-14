@@ -1,0 +1,150 @@
+import type { ReviewResult } from '../gameReview/types';
+import type { GameReplayLog } from '../persistence/replays';
+import type { MatchRecordV1 } from '../stats/types';
+
+export const MAX_ACTIONS = 512;
+export const MAX_REQUEST_BYTES = 256 * 1024;
+const MAX_RESULT_BYTES = 128 * 1024;
+
+export interface Recording {
+  version: 1;
+  log: GameReplayLog;
+  source: MatchRecordV1;
+}
+
+export const unavailable = (): ReviewResult => ({ version: 1, status: 'unavailable', decisions: [] });
+
+export function inRange(value: unknown, low: number, high: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= low && value <= high;
+}
+
+// No dependency on TextEncoder in bare JavaScriptCore.
+function fits(text: string, bytes: number) {
+  if (typeof text !== 'string' || text.length > bytes) return false;
+  for (const c of text) {
+    const point = c.codePointAt(0)!;
+    bytes -= point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+    if (bytes < 0) return false;
+  }
+  return true;
+}
+
+// Reject non-JSON graphs and oversized fields before serialization or engine work.
+// Opening states contain no event history. Only the log and recorded result enter.
+function bounded(root: unknown): boolean {
+  let budget = 24000;
+  let remaining = MAX_REQUEST_BYTES;
+  function visit(value: unknown, depth: number): boolean {
+    if (--budget < 0 || depth > 10) return false;
+    if (value == null || typeof value === 'boolean') return true;
+    if (typeof value === 'number') return Number.isFinite(value);
+    if (typeof value === 'string') return value.length <= 256 && (remaining -= value.length) >= 0;
+    if (typeof value !== 'object') return false;
+    if (Array.isArray(value)) {
+      if (value.length > MAX_ACTIONS) return false;
+      for (const element of value) if (!visit(element, depth + 1)) return false;
+      return true;
+    }
+    for (const key in value) {
+      if (!Object.hasOwn(value, key) || key.length > 64 || key === '__proto__' || key === 'constructor'
+        || key === 'prototype' || key === 'toJSON' || !visit((value as Record<string, unknown>)[key], depth + 1)) return false;
+    }
+    return true;
+  }
+  return visit(root, 0);
+}
+
+// Cheap prerequisite only. The evaluator verifies the complete replay and winner
+// with the rules engine off-thread before it returns any decision or estimate.
+function eligible({ version, log, source }: Recording) {
+  if (version !== 1 || !source || source.surface !== 'local' || source.roomCode != null
+    || (source.mode !== 'practice' && source.mode !== 'hot_seat')
+    || !source.winnerId || typeof source.viewerWon !== 'boolean'
+    || !Array.isArray(log?.actions) || !inRange(log.actions.length, 1, MAX_ACTIONS)) return false;
+  const state = log.initial;
+  if (state?.version !== 1 || state.deckVersion !== 'v1' || state.createdAt !== source.startedAt
+    || !Number.isFinite(source.endedAt) || source.endedAt < source.startedAt
+    || !inRange(source.turnCount, 1, log.actions.length + 1)
+    || (state.variant !== 'classic' && state.variant !== 'no_mercy') || source.variant !== state.variant
+    || !Array.isArray(state.players) || !inRange(state.players.length, 2, 5)
+    || !Array.isArray(source.players) || source.players.length !== state.players.length
+    || state.turnCount !== 1 || state.currentPlayerIndex !== 0 || state.turn?.phase !== 'draw'
+    || state.winnerId != null || state.pending != null || state.history?.length !== 0) return false;
+  const humans = state.players.filter((p) => p.controller === 'human');
+  return humans.length === 1 && source.viewerWon === (source.winnerId === humans[0].id)
+    && state.players.some((p) => p.id === source.winnerId)
+    && state.players.every((p, i) => p.name === source.players[i] && (p === humans[0] || p.controller === 'bot'));
+}
+
+export function encodeRecording(log: GameReplayLog, source: MatchRecordV1): string | undefined {
+  try {
+    const input: Recording = { version: 1, log: { initial: log.initial, actions: log.actions }, source };
+    if (!eligible(input) || !bounded(input)) return;
+    const json = JSON.stringify(input);
+    if (fits(json, MAX_REQUEST_BYTES)) return json;
+  } catch { /* Broken or cyclic recordings are unavailable. */ }
+}
+
+export function decodeRecording(json: string): Recording | undefined {
+  try {
+    if (!fits(json, MAX_REQUEST_BYTES)) return;
+    const input: Recording = JSON.parse(json);
+    if (eligible(input) && bounded(input)) return input;
+  } catch { /* Never surface an exception containing replay data. */ }
+}
+
+function keys(object: object, allowed: string[]) {
+  return object != null && typeof object === 'object' && !Array.isArray(object)
+    && Object.keys(object).every((key) => allowed.includes(key));
+}
+
+function label(text: string) {
+  return typeof text === 'string' && text.length > 0 && text.length <= 192 && !/#\d|[\r\n]/.test(text);
+}
+
+type Estimate = NonNullable<ReviewResult['position']>['before'];
+
+function estimate(value: Estimate) {
+  return keys(value, ['percent', 'low', 'high', 'simulations', 'censored'])
+    && inRange(value.low, 0, 100) && inRange(value.high, value.low, 100)
+    && (value.percent === null || inRange(value.percent, value.low, value.high))
+    && inRange(value.simulations, 0, 100000) && inRange(value.censored, 0, value.simulations);
+}
+
+// The report is also the boundary to presentation. Only documented, aligned,
+// finite values can cross it. Withheld estimates must stay null.
+export function validReport(result: ReviewResult, index: number | undefined, last: number) {
+  if (!keys(result, ['version', 'status', 'decisions', 'position', 'detail']) || result.version !== 1
+    || !Array.isArray(result.decisions) || result.decisions.length > last) return false;
+  const { decisions, position, detail } = result;
+  if (result.status !== 'ready' && result.status !== 'unsupported') {
+    return result.status === 'unavailable' && decisions.length === 0 && !position && !detail;
+  }
+  if (!decisions.every((d, i) => keys(d, ['index', 'turn', 'kind', 'played', 'choices'])
+    && inRange(d.index, 0, last - 1) && (!i || d.index > decisions[i - 1].index)
+    && inRange(d.turn, 1, last + 1) && label(d.kind) && label(d.played) && inRange(d.choices, 2, 100000))) return false;
+  if (!position) return !detail && (index === undefined || result.status === 'unsupported');
+  if (!keys(position, ['index', 'before', 'terminal']) || index === undefined || position.index !== index
+    || position.terminal !== (index === last) || !estimate(position.before)) return false;
+  if (!detail) return true;
+  if (!keys(detail, ['index', 'after', 'alternatives', 'best']) || detail.index !== index
+    || !decisions.some((d) => d.index === index) || !estimate(detail.after)
+    || !Array.isArray(detail.alternatives) || detail.alternatives.length > 16) return false;
+  return detail.alternatives.every((a) => keys(a, ['label', 'estimate', 'delta', 'low', 'high', 'status'])
+    && label(a.label) && estimate(a.estimate) && inRange(a.low, -100, 100) && inRange(a.high, a.low, 100)
+    && (a.delta === null || inRange(a.delta, a.low, a.high))
+    && ['supported', 'uncertain', 'sensitive', 'insufficient', 'worse'].includes(a.status)
+    && (a.status !== 'supported' || (a.delta != null && a.delta > 0)))
+    && (detail.best === null || (inRange(detail.best, 0, detail.alternatives.length - 1)
+      && detail.alternatives[detail.best].status === 'supported'));
+}
+
+export function decodeReport(text: string, index: number | undefined, last: number): ReviewResult {
+  try {
+    if (fits(text, MAX_RESULT_BYTES)) {
+      const report: ReviewResult = JSON.parse(text);
+      if (validReport(report, index, last)) return report;
+    }
+  } catch { /* Treat malformed replies exactly like absent replies. */ }
+  return unavailable();
+}
