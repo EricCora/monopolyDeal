@@ -47,7 +47,7 @@ it('matches the platform clone for mutable lanes, aliases, cross-seat debt and n
 it('runs the shipped native script on exactly the same completed payment as the web worker', () => {
   const source = readFileSync('apps/ios/DealKit/Sources/DealStats/GameReview.js', 'utf8');
   const host = runInNewContext(source + '\nDealGameReview', { reviewInterrupted: () => false },
-    { codeGeneration: { strings: false, wasm: false }, timeout: 5000 });
+    { contextCodeGeneration: { strings: false, wasm: false }, timeout: 5000 });
   const { log, source: record } = completedGame();
   const opening = encodeRecording(log, record)!;
   for (const index of [null, 27, log.actions.length]) {
