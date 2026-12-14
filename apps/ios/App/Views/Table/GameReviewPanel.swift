@@ -139,26 +139,13 @@ struct GameReviewPanel: View {
     }
 
     private var accuracy: some View {
-        let grade = model.graded
-        let score: String
-        let scope: String
-        switch model.tier {
-        case .conditional:
-            score = grade?.accuracy.map { model.checked < model.decisions.count ? "\($0)% early accuracy" : "\($0)% accuracy" } ?? "Accuracy withheld"
-            scope = grade.map { "\($0.low)–\($0.high)% · \($0.evaluated)/\($0.total) graded" } ??
-                (model.busy ? "Checking evidence" : "No clear comparisons")
-        case .illustrative:
-            score = "Simulation only"
-            scope = "Wins / trials · No score"
-        case .withhold:
-            score = "Odds withheld"
-            scope = "Comparisons only"
-        }
+        let display = GameReviewAccuracy(tier: model.tier, graded: model.graded,
+                                        total: model.decisions.count, checked: model.checked)
         return VStack(alignment: .trailing, spacing: 1) {
-            Text(score)
+            Text(display.score)
                 .font(.subheadline.weight(.black))
                 .foregroundStyle(palette.accent)
-            Text(scope).font(.caption2.weight(.semibold)).foregroundStyle(palette.secondary)
+            Text(display.scope).font(.caption2.weight(.semibold)).foregroundStyle(palette.secondary)
         }
         .monospacedDigit()
         .accessibilityElement(children: .combine)
@@ -429,7 +416,7 @@ struct GameReviewPanel: View {
                 Text("Wins now or Loses now means the move itself visibly ends the game. This needs no simulation. A winning move can exist without a blunder: another move might still win later.")
                 Text("Blunder means at least 10 points were at stake, even after allowing for uncertainty across the match. Brilliant requires an unexpected play that clearly beats every other choice by at least 10 points. Close calls get neither label.")
                 heading("What does accuracy mean?")
-                Text("Start at 100 and subtract the average points left on the table against tested moves. Only complete comparisons with a clear difference and stable results across both styles count. Close options still contribute to that decision’s range. The range accounts for uncertainty across the match. A high score on a few decisions does not mean perfect play.")
+                Text("Start at 100 and subtract the average points left on the table against tested moves. Only complete comparisons with a clear difference and stable results across both styles count. Close options still contribute to that decision’s range. The range accounts for uncertainty across the match. A score needs at least \(GameReviewAccuracy.minimumDecisions) graded choices and covers only those choices. A high score does not mean perfect play.")
                 Text("Only finished solo games are reviewed. Try another move to practice from the original position. Your result, history and stats stay the same.")
             }
             .font(.subheadline.weight(.medium))

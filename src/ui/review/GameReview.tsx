@@ -3,7 +3,7 @@ import { Icon } from '../components/icons';
 import type { ReviewPhase } from './controller';
 import {
   chartSeries, chartValue, choiceLabel, comparison, comparisonNote, coverage, displayedValue, frameAt,
-  immediateResult, keyMoments, point, range, trialWins,
+  immediateResult, keyMoments, MIN_GRADED_DECISIONS, point, range, trialWins,
   type Qualification, type ReviewDecision, type ReviewEstimate, type ReviewResult, type ReviewSnapshot,
 } from './model';
 import './gameReview.css';
@@ -250,7 +250,7 @@ function Evidence({ snapshot, frame, index, decision, busy, data, prompt }: {
 }
 
 function Method({ snapshot }: { snapshot: ReviewSnapshot }) {
-  const { graded, total } = coverage(snapshot);
+  const { evaluated, graded, total } = coverage(snapshot);
   return <section className="review-method" aria-label="How to read this review">
     {snapshot.qualification !== 'conditional' && <p>{snapshot.qualification === 'illustrative' ?
       'Simulation only. These rules or bots don’t have enough validation to show calibrated odds or an accuracy score. The chart shows trial win rates; counts are wins over trials.' :
@@ -274,11 +274,13 @@ function Method({ snapshot }: { snapshot: ReviewSnapshot }) {
     <p>Blunder means at least 10 points were at stake, even after allowing for uncertainty across the match.
       Brilliant requires an unexpected play that clearly beats every other choice by at least 10 points.
       Close calls get neither label.</p>
-    <h3>{graded ? `${graded.accuracy}% accuracy · ${graded.evaluated} of ${total} graded` : 'Accuracy withheld'}</h3>
+    <h3>{graded ? `${graded.accuracy}% accuracy` : 'Accuracy withheld'}
+      {snapshot.qualification === 'conditional' ? ` · ${evaluated} of ${total} graded` : ''}</h3>
     <p>Start at 100 and subtract the average points left on the table against tested moves.
       Only complete comparisons with a clear difference and stable results across both styles count.
       Close options still contribute to that decision’s range. The range accounts for
-      uncertainty across the match. A high score on a few decisions does not mean perfect play.</p>
+      uncertainty across the match. A score needs at least {MIN_GRADED_DECISIONS} graded choices and covers only
+      those choices. A high score does not mean perfect play.</p>
     <p>Only finished solo games are reviewed. Try another move to practice from the original position.
       Your result, history and stats stay the same.</p>
   </section>;
@@ -298,7 +300,7 @@ export function GameReview({ phase, snapshot, index, prompt, canPractice, busy, 
   const canExpand = Boolean(frame?.detail?.alternatives.length);
   const data = canExpand && index === dataIndex;
   const select = (target: number) => { setLedger(false); setDataIndex(null); onSelect(target); };
-  const { checked, total, graded } = coverage(snapshot);
+  const { checked, total, evaluated, graded } = coverage(snapshot);
   const ready = phase === 'ready' && total > 0;
   const unavailable = phase === 'unavailable' || (phase === 'ready' && !total);
   const title = phase === 'loading' ? 'Finding your decisions…' : unavailable ? 'Watch only' : 'Review interrupted';
@@ -333,7 +335,8 @@ export function GameReview({ phase, snapshot, index, prompt, canPractice, busy, 
         <div className="review-accuracy">
           {snapshot.qualification === 'conditional' ? <>
             <strong>{graded ? `${graded.accuracy}% ${checked < total ? 'early ' : ''}accuracy` : 'Accuracy withheld'}</strong>
-            <span>{graded ? `${graded.low}–${graded.high}% · ${graded.evaluated}/${total} graded` : busy ? 'Checking evidence' : 'No clear comparisons'}</span>
+            <span>{graded ? `${graded.low}–${graded.high}% · ${evaluated}/${total} graded`
+              : `${evaluated}/${total} graded · Need ${MIN_GRADED_DECISIONS}`}</span>
           </> : snapshot.qualification === 'illustrative' ? <>
             <strong>Simulation only</strong><span>Wins / trials · No score</span>
           </> : <><strong>Odds withheld</strong><span>Comparisons only</span></>}
