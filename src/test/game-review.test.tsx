@@ -1,0 +1,122 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { GameReview, ReviewBar } from '../ui/review/GameReview';
+import { chartSeries, comparison, coverage, frameAt, keyMoments, point } from '../ui/review/model';
+import { decisions, estimate, exampleFrame, exampleSnapshot } from './game-review-samples';
+
+const selected = decisions[8].index;
+function props() {
+  return {
+    phase: 'ready' as const, index: selected, snapshot: exampleSnapshot(), canPractice: true, busy: false,
+    onSelect: vi.fn(), onWatch: vi.fn(), onPractice: vi.fn(), onRetry: vi.fn(), onClose: vi.fn(),
+  };
+}
+
+describe('post-match decision review', () => {
+  it('keeps paired regret separate from new information, including ranges, count and direct action indices', () => {
+    const options = props();
+    render(<GameReview {...options} />);
+    const panel = screen.getByRole('dialog', { name: 'Game Review' });
+    const detail = within(panel).getByRole('region', { name: 'Decision comparison' });
+    expect(detail).toHaveTextContent('Turn 5 · Move 26');
+    expect(detail).toHaveTextContent('26 pp estimated regret');
+    expect(detail).toHaveTextContent('18–34 percentage points');
+    expect(detail).toHaveTextContent('Before the move56%50–62%');
+    expect(detail).toHaveTextContent('After your choicePay with a property32%26–38%');
+    expect(detail).toHaveTextContent('Best supported alternativePay from the bank58%52–64%');
+    expect(detail).toHaveTextContent('320 simulations');
+    expect(detail).toHaveTextContent('Next position · 29%');
+    expect(detail).toHaveTextContent('Excluded from regret');
+    expect(panel).toHaveTextContent('Blunder');
+    expect(panel).toHaveTextContent('86% accuracy');
+    expect(panel).toHaveTextContent('Perfect play may differ');
+    fireEvent.click(screen.getByRole('button', { name: 'See in replay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try another move' }));
+    expect(options.onWatch).toHaveBeenCalledWith(selected);
+    expect(options.onPractice).toHaveBeenCalledWith(selected);
+    expect(within(screen.getByRole('region', { name: 'Key moments' })).getAllByRole('button')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: /Block the action/ }));
+    expect(options.onSelect).toHaveBeenCalledWith(decisions[4].index);
+    fireEvent.change(screen.getByRole('slider', { name: 'Explore decisions' }), { target: { value: '1' } });
+    expect(options.onSelect).toHaveBeenLastCalledWith(decisions[1].index);
+    fireEvent.click(screen.getByRole('button', { name: 'Close review' }));
+    expect(options.onClose).toHaveBeenCalledOnce();
+  });
+
+  it('only shows an earned label, never the most flattering outcome of a noisy search', () => {
+    const options = props();
+    const index = decisions[4].index;
+    const frame = options.snapshot.frames.get(index)!;
+    expect(comparison(frame).award).toBe('Brilliant');
+    frame.detail!.alternatives[0].status = 'uncertain';
+    frame.detail!.alternatives[0].high = 2;
+    const { rerender } = render(<GameReview {...options} index={index} canPractice={false} />);
+    expect(screen.queryByText('Brilliant')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try another move' })).toBeNull();
+    expect(screen.getByText(/Too close to call/)).toBeVisible();
+    const thin = options.snapshot.frames.get(selected)!;
+    thin.detail!.after = estimate(null);
+    rerender(<GameReview {...options} snapshot={{ ...options.snapshot, accuracy: undefined }} />);
+    expect(screen.getByText(/Too little evidence/)).toBeVisible();
+    expect(screen.queryByText(/estimated regret/)).toBeNull();
+    expect(screen.queryByText('Blunder')).toBeNull();
+    expect(screen.getByText('Accuracy withheld')).toBeVisible();
+    expect(screen.queryByText('Pay from the bank')).toBeNull();
+  });
+
+  it('refuses stale evidence and breaks the curve at gaps and withheld values', () => {
+    const snapshot = exampleSnapshot();
+    expect(keyMoments(snapshot)[0].index).toBe(selected);
+    expect(coverage(snapshot).accuracy).toBe(86);
+    const frames = new Map(snapshot.frames);
+    frames.delete(decisions[2].index);
+    frames.set(selected, exampleFrame(decisions[0], 70));
+    frames.get(decisions[5].index)!.position!.before = estimate(null);
+    const partial = { ...snapshot, frames };
+    expect(frameAt(partial, selected)).toBeUndefined();
+    expect(coverage(partial).accuracy).toBeUndefined();
+    expect(chartSeries(partial).map((run) => run.length)).toEqual([2, 2, 2, 2]);
+    expect(point({ ...estimate(60), low: 62 })).toBeNull();
+    expect(point({ ...estimate(60), censored: 320 })).toBeNull();
+    expect(point({ ...estimate(60), percent: Number.NaN })).toBeNull();
+  });
+
+  it('does not turn unsupported alternatives, uncertainty or model disagreement into regret', () => {
+    for (const status of ['uncertain', 'insufficient', 'sensitive', 'worse'] as const) {
+      const frame = exampleSnapshot().frames.get(selected)!;
+      frame.detail!.alternatives[0].status = status;
+      expect(comparison(frame)).toEqual({});
+    }
+    const frame = exampleSnapshot().frames.get(selected)!;
+    frame.detail!.alternatives[0].low = 0;
+    expect(comparison(frame).alternative).toBeUndefined();
+  });
+
+  it('offers cancel, safe failure recovery and watch-only paths without showing sample odds', () => {
+    const options = props();
+    const { rerender } = render(<GameReview {...options} phase="loading" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(options.onClose).toHaveBeenCalled();
+    rerender(<GameReview {...options} phase="failed" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(options.onRetry).toHaveBeenCalledOnce();
+    rerender(<GameReview {...options} phase="unavailable" />);
+    expect(screen.getByText('Watch only')).toBeVisible();
+    expect(screen.queryByText(/%/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Replay' }));
+    expect(options.onWatch).toHaveBeenCalledWith(0);
+  });
+
+  it('shows only exact estimates on the bar, and terminal facts have no odds', () => {
+    const onOpen = vi.fn();
+    const frame = exampleSnapshot().frames.get(selected)!;
+    const { rerender } = render(<ReviewBar frame={frame} busy={false} onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole('button', { name: /Estimated win chance 56%/ }));
+    expect(onOpen).toHaveBeenCalledOnce();
+    rerender(<ReviewBar busy onOpen={onOpen} />);
+    expect(screen.queryByText(/%/)).toBeNull();
+    frame.position!.terminal = true;
+    rerender(<ReviewBar frame={frame} busy={false} onOpen={onOpen} />);
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+});
