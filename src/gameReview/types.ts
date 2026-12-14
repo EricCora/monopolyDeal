@@ -1,0 +1,68 @@
+import type { TurnPrompt } from '../engine/types';
+import type { GameReplayLog } from '../persistence/replays';
+import type { MatchRecordV1 } from '../stats/types';
+
+/** Fixed work, independent of the speed of the device. Each policy sees the same worlds. */
+export interface ReviewOptions {
+  worlds?: number;
+  maxSteps?: number;
+  maxAlternatives?: number;
+}
+
+export interface ReviewRequest {
+  log: GameReplayLog;
+  source: MatchRecordV1;
+  /** Position before this replay action. Omit to validate the recording and list decisions only. */
+  index?: number;
+  options?: ReviewOptions;
+}
+
+export interface ReviewDecision {
+  index: number;
+  turn: number;
+  kind: TurnPrompt['kind'];
+  played: string;
+  choices: number;
+}
+
+/** Whole percentages. The reported simulations include censored trials. */
+export interface Estimate {
+  percent: number | null;
+  low: number;
+  high: number;
+  simulations: number;
+  censored: number;
+}
+
+export interface Alternative {
+  label: string;
+  estimate: Estimate;
+  /** Alternative minus recorded play, in percentage points, with paired bounds. */
+  delta: number | null;
+  low: number;
+  high: number;
+  status: 'supported' | 'uncertain' | 'sensitive' | 'insufficient' | 'worse';
+}
+
+export interface ReviewPosition {
+  index: number;
+  before: Estimate;
+  terminal: boolean;
+}
+
+export interface ReviewDetail {
+  index: number;
+  after: Estimate;
+  alternatives: Alternative[];
+  /** Index of the strongest supported alternative in this comparison, if any. */
+  best: number | null;
+}
+
+/** The entire transport surface. No replay, action, participant or card IDs. */
+export interface ReviewResult {
+  version: 1;
+  status: 'ready' | 'unavailable' | 'unsupported';
+  decisions: ReviewDecision[];
+  position?: ReviewPosition;
+  detail?: ReviewDetail;
+}
