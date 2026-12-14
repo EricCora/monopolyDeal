@@ -161,3 +161,13 @@ describe('finished review transport', () => {
     session.close();
   });
 });
+
+it('rejects a stored replay from a different match or mode before dropping its storage metadata', () => {
+  const { log, source } = completedGame();
+  const replay = { ...log, id: source.id, mode: source.mode, endedAt: source.endedAt, title: 'You won' };
+  expect(encodeRecording(replay, source)).toBeDefined();
+  for (const mismatch of [
+    { ...replay, id: 'different' }, { ...replay, mode: 'daily_challenge' },
+    { ...replay, endedAt: replay.endedAt + 1 }, { ...replay, turnBased: true },
+  ]) expect(encodeRecording(mismatch, source) === undefined).toBe(true);
+});
