@@ -383,6 +383,11 @@ function allocatePropertySetId(player, color, preferred = `${color}:auto`, varia
 }
 function propertySets(player, color, variant = "classic") {
   const entries = player.properties[color] ?? [];
+  if (!entries.length) return [];
+  const onlyId = entries[0].setId;
+  if (onlyId && entries.every((entry) => entry.setId === onlyId)) {
+    return [{ setId: onlyId, entries: entries.slice() }];
+  }
   const required = PROPERTY_SET_SIZES[color];
   const groups = [];
   const byId = /* @__PURE__ */ new Map();
@@ -433,6 +438,7 @@ function propertySets(player, color, variant = "classic") {
 }
 function normalizePropertySets(player, variant = "classic") {
   for (const color of PROPERTY_COLORS) {
+    if (player.properties[color]?.every((entry) => entry.setId)) continue;
     for (const set of propertySets(player, color, variant)) {
       for (const entry of set.entries) entry.setId = set.setId;
     }
@@ -488,6 +494,7 @@ function consolidateOnce(player, color, variant) {
 }
 function consolidatePropertySets(player, variant = "classic") {
   for (const color of PROPERTY_COLORS) {
+    if (!player.properties[color]?.length) continue;
     while (consolidateOnce(player, color, variant)) ;
   }
 }
@@ -582,6 +589,7 @@ function countCompleteSets(player, variant = "classic") {
   return PROPERTY_COLORS.filter((color) => isCompleteSet(player, color, void 0, variant)).length;
 }
 function isCompleteSet(player, color, setId, variant = "classic") {
+  if (!player.properties[color]?.length) return false;
   const sets = propertySets(player, color, variant);
   if (setId) {
     const set = sets.find((candidate) => candidate.setId === setId);
