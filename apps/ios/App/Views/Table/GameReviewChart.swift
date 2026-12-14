@@ -78,7 +78,7 @@ struct GameReviewChart: View {
                     .fill(palette.accent.opacity(0.26))
                     .stroke(palette.accent, lineWidth: 1)
                     .frame(width: 8, height: 8)
-                Text("95% model range")
+                Text("95% simulation range")
                 Spacer(minLength: 2)
                 if let last = choices.last { Text("Turn \(last.turn)") }
             }

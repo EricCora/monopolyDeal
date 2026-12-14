@@ -421,7 +421,7 @@ struct GameReviewPanel: View {
                 }
                 heading("What did you know at the time?")
                 Text("Each dot is one of your decisions. Before the move, the model plays from your seat. After your choice, it plays your move first on the same possible deals. No peeking at the actual draw or other hands.")
-                Text("Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Each estimate uses the displayed number of possible deals. Two styles of play test how comparisons depend on the whole table’s choices. Unseen cards are sampled from compatible deals; the model can miss clues. Gaps mean no usable estimate yet.")
+                Text("Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Each estimate uses the displayed number of possible deals. Two styles of play test how comparisons depend on the whole table’s choices. Unseen cards are sampled from compatible deals. The model assumes blind draws and can miss clues. Gaps mean no usable estimate yet.")
                 Text("Odds and differences use the usual bot model. Comparison ranges also allow for more aggressive play. A supported difference means both styles agree on the direction, not the size.")
                 Text("Smoothed odds = (wins + ½) ÷ (trials + 1), rounded to whole percentages and limited to 1–99%. That’s why differences can vary slightly from raw win rates. Only a known outcome earns 0% or 100%.")
                 heading("What else could you have played?")
@@ -429,7 +429,7 @@ struct GameReviewPanel: View {
                 Text("Wins now or Loses now means the move itself visibly ends the game. This needs no simulation. A winning move can exist without a blunder: another move might still win later.")
                 Text("Blunder means at least 10 points were at stake, even after allowing for uncertainty across the match. Brilliant requires an unexpected play that clearly beats every other choice by at least 10 points. Close calls get neither label.")
                 heading("What does accuracy mean?")
-                Text("Start at 100 and subtract the average points left on the table against tested moves. Only complete comparisons with a clear difference and no model conflict count. The range accounts for uncertainty across the match. A high score on a few decisions does not mean perfect play.")
+                Text("Start at 100 and subtract the average points left on the table against tested moves. Only complete comparisons with a clear difference and stable results across both styles count. Close options still contribute to that decision’s range. The range accounts for uncertainty across the match. A high score on a few decisions does not mean perfect play.")
                 Text("Only finished solo games are reviewed. Try another move to practice from the original position. Your result, history and stats stay the same.")
             }
             .font(.subheadline.weight(.medium))

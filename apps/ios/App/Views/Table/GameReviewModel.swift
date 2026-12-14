@@ -105,7 +105,7 @@ extension GameReviewResult {
         if detail.alternatives.allSatisfy({ $0.status == .worse }) {
             return "Your move led the tested options."
         }
-        return "Too close to call. No clear advantage."
+        return "Too close to call."
     }
 
     func choiceLabel(expanded: Bool) -> String {

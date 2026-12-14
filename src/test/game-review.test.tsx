@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { GameReview, ReviewBar } from '../ui/review/GameReview';
-import { chartSeries, comparison, coverage, frameAt, keyMoments, point } from '../ui/review/model';
+import { chartSeries, comparison, coverage, frameAt, keyMoments, point, trialWins } from '../ui/review/model';
 import { decisions, estimate, exampleFrame, exampleSnapshot } from './game-review-samples';
 
 const selected = decisions[8].index;
@@ -132,6 +132,63 @@ describe('post-match decision review', () => {
     expect(screen.queryByText('Blunder')).toBeNull();
     expect(screen.queryByText(/^0 simulations/)).toBeNull();
     expect(screen.getByText(/^320 simulations/)).toBeVisible();
+  });
+
+  it('presents trial wins rather than smoothed odds for an illustrative game, including on the replay meter', () => {
+    const { snapshot, ...options } = props();
+    snapshot.qualification = 'illustrative';
+    const original = snapshot.frames.get(selected)!;
+    original.qualification = 'illustrative';
+    const before = { percent: 97, low: 88, high: 100, simulations: 48, censored: 0, wins: 47 };
+    original.position!.before = before;
+    original.detail = {
+      index: selected, after: before, best: null,
+      alternatives: [
+        { label: 'Orange', estimate: { ...before, percent: 99, wins: 48 }, status: 'uncertain', delta: 2, low: -12, high: 21 },
+        { label: 'Utility', estimate: { percent: 0, low: 0, high: 0, simulations: 0, censored: 0 },
+          status: 'worse', delta: -97, low: -100, high: -85 },
+      ],
+    };
+    expect(coverage(snapshot).graded).toBeUndefined();
+    expect(chartSeries(snapshot)[0][0].estimate.percent).toBeCloseTo(100 * 47 / 48);
+    expect(trialWins({ ...before, wins: 49 })).toBeUndefined();
+    expect(trialWins({ ...before, censored: 2 })).toBeUndefined();
+    expect(trialWins({ ...before, wins: undefined })).toBeUndefined();
+    render(<><GameReview {...options} snapshot={snapshot} /><ReviewBar frame={original} busy={false} onOpen={vi.fn()} /></>);
+    const panel = screen.getByRole('dialog');
+    expect(panel).toHaveTextContent('Simulation only');
+    expect(panel).toHaveTextContent('47/48');
+    expect(panel).not.toHaveTextContent('97%');
+    expect(panel).not.toHaveTextContent('% accuracy');
+    expect(panel).toHaveTextContent('One option loses immediately.');
+    expect(panel).toHaveTextContent('Utility');
+    expect(panel).toHaveTextContent('Loses now');
+    expect(screen.getByRole('button', { name: /Simulated wins 47\/48/ })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare tested moves' }));
+    expect(panel).toHaveTextContent('Your seat won 47/48 trials');
+    expect(panel).toHaveTextContent('48/48');
+    expect(panel).toHaveTextContent('Difference +2 pp');
+    expect(panel).not.toHaveTextContent('99%');
+  });
+
+  it('withholds scores, awards, forecasts and chart when model qualification is missing or withheld', () => {
+    for (const tier of ['withhold', undefined] as const) {
+      const { snapshot, ...options } = props();
+      snapshot.qualification = tier;
+      for (const item of snapshot.frames.values()) { item.qualification = tier; }
+      const frame = snapshot.frames.get(selected)!;
+      expect(comparison(frame).award).toBeUndefined();
+      expect(coverage(snapshot).graded).toBeUndefined();
+      expect(chartSeries(snapshot)).toEqual([]);
+      const { unmount } = render(<><GameReview {...options} snapshot={snapshot} /><ReviewBar frame={frame} busy={false} onOpen={vi.fn()} /></>);
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent('Odds withheld');
+      expect(dialog).toHaveTextContent('Pay from the bank');
+      expect(dialog).not.toHaveTextContent(/%|Blunder|Brilliant/);
+      expect(screen.queryByRole('slider')).toBeNull();
+      expect(screen.getByRole('button', { name: /Show review details/ })).not.toHaveTextContent('%');
+      unmount();
+    }
   });
 
   it('offers cancel, safe failure recovery and watch-only paths without showing sample odds', () => {
