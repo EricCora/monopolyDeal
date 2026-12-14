@@ -32,6 +32,8 @@ export interface Estimate {
   high: number;
   simulations: number;
   censored: number;
+  /** Raw trial wins, only for numeric simulation estimates. Not a player career stat. */
+  wins?: number;
 }
 
 export interface Alternative {

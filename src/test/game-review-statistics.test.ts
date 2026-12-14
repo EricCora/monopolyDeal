@@ -16,6 +16,14 @@ describe('Post-match simulation uncertainty', () => {
     expect(pairedRange(loss, win, 2)).toMatchObject({ delta: 96, high: 100 });
   });
 
+  it('exposes raw wins, not rounded percent times sample size or guesses for censored or exact claims', () => {
+    expect(estimate(outcomes(47, 1))).toMatchObject({ wins: 47, simulations: 48, percent: 97 });
+    expect(estimate(outcomes(0, 24))).toMatchObject({ wins: 0, simulations: 24, percent: 2 });
+    expect(estimate([null, ...outcomes(23, 0)])).not.toHaveProperty('wins');
+    expect(estimate(outcomes(8, 0))).not.toHaveProperty('wins');
+    expect(estimate([], 1, 1)).toEqual({ percent: 100, low: 100, high: 100, simulations: 0, censored: 0 });
+  });
+
   it('censors failed continuations and uses a worst/best completion interval', () => {
     const loss = outcomes(0, 24);
     const win = outcomes(24, 0);
