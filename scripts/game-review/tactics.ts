@@ -42,7 +42,7 @@ function tactic(cell: Cell, i: number) {
 export function tactics(perCell = 6) {
   return grid.map(cell => {
     const stats = { ...cell, attempts: 0, constructed: 0, unavailable: 0, abstained: 0, compared: 0,
-      winOffered: 0, supported: 0, blunder: 0, stillWon: 0, probable: 0 };
+      winOffered: 0, supported: 0, blunder: 0, stillWon: 0, proven: 0 };
     while (stats.constructed < perCell && stats.attempts < 5 * perCell) {
       const pair = tactic(cell, stats.attempts++);
       if (!pair) continue;
@@ -54,9 +54,10 @@ export function tactics(perCell = 6) {
       requireCondition(win.detail.best === null && win.detail.award !== 'blunder'
         && pass.detail.award !== 'brilliant', 'Reversed immediate-win comparison');
       const played = win.detail.after;
-      requireCondition(played.high === 100 && played.censored === 0 && (played.percent ?? 0) >= 95,
+      requireCondition(played.high === 100 && played.low === 100 && played.censored === 0
+        && played.percent === 100 && played.simulations === 0,
         'Failed to recognize an immediate winning line');
-      stats.probable++;
+      stats.proven++;
       const label = win.decisions.find(d => d.index === pair.taken.index)?.played;
       const other = pass.detail.alternatives.find(a => a.label === label);
       if (!other) continue;
