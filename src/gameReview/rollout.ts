@@ -85,16 +85,21 @@ function shortlist(prompt: Prompt, limit: number) {
  * This stronger family is for post-selection labels and aggregate ranges;
  * per-decision comparison ranges remain more informative for close calls.
  */
-function grade(
+export function grade(
   index: number, trials: Trials[], exhaustiveSurprise: boolean,
 ): Pick<ReviewDetail, 'lossRange' | 'award'> {
+  // Both policies may support the same direction while predicting very
+  // different magnitudes. Keep the paired range in that case but issue no
+  // award or aggregate credit. Exact public outcomes do not need sampling.
+  if (trials.length < 2 || trials.some(t => t.terminal === undefined
+    && (t.standard.length < 24 || t.standard.length !== t.pressure.length))) return {};
   const comparisons = (trials.length - 1) * (64 + index) * (65 + index) / 64;
   let lower = -100;
   let upper = -100;
   for (const other of trials.slice(1)) {
     const a = comparisonRange(trials[0], other, 'standard', comparisons);
     const b = comparisonRange(trials[0], other, 'pressure', comparisons);
-    if (a.delta === null || b.delta === null) return {};
+    if (a.delta === null || b.delta === null || Math.abs(a.delta - b.delta) > 15) return {};
     lower = Math.max(lower, Math.min(a.low, b.low));
     upper = Math.max(upper, a.high, b.high);
   }

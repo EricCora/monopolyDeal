@@ -7,8 +7,8 @@ import type { ReviewOptions, ReviewQualification } from './types';
  * Do not pool a failing seat count into an apparently successful average.
  */
 const qualification: Record<GameVariant, Record<number, ReviewQualification>> = {
-  classic: { 2: 'conditional', 3: 'illustrative', 4: 'illustrative', 5: 'withhold' },
-  no_mercy: { 2: 'withhold', 3: 'withhold', 4: 'withhold', 5: 'withhold' },
+  classic: { 2: 'conditional', 3: 'illustrative', 4: 'illustrative', 5: 'illustrative' },
+  no_mercy: { 2: 'illustrative', 3: 'withhold', 4: 'withhold', 5: 'withhold' },
 };
 
 export function qualifyOpening(initial: GameState, options?: ReviewOptions): ReviewQualification {
