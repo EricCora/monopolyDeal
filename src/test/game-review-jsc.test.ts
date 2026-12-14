@@ -74,7 +74,14 @@ it('keeps previews comparable, restores scored choices on seek, and never scores
   const prior = request(null, 27);
   const full = JSON.parse(prior);
   expect(full.position).toEqual(preview.position);
-  expect(full.summary).toMatchObject({ evaluated: 1, accuracy: 100 });
+  // An uncertain improvement still contributes its estimated uplift to
+  // descriptive accuracy. Compare the arithmetic, not a tuned seed score.
+  const available = full.detail.alternatives.map((a: { delta: number }) => a.delta);
+  expect(available.every(Number.isInteger)).toBe(true);
+  expect(full.summary).toMatchObject({ evaluated: 1, accuracy: 100 - Math.max(0, ...available) });
+  expect(full.detail.alternatives).toContainEqual(expect.objectContaining({
+    status: 'worse', estimate: { percent: 0, low: 0, high: 0, simulations: 0, censored: 0 },
+  }));
   expect(full.summary.total).toBeGreaterThan(1);
   expect(JSON.parse(request(opening, log.actions.length, true, [prior])).summary).toEqual(full.summary);
   expect(JSON.parse(request(null, 27)).summary).toEqual(full.summary);

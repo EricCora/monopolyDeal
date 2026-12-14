@@ -95,7 +95,11 @@ final class GameReviewRuntimeTests: XCTestCase {
         let scored = try await session.review(index: 27)
         XCTAssertEqual(scored.position, preview.position)
         XCTAssertEqual(scored.summary?.evaluated, 1)
-        XCTAssertEqual(scored.summary?.accuracy, 100)
+        let alternatives = try XCTUnwrap(scored.detail?.alternatives)
+        let uplift = alternatives.compactMap(\.delta)
+        XCTAssertEqual(uplift.count, alternatives.count)
+        XCTAssertEqual(scored.summary?.accuracy, 100 - max(0, try XCTUnwrap(uplift.max())))
+        XCTAssertTrue(alternatives.contains { $0.status == .worse && $0.estimate.simulations == 0 && $0.estimate.percent == 0 })
         XCTAssertGreaterThan(scored.summary?.total ?? 0, 1)
         let interrupted = Task { try await session.review(index: 1) }
         try await Task.sleep(for: .milliseconds(10))
