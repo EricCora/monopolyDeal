@@ -71,11 +71,15 @@ export interface ReviewSummary {
   total: number;
 }
 
+export type ReviewQualification = 'conditional' | 'illustrative' | 'withhold';
+
 /** The entire transport surface. No replay, action, participant or card IDs. */
 export interface ReviewResult {
   version: 1;
   status: 'ready' | 'unavailable' | 'unsupported';
   decisions: ReviewDecision[];
+  /** On every ready result. Treat absent or unknown as withhold. */
+  qualification?: ReviewQualification;
   position?: ReviewPosition;
   detail?: ReviewDetail;
   /** Added by the local session for the decisions it has evaluated so far. */

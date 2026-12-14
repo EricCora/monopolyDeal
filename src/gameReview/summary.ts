@@ -1,4 +1,4 @@
-import type { ReviewDecision, ReviewDetail, ReviewSummary } from './types';
+import type { ReviewDecision, ReviewDetail, ReviewQualification, ReviewSummary } from './types';
 
 /**
  * Descriptive player accuracy over decisive, fully simulated choices only.
@@ -6,9 +6,14 @@ import type { ReviewDecision, ReviewDetail, ReviewSummary } from './types';
  * and uncertainty in the score, even if another option is clearly worse.
  * Aggregate simultaneous bounds, not a collection of pointwise 95% bands.
  */
-export function summarizeReview(decisions: ReviewDecision[], details: ReviewDetail[]): ReviewSummary {
-  const byIndex = new Map(details.map(detail => [detail.index, detail]));
+export function summarizeReview(
+  decisions: ReviewDecision[], details: ReviewDetail[], qualification: ReviewQualification = 'withhold',
+): ReviewSummary {
   const prompts = new Set(decisions.map(decision => decision.index));
+  if (qualification !== 'conditional') {
+    return { accuracy: null, low: 0, high: 100, evaluated: 0, total: prompts.size };
+  }
+  const byIndex = new Map(details.map(detail => [detail.index, detail]));
   let evaluated = 0;
   let loss = 0;
   let minLoss = 0;
