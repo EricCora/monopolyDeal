@@ -13,7 +13,9 @@ final class GameReviewUITests: XCTestCase {
         ]
         app.launch()
         func shot(_ name: String) {
-            let item = XCTAttachment(screenshot: app.screenshot())
+            // The phone rotates to show a replay. App-window snapshots can
+            // continue using the portrait menu's crop after that transition.
+            let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             item.name = name
             item.lifetime = .keepAlways
             add(item)
@@ -36,6 +38,16 @@ final class GameReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.played").waitForExistence(timeout: 35))
         XCTAssertTrue(element("review.played").label.localizedCaseInsensitiveContains("Hotel"))
         XCTAssertTrue(element("review.samples").label.localizedCaseInsensitiveContains("simulations"))
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertGreaterThan(app.frame.width, app.frame.height)
+            for name in ["review.watch", "review.practice", "review.compare", "review.close"] {
+                let control = app.buttons[name].firstMatch
+                XCTAssertTrue(control.isHittable, "\(name) outside visible screen: \(control.frame)")
+                XCTAssertGreaterThanOrEqual(control.frame.height, 43.99)
+                XCTAssertGreaterThanOrEqual(control.frame.width, 43.99)
+                XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(control.frame), "\(name) outside \(app.frame): \(control.frame)")
+            }
+        }
         shot("02 · Turn 4 payment, tested moves and intervals")
         tap("review.compare")
         XCTAssertTrue(element("review.comparisons").waitForExistence(timeout: 4))
