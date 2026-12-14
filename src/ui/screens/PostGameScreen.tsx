@@ -7,6 +7,7 @@ import type { PostGameSummary } from '../../stats';
 import type { ShareStatus } from '../types';
 import { Confetti } from '../components/Effects';
 import { Icon, type IconName } from '../components/icons';
+import { ReviewButton } from '../review/GameReview';
 
 interface PostGameScreenProps {
   postGameSummary: PostGameSummary;
@@ -29,6 +30,7 @@ interface PostGameScreenProps {
   newUnlocks?: string[];
   finalPlayActions?: import('react').ReactNode;
   onWatchReplay?: () => void;
+  onReviewMatch?: () => void;
   onShareImage: () => void;
   onOpenSetup: () => void;
   onOpenStats: () => void;
@@ -72,6 +74,7 @@ export function PostGameScreen({
   newUnlocks = [],
   finalPlayActions,
   onWatchReplay,
+  onReviewMatch,
   onShareImage,
   onOpenSetup,
   onOpenStats,
@@ -127,6 +130,7 @@ export function PostGameScreen({
       <div className="postgame-actions">
         <button type="button" className="primary-button postgame-primary-action" onClick={onStartRematch} disabled={!game}>{dailyOutcome ? (!dailyOutcome.isToday ? 'Play Today’s Deal' : dailyOutcome.reachedGoal ? 'Play Again' : 'Try Again') : series && !series.winnerId ? 'Next Game' : 'Play Rematch'}</button>
         {finalPlayActions}
+        {onReviewMatch && !dailyOutcome && <ReviewButton onOpen={onReviewMatch} />}
         {onWatchReplay ? (
           <button type="button" className="secondary-button" onClick={onWatchReplay}><Icon name="pass_go" /> Watch Replay</button>
         ) : null}

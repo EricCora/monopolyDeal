@@ -24,11 +24,20 @@ export interface ReviewAlternative {
   status: 'supported' | 'uncertain' | 'sensitive' | 'insufficient' | 'worse';
 }
 
+export interface ReviewSummary {
+  accuracy: number | null;
+  low: number;
+  high: number;
+  evaluated: number;
+  total: number;
+}
+
 export interface ReviewResult {
   version: 1;
   status: 'ready' | 'unavailable' | 'unsupported';
   decisions: readonly ReviewDecision[];
   position?: { index: number; before: ReviewEstimate; terminal: boolean };
+  summary?: ReviewSummary;
   detail?: {
     index: number;
     after: ReviewEstimate;
@@ -41,6 +50,7 @@ export interface ReviewResult {
 
 export interface ReviewSession {
   review(index?: number): Promise<ReviewResult>;
+  preview(index: number): Promise<ReviewResult>;
   cached(index: number): ReviewResult | undefined;
   cancel(): void;
   close(): void;
@@ -50,7 +60,7 @@ export interface ReviewSnapshot {
   decisions: readonly ReviewDecision[];
   frames: ReadonlyMap<number, ReviewResult>;
   /** A separately validated aggregate, never an average of positions on screen. */
-  accuracy?: { percent: number; graded: number };
+  summary?: ReviewSummary;
 }
 
 export function point(estimate?: ReviewEstimate): number | null {
@@ -130,10 +140,13 @@ export function keyMoments(snapshot: ReviewSnapshot) {
 export function coverage(snapshot: ReviewSnapshot) {
   const total = snapshot.decisions.length;
   const checked = snapshot.decisions.filter(({ index }) => frameAt(snapshot, index)?.detail).length;
-  const grade = snapshot.accuracy;
-  const accuracy = grade && Number.isInteger(grade.percent) && grade.percent >= 0 && grade.percent <= 100
-    && checked === total && grade.graded === total && total > 0 ? grade.percent : undefined;
-  return { checked, total, accuracy };
+  const summary = snapshot.summary;
+  const graded = summary && summary.total === total && Number.isSafeInteger(summary.evaluated)
+    && summary.evaluated > 0 && summary.evaluated <= checked && summary.accuracy != null
+    && [summary.low, summary.accuracy, summary.high].every(Number.isInteger)
+    && 0 <= summary.low && summary.low <= summary.accuracy && summary.accuracy <= summary.high
+    && summary.high <= 100 ? summary : undefined;
+  return { checked, total, accuracy: graded?.accuracy ?? undefined, graded };
 }
 
 /** Leave holes across unscored decisions. Terminal facts aren't estimates. */

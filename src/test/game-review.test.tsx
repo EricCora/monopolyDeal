@@ -56,7 +56,7 @@ describe('post-match decision review', () => {
     expect(screen.getByText(/Too close to call/)).toBeVisible();
     const thin = options.snapshot.frames.get(selected)!;
     thin.detail!.after = estimate(null);
-    rerender(<GameReview {...options} snapshot={{ ...options.snapshot, accuracy: undefined }} />);
+    rerender(<GameReview {...options} snapshot={{ ...options.snapshot, summary: undefined }} />);
     expect(screen.getByText(/Too little evidence/)).toBeVisible();
     expect(screen.queryByText(/estimated regret/)).toBeNull();
     expect(screen.queryByText('Blunder')).toBeNull();
