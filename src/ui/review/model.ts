@@ -45,6 +45,7 @@ export interface ReviewResult {
     best: number | null;
     /** Optional evidence-approved verdict. The view never assigns one from a swing. */
     award?: 'brilliant' | 'blunder';
+    lossRange?: { low: number; high: number };
   };
 }
 
@@ -63,12 +64,19 @@ export interface ReviewSnapshot {
   summary?: ReviewSummary;
 }
 
+/** Only evaluator-certified, immediately terminal moves carry the zero-sample flag. */
+export function immediateResult(estimate?: ReviewEstimate) {
+  if (!estimate || estimate.simulations !== 0 || estimate.censored !== 0
+    || estimate.low !== estimate.high || estimate.low !== estimate.percent) return null;
+  return estimate.percent === 100 ? 'Wins now' : estimate.percent === 0 ? 'Loses now' : null;
+}
+
 export function point(estimate?: ReviewEstimate): number | null {
   if (!estimate || estimate.percent == null || !Number.isInteger(estimate.percent)
     || !Number.isInteger(estimate.low) || !Number.isInteger(estimate.high)
     || !(0 <= estimate.low && estimate.low <= estimate.percent && estimate.percent <= estimate.high && estimate.high <= 100)
     || !Number.isSafeInteger(estimate.simulations) || !Number.isSafeInteger(estimate.censored)
-    || estimate.censored < 0 || estimate.simulations <= estimate.censored) return null;
+    || estimate.censored < 0 || (estimate.simulations <= estimate.censored && !immediateResult(estimate))) return null;
   return estimate.percent;
 }
 
@@ -107,6 +115,10 @@ export function comparison(frame?: ReviewResult) {
 export function comparisonNote(frame: ReviewResult) {
   const detail = frame.detail;
   if (!detail) return 'No choice to compare here.';
+  if (immediateResult(detail.after) === 'Wins now') return 'You won on this move.';
+  if (detail.alternatives.some((alt) => immediateResult(alt.estimate) === 'Wins now')) {
+    return 'You had an immediate win.';
+  }
   if (point(frame.position?.before) == null || point(detail.after) == null || !detail.alternatives.length
     || detail.alternatives.some((alt) => alt.status === 'insufficient' || point(alt.estimate) == null)) {
     return 'Too little evidence to rank these moves.';
@@ -122,6 +134,7 @@ export function keyMoments(snapshot: ReviewSnapshot) {
     const match = comparison(frameAt(snapshot, item.index));
     if (match.alternative) return 10 + match.alternative.low;
     if (match.award) return 9;
+    if (frameAt(snapshot, item.index)?.detail?.alternatives.some((alt) => immediateResult(alt.estimate) === 'Wins now')) return 8;
     return item.kind === 'payment' || item.kind === 'response' ? 2 : 1;
   };
   const ranked = [...snapshot.decisions].sort((a, b) => priority(b) - priority(a) || b.index - a.index);

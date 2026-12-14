@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/icons';
 import type { ReviewPhase } from './controller';
 import {
-  chartSeries, comparison, comparisonNote, coverage, frameAt, keyMoments, percent, point, range,
-  type ReviewAlternative, type ReviewDecision, type ReviewEstimate, type ReviewResult, type ReviewSnapshot,
+  chartSeries, comparison, comparisonNote, coverage, frameAt, immediateResult, keyMoments, percent, point, range,
+  type ReviewDecision, type ReviewEstimate, type ReviewResult, type ReviewSnapshot,
 } from './model';
 import './gameReview.css';
 
@@ -131,7 +131,7 @@ function EstimateRow({ label, title, estimate, highlight = false }: {
     </div>
     <div className="review-numbers">
       <strong>{percent(estimate)}</strong>
-      {value != null && <span>{range(estimate)}</span>}
+      {value != null && <span>{immediateResult(estimate) ?? range(estimate)}</span>}
     </div>
   </div>;
 }
@@ -141,21 +141,25 @@ const alternativeStatus = {
   supported: 'Alternative ahead', insufficient: 'Too little evidence',
 };
 
-function ComparedMoves({ alternatives }: { alternatives: readonly ReviewAlternative[] }) {
+function ComparedMoves({ detail }: { detail: NonNullable<ReviewResult['detail']> }) {
   const signed = (n: number) => n > 0 ? `+${n}` : n === 0 ? '0' : `−${-n}`;
-  return <details className="review-others">
-    <summary>Compare tested moves <Icon name="chevron" /></summary>
-    <p>Difference from your choice, in percentage points. A range across zero is inconclusive.</p>
-    {alternatives.map((alt, i) => <div className="review-other" key={i}>
+  return <section className="review-others" aria-label="Compare tested moves">
+    <h3>Compared with your choice</h3>
+    <p>Difference in percentage points (pp). A range across zero is inconclusive.</p>
+    {detail.alternatives.map((alt, i) => <div className="review-other" key={i}>
       <EstimateRow label={alternativeStatus[alt.status]} title={alt.label} estimate={alt.estimate} />
       {alt.delta != null && point(alt.estimate) != null && alt.status !== 'insufficient' &&
         <p>Difference {signed(alt.delta)} pp · Range {signed(alt.low)} to {signed(alt.high)} pp</p>}
+      {alt.estimate.censored > 0 && <p>{alt.estimate.censored} of {alt.estimate.simulations} unfinished</p>}
     </div>)}
-  </details>;
+    {detail.lossRange && <p>Regret for this move: {detail.lossRange.low}–{detail.lossRange.high} pp
+      after accounting for uncertainty across the match.</p>}
+    {detail.after.censored > 0 && <p>Your move: {detail.after.censored} of {detail.after.simulations} unfinished.</p>}
+  </section>;
 }
 
-function Evidence({ snapshot, frame, index, decision, busy }: {
-  snapshot: ReviewSnapshot; frame: ReviewResult; index: number; decision?: ReviewDecision; busy: boolean;
+function Evidence({ snapshot, frame, index, decision, busy, data }: {
+  snapshot: ReviewSnapshot; frame: ReviewResult; index: number; decision?: ReviewDecision; busy: boolean; data: boolean;
 }) {
   const { position, detail } = frame;
   if (!position) return null;
@@ -164,31 +168,38 @@ function Evidence({ snapshot, frame, index, decision, busy }: {
   }
   const { alternative, award } = comparison(frame);
   const next = frameAt(snapshot, index + 1)?.position;
-  const sample = detail?.after ?? position.before;
+  const simulations = Math.max(position.before.simulations, detail?.after.simulations ?? 0,
+    ...(detail?.alternatives.map((alt) => alt.estimate.simulations) ?? []));
   const canCompare = detail && point(detail.after) != null && point(position.before) != null;
   const tested = canCompare ? detail.alternatives.filter((alt) => alt !== alternative) : [];
-  const contender = !alternative && tested.length && tested[0].status !== 'insufficient' ? tested[0] : undefined;
+  const win = detail?.alternatives.find((alt) => immediateResult(alt.estimate) === 'Wins now');
+  const contender = !alternative ? win ?? tested.find((alt) => alt.status !== 'insufficient') : undefined;
+  if (data && detail) return <>
+    <ComparedMoves detail={detail} />
+    {next && !next.terminal && point(next.before) != null && (
+      <p className="review-new-info"><strong>Next position · {percent(next.before)}</strong> ({range(next.before)}).
+        {' '}Includes newly visible information. Excluded from regret.</p>
+    )}
+  </>;
   return <>
     <div className="review-verdict" aria-live="polite" aria-atomic="true">
       {award && <span className="review-award"><Icon name={award === 'Brilliant' ? 'sparkles' : 'flag'} />{award}</span>}
       {!detail && decision ? <h3>{busy ? 'Comparing your move…' : 'Comparison paused'}</h3> : alternative ? <>
         <h3>{alternative.delta} pp <span>estimated regret</span></h3>
-        <p>Alternative ahead by {alternative.low}–{alternative.high} percentage points</p>
+        <p>{win ? `You had an immediate win · ${alternative.low}–${alternative.high} pp ahead` :
+          `Alternative ahead by ${alternative.low}–${alternative.high} percentage points`}</p>
       </> : <h3>{comparisonNote(frame)}</h3>}
     </div>
     <div className="review-options">
       <EstimateRow label="Before the move" estimate={position.before} />
       {detail && <EstimateRow label="After your choice" title={decision?.played} estimate={detail.after} />}
       {alternative && <EstimateRow label="Best supported alternative" title={alternative.label} estimate={alternative.estimate} highlight />}
-      {contender && <EstimateRow label={`Also tested · ${alternativeStatus[contender.status]}`} title={contender.label} estimate={contender.estimate} />}
+      {contender && <EstimateRow label={win ? 'Immediate win' : `Also tested · ${alternativeStatus[contender.status]}`}
+        title={contender.label} estimate={contender.estimate} highlight={Boolean(win)} />}
     </div>
-    <p className="review-caption">{sample.simulations} simulations{sample.censored ? ` · ${sample.censored} unfinished` : ''}
-      {detail && decision ? ` per move · ${detail.alternatives.length} of ${Math.max(0, decision.choices - 1)} alternatives tested` : ''}</p>
-    {canCompare && detail.alternatives.length > 0 && <ComparedMoves alternatives={detail.alternatives} />}
-    {next && !next.terminal && point(next.before) != null && (
-      <p className="review-new-info"><strong>Next position · {percent(next.before)}</strong> ({range(next.before)}).
-        {' '}Includes newly visible information. Excluded from regret.</p>
-    )}
+    <p className="review-caption">{simulations ? `${simulations} simulations` : 'Known outcome'}
+      {position.before.censored ? ` · ${position.before.censored} unfinished` : ''}
+      {detail && decision ? ` · ${detail.alternatives.length} of ${Math.max(0, decision.choices - 1)} alternatives tested` : ''}</p>
   </>;
 }
 
@@ -198,18 +209,21 @@ function Method({ snapshot }: { snapshot: ReviewSnapshot }) {
     <h3>What did you know at the time?</h3>
     <p>Each dot is one of your decisions. Before the move, the model plays from your seat. After your choice, it plays
       your move first on the same possible deals. No peeking at the actual draw or other hands.</p>
-    <p>Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Two bot styles test how
-      much comparisons depend on play style. Unseen cards are sampled from compatible deals; the model can miss clues.
+    <p>Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Each estimate uses the
+      displayed number of possible deals. Two styles of play test how comparisons depend on the whole table’s choices.
+      Unseen cards are sampled from compatible deals; the model can miss clues.
       Gaps mean no usable estimate yet.</p>
     <h3>What else could you have played?</h3>
     <p>Regret is the estimated chance of winning you gave up versus the strongest supported alternative tested.
       One percentage point (pp) is the gap from 50% to 51%. New information at the next position is separate.</p>
+    <p>Wins now or Loses now means the move itself visibly ends the game. This needs no simulation.
+      A winning move can exist without a blunder: another move might still win later.</p>
     <p>Blunder means at least 10 points were at stake, even after allowing for uncertainty across the match.
       Brilliant requires an unexpected play that clearly beats every other choice by at least 10 points.
       Close calls get neither label.</p>
     <h3>{graded ? `${graded.accuracy}% accuracy · ${graded.evaluated} of ${total} graded` : 'Accuracy withheld'}</h3>
     <p>Start at 100 and subtract the average points left on the table against tested moves.
-      Only fully simulated decisions with a clear comparison and no model conflict count. The range accounts for
+      Only complete comparisons with a clear difference and no model conflict count. The range accounts for
       uncertainty across the match. A high score on a few decisions does not mean perfect play.</p>
     <p>Only finished solo games are reviewed. Try another move to practice from the original position.
       Your result, history and stats stay the same.</p>
@@ -220,11 +234,15 @@ export function GameReview({ phase, snapshot, index, canPractice, busy, incomple
   onSelect, onWatch, onPractice, onRetry, onClose }: GameReviewProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [help, setHelp] = useState(false);
+  const [dataIndex, setDataIndex] = useState<number | null>(null);
   const { decisions } = snapshot;
   const decision = decisions.find((item) => item.index === index);
   const previous = [...decisions].reverse().find((item) => item.index < index);
   const next = decisions.find((item) => item.index > index);
   const frame = frameAt(snapshot, index);
+  const canExpand = Boolean(frame?.detail?.alternatives.length);
+  const data = canExpand && index === dataIndex;
+  const select = (target: number) => { setDataIndex(null); onSelect(target); };
   const { checked, total, graded } = coverage(snapshot);
   const ready = phase === 'ready' && total > 0;
   const unavailable = phase === 'unavailable' || (phase === 'ready' && !total);
@@ -236,7 +254,12 @@ export function GameReview({ phase, snapshot, index, canPractice, busy, incomple
     return () => el?.close?.();
   }, []);
   return <dialog ref={dialog} className="game-review" aria-labelledby="game-review-title"
-    onCancel={(event) => { event.preventDefault(); if (help) setHelp(false); else onClose(); }}>
+    onCancel={(event) => {
+      event.preventDefault();
+      if (help) setHelp(false);
+      else if (data) setDataIndex(null);
+      else onClose();
+    }}>
     <header>
       <Icon name="trend" />
       <h2 id="game-review-title">Game Review</h2>
@@ -251,7 +274,7 @@ export function GameReview({ phase, snapshot, index, canPractice, busy, incomple
           <Icon name="play" /><span>Continue</span>
         </button> : null}
         <div className="review-accuracy">
-          <strong>{graded ? `${graded.accuracy}% accuracy` : 'Accuracy withheld'}</strong>
+          <strong>{graded ? `${graded.accuracy}% ${checked < total ? 'early ' : ''}accuracy` : 'Accuracy withheld'}</strong>
           <span>{graded ? `${graded.low}–${graded.high}% · ${graded.evaluated}/${total} graded` : busy ? 'Checking evidence' : 'No clear comparisons'}</span>
         </div>
         <button className="icon-button review-help" type="button" aria-label={help ? 'Back to decisions' : 'How to read this review'}
@@ -270,20 +293,21 @@ export function GameReview({ phase, snapshot, index, canPractice, busy, incomple
       <button type="button" className="secondary-button" onClick={onClose}>{phase === 'loading' ? 'Cancel' : 'Back'}</button>
     </section> : help ? <Method snapshot={snapshot} /> : <div className="review-body">
       <div className="review-overview">
-        <OddsCurve snapshot={snapshot} index={index} onSelect={onSelect} />
-        <MomentList snapshot={snapshot} index={index} onSelect={onSelect} />
+        <OddsCurve snapshot={snapshot} index={index} onSelect={select} />
+        <MomentList snapshot={snapshot} index={index} onSelect={select} />
         <p className="review-scope">Model estimates. Perfect play may differ.</p>
       </div>
       <section className="review-detail" aria-label="Decision comparison">
         <div className="review-index">
-          <button type="button" onClick={() => previous && onSelect(previous.index)}
+          <button type="button" onClick={() => previous && select(previous.index)}
             disabled={!previous} aria-label="Previous decision"><Icon name="back" /></button>
           <strong>{decision ? `Turn ${decision.turn} · Move ${index + 1}` : `Replay position ${index}`}</strong>
-          <button type="button" onClick={() => next && onSelect(next.index)}
+          <button type="button" onClick={() => next && select(next.index)}
             disabled={!next} aria-label="Next decision"><Icon name="chevron" /></button>
         </div>
-        <div className="review-evidence" key={index}>
-          {frame ? <Evidence snapshot={snapshot} frame={frame} index={index} decision={decision} busy={busy} />
+        <div className="review-evidence" key={`${index}:${data}`} tabIndex={0} role="region"
+          aria-label={data ? 'Comparison details' : 'Move estimates'}>
+          {frame ? <Evidence snapshot={snapshot} frame={frame} index={index} decision={decision} busy={busy} data={data} />
             : <div className="review-missing">
               {decision && <h3>{decision.played}</h3>}
               <p role="status">{unsupported ? 'Not enough visible information to evaluate this position.'
@@ -292,6 +316,11 @@ export function GameReview({ phase, snapshot, index, canPractice, busy, incomple
             </div>}
         </div>
         <div className="review-actions">
+          {canExpand && <button type="button" className="review-data" aria-pressed={data}
+            aria-label={data ? 'Back to move estimates' : 'Compare tested moves'}
+            onClick={() => setDataIndex(data ? null : index)}>
+            <Icon name={data ? 'back' : 'list'} /><span>{data ? 'Back' : 'Data'}</span>
+          </button>}
           <button type="button" onClick={() => onWatch(index)}><Icon name="play" /> See in replay</button>
           {decision && canPractice && <button type="button" className="review-practice" onClick={() => onPractice(index)}
             aria-description="Continue in a practice copy without changing your result or stats.">

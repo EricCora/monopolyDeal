@@ -8,7 +8,7 @@ struct GameReviewEvidence: View {
     let palette: CircuitPalette
     let busy: Bool
     let compact: Bool
-    @State private var expanded = false
+    let dataOpen: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -16,6 +16,12 @@ struct GameReviewEvidence: View {
             if let position = frame.position, position.terminal {
                 Text("Final result").font(.headline.weight(.heavy))
                 Text("The match is over. Choose an earlier decision to see your chances before it ended.")
+            } else if dataOpen, let detail = frame.detail {
+                comparisons(detail)
+                if let next, !next.terminal, next.before.reviewPercent != nil {
+                    Text("Next position · \(next.before.reviewOdds) (\(next.before.reviewInterval)). Includes newly visible information. Excluded from regret.")
+                        .foregroundStyle(palette.secondary)
+                }
             } else if let position = frame.position {
                 verdict
                 VStack(spacing: 0) {
@@ -42,13 +48,6 @@ struct GameReviewEvidence: View {
                 Text(sampleDescription(position))
                     .foregroundStyle(palette.secondary)
                     .accessibilityIdentifier("review.samples")
-                if let detail = frame.detail, !detail.alternatives.isEmpty {
-                    comparisons(detail)
-                }
-                if let next, !next.terminal, next.before.reviewPercent != nil {
-                    Text("Next position · \(next.before.reviewOdds) (\(next.before.reviewInterval)). Includes newly visible information. Excluded from regret.")
-                        .foregroundStyle(palette.secondary)
-                }
             }
         }
         .font(.caption.weight(.medium))
@@ -129,7 +128,9 @@ struct GameReviewEvidence: View {
     private func sampleDescription(_ position: GameReviewPosition) -> String {
         let sample = position.before
         let unfinished = sample.censored > 0 ? " · \(sample.censored) unfinished" : ""
-        var message = sample.simulations == 0 ? "Known outcome" : "\(sample.simulations) simulations\(unfinished)"
+        let alternate = frame.detail?.alternatives.map { $0.estimate.simulations }.max() ?? 0
+        let count = max(sample.simulations, frame.detail?.after.simulations ?? 0, alternate)
+        var message = count == 0 ? "Known outcome" : "\(count) simulations\(unfinished)"
         if let decision, let detail = frame.detail {
             message += " · \(detail.alternatives.count) of \(max(0, decision.choices - 1)) alternatives tested"
         }
@@ -138,26 +139,15 @@ struct GameReviewEvidence: View {
 
     private func comparisons(_ detail: GameReviewDetail) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            separator
-            Button { expanded.toggle() } label: {
-                HStack {
-                    Text("Compare tested moves")
-                    Spacer(minLength: 0)
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                }
-                .font(.subheadline.weight(.bold))
+            Text("Compared with your choice")
+                .font(.subheadline.weight(.heavy))
                 .foregroundStyle(palette.accent)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-            .accessibilityIdentifier("review.compare")
-            if expanded {
+                .accessibilityIdentifier("review.comparisons")
+            Group {
                 Text("Difference from your choice, in percentage points (pp).")
                     .foregroundStyle(palette.secondary)
                 if let loss = detail.lossRange {
-                    Text("Estimated regret range across the match: \(loss.low)–\(loss.high) pp for this move.")
+                    Text("Regret for this move: \(loss.low)–\(loss.high) pp after accounting for uncertainty across the match.")
                         .foregroundStyle(palette.secondary)
                 }
                 if detail.after.censored > 0 {

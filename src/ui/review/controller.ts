@@ -133,7 +133,17 @@ export class ReviewController {
       if (count >= 32 || Date.now() >= stopAt) { incomplete = true; break; }
       let report: ReviewResult;
       try {
-        report = session.cached(target) ?? await (full ? session.review(target) : session.preview(target));
+        const cached = session.cached(target);
+        // First paint: show current odds while paired alternatives run. Never
+        // promote this cheaper result to a full move or include it in coverage.
+        if (!cached && full && target === index && !existing) {
+          const glimpse = await session.preview(target);
+          if (revision !== this.revision) return;
+          if (glimpse.status === 'ready' && glimpse.position?.index === target) {
+            this.update({ frames: new Map(this.state.frames).set(target, glimpse) });
+          }
+        }
+        report = cached ?? await (full ? session.review(target) : session.preview(target));
       } catch {
         if (revision === this.revision) this.update({ busy: false, incomplete: true });
         return;
