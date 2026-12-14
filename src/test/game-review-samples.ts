@@ -39,5 +39,5 @@ export function exampleSnapshot(): ReviewSnapshot {
     alternatives: [{ label: 'Let it through', estimate: estimate(48), status: 'worse', delta: -24, low: -32, high: -16 }],
   };
   frames.set(cost + 1, { version: 1, decisions, status: 'ready', position: { index: cost + 1, before: estimate(29), terminal: false } });
-  return { decisions, frames, accuracy: { percent: 86, graded: decisions.length } };
+  return { decisions, frames, summary: { accuracy: 86, low: 78, high: 94, evaluated: decisions.length, total: decisions.length } };
 }

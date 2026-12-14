@@ -5,6 +5,8 @@ import { replayPositions } from '../../replay/positions';
 import { Icon, type IconName } from '../components/icons';
 import { RecentEvents } from '../components/RecentEvents';
 import { Sheet } from './GameTableScreen';
+import { ReviewButton } from '../review/GameReview';
+import { canOfferReview } from '../review/controller';
 
 const StatsDashboard = lazy(() =>
   import('../components/StatsDashboard').then((module) => ({ default: module.StatsDashboard })),
@@ -18,7 +20,8 @@ interface StatsScreenProps {
   dailyChallenge?: DailyChallengeV1;
   replays?: StoredReplay[];
   initialMatchId?: string;
-  onWatchReplay?: (replay: StoredReplay) => void;
+  onWatchReplay?: (replay: StoredReplay, review?: boolean) => void;
+  reviewAvailable?: boolean;
   onBack: () => void;
 }
 
@@ -30,10 +33,11 @@ const ACHIEVEMENTS: Array<{ id: AchievementId; label: string; detail: string; ic
 ];
 
 /** One game from the history: its log, and a way to watch it back. */
-function MatchDetail({ match, replay, onWatch, onClose }: {
+function MatchDetail({ match, replay, onWatch, onReview, onClose }: {
   match: MatchRecordV1;
   replay: StoredReplay;
   onWatch: () => void;
+  onReview?: () => void;
   onClose: () => void;
 }) {
   const practice = loadPracticeResults().find((entry) => entry.matchId === match.id);
@@ -52,6 +56,8 @@ function MatchDetail({ match, replay, onWatch, onClose }: {
       {final ? (
         <>
           <button type="button" className="primary-button" onClick={onWatch}><Icon name="pass_go" /> Watch Replay</button>
+          {onReview && canOfferReview(replay, match) && final.winnerId === match.winnerId && final.turnCount === match.turnCount &&
+            <ReviewButton onOpen={onReview} />}
           <p className="section-title">Game Log</p>
           <RecentEvents events={final.history} playerNames={final.players.map((player) => player.name)} finished />
         </>
@@ -60,7 +66,7 @@ function MatchDetail({ match, replay, onWatch, onClose }: {
   );
 }
 
-export function StatsScreen({ history, lifetime, growthMetrics, unlockedAchievements = [], dailyChallenge, replays = [], initialMatchId, onWatchReplay, onBack }: StatsScreenProps) {
+export function StatsScreen({ history, lifetime, growthMetrics, unlockedAchievements = [], dailyChallenge, replays = [], initialMatchId, onWatchReplay, reviewAvailable, onBack }: StatsScreenProps) {
   const [openMatchId, setOpenMatchId] = useState<string | null>(initialMatchId ?? null);
   const replayIds = useMemo(() => new Set(replays.map((replay) => replay.id)), [replays]);
   const openMatch = history.find((match) => match.id === openMatchId);
@@ -105,7 +111,8 @@ export function StatsScreen({ history, lifetime, growthMetrics, unlockedAchievem
     >
       <StatsDashboard history={history} lifetime={lifetime} growthMetrics={growthMetrics} extras={extras} onOpenMatch={(id) => setOpenMatchId(id)} replayIds={replayIds} onBack={onBack} />
       {openMatch && openReplay && onWatchReplay ? (
-        <MatchDetail match={openMatch} replay={openReplay} onWatch={() => onWatchReplay(openReplay)} onClose={() => setOpenMatchId(null)} />
+        <MatchDetail match={openMatch} replay={openReplay} onWatch={() => onWatchReplay(openReplay)}
+          onReview={reviewAvailable ? () => onWatchReplay(openReplay, true) : undefined} onClose={() => setOpenMatchId(null)} />
       ) : null}
     </Suspense>
   );

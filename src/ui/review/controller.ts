@@ -1,40 +1,52 @@
 import type { GameReplayLog } from '../../persistence/replays';
 import type { MatchRecordV1 } from '../../stats/types';
 import { frameAt, keyMoments, type ReviewResult, type ReviewSession, type ReviewSnapshot } from './model';
-import type { ReviewPhase } from './GameReview';
 
 export type ReviewFactory = (log: GameReplayLog, source: MatchRecordV1) => ReviewSession;
+export type ReviewPhase = 'loading' | 'ready' | 'unavailable' | 'failed';
+type Mode = 'panel' | 'paused' | 'playing';
 
 /** A cheap entry filter. Replay and the worker independently verify the complete original. */
 export function canOfferReview(log: GameReplayLog, source?: MatchRecordV1): source is MatchRecordV1 {
   if (!source?.winnerId || !source.id || source.surface !== 'local' || source.roomCode != null
     || (source.mode !== 'hot_seat' && source.mode !== 'practice') || !source.variant
+    || (source.variant !== 'classic' && source.variant !== 'no_mercy')
     || source.variant !== log.initial?.variant || source.startedAt !== log.initial.createdAt
     || ('id' in log && log.id !== source.id) || ('mode' in log && log.mode != null && log.mode !== source.mode)
-    || ('turnBased' in log && log.turnBased) || !log.actions?.length || !Array.isArray(log.initial.players)) return false;
+    || ('endedAt' in log && log.endedAt !== source.endedAt) || ('turnBased' in log && log.turnBased)
+    || !log.actions?.length || log.actions.length > 1024 || !Array.isArray(log.initial.players)
+    || log.initial.deckVersion !== 'v1' || !Array.isArray(source.players)
+    || source.players.length !== log.initial.players.length) return false;
   const humans = log.initial.players.filter((player) => player?.controller === 'human');
   return humans.length === 1 && source.viewerWon === (humans[0].id === source.winnerId)
-    && log.initial.players.length >= 2 && log.initial.players.every((p) => p === humans[0] || p?.controller === 'bot');
+    && log.initial.players.length >= 2 && log.initial.players.length <= 5
+    && log.initial.players.every((p, i) => p?.name === source.players[i] && (p === humans[0] || p?.controller === 'bot'));
 }
 
-interface ReviewState extends ReviewSnapshot {
+export interface ReviewState extends ReviewSnapshot {
   phase: ReviewPhase;
   busy: boolean;
   index: number;
+  incomplete: boolean;
+  skipped: ReadonlySet<number>;
 }
 
-const initial: ReviewState = { phase: 'loading', index: 0, busy: true, decisions: [], frames: new Map() };
+const initial: ReviewState = {
+  phase: 'loading', index: 0, busy: true, incomplete: false, decisions: [], frames: new Map(), skipped: new Set(),
+};
 
 /** One owner per opt-in replay. A seek replaces work, it never queues behind a chart. */
 export class ReviewController {
   private session?: ReviewSession;
-  private readonly create: (() => ReviewSession) | undefined;
+  private readonly create: () => ReviewSession;
+  private readonly last: number;
   private state = initial;
   private revision = 0;
   private subscribers = new Set<() => void>();
 
-  constructor(create?: () => ReviewSession) {
+  constructor(create: () => ReviewSession, last: number) {
     this.create = create;
+    this.last = last;
   }
 
   subscribe = (notify: () => void) => {
@@ -53,16 +65,13 @@ export class ReviewController {
     this.revision++;
     this.session?.close();
     this.session = undefined;
+    this.state = initial;
   }
 
-  async start(resumeIndex?: number) {
+  async start(index?: number, mode: Mode = 'panel') {
     this.close();
     const revision = this.revision;
     this.update(initial);
-    if (!this.create) {
-      this.update({ phase: 'unavailable', busy: false });
-      return;
-    }
     try {
       const session = this.create();
       this.session = session;
@@ -74,57 +83,77 @@ export class ReviewController {
         this.update({ phase: 'unavailable', busy: false });
       } else {
         const moments = keyMoments({ decisions: list.decisions, frames: new Map() });
-        const index = resumeIndex ?? moments[0].index;
-        this.update({ phase: 'ready', decisions: list.decisions, index });
-        await this.seek(index, resumeIndex == null);
+        const selection = index ?? moments[0].index;
+        this.update({ phase: 'ready', decisions: list.decisions, index: selection });
+        await this.seek(selection, mode);
       }
     } catch {
       if (revision === this.revision) this.update({ phase: 'failed', busy: false });
     }
   }
 
-  cancel() {
+  pause() {
     this.revision++;
     this.session?.cancel();
-    this.update({ busy: false });
+    this.update({ busy: false, incomplete: true });
   }
 
-  async seek(index: number, overview = false) {
+  /** Panel: selected decision first, next-position context, then highlights and the rest.
+   * Replay: position-only and a small lookahead. No guesses on a cache miss. */
+  async seek(index: number, mode: Mode = 'panel', debounce = false) {
+    if (!Number.isSafeInteger(index) || index < 0 || index > this.last) return;
     const session = this.session;
-    if (!session || this.state.phase !== 'ready') return;
+    if (!session || this.state.phase !== 'ready') return this.start(index, mode);
     const revision = ++this.revision;
     session.cancel();
-    this.update({ index, busy: true });
-    const requests = new Set([index]);
-    if (overview) {
-      const { decisions } = this.state;
-      const offset = decisions.findIndex((item) => item.index === index);
-      if (offset >= 0) requests.add(index + 1); // Fresh information is its own position.
-      for (const choice of keyMoments(this.state)) requests.add(choice.index);
-      // Keep the initial work small. Adjacent decisions give the curve a readable run.
-      if (offset >= 0) {
-        const first = Math.max(0, Math.min(offset - 2, decisions.length - 5));
-        for (const choice of decisions.slice(first, first + 5)) requests.add(choice.index);
-      }
-    }
-    for (const target of requests) {
+    this.update({ index, busy: true, incomplete: false });
+    if (debounce) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
       if (revision !== this.revision) return;
-      if (frameAt(this.state, target)) continue;
+    }
+
+    const decisions = this.state.decisions;
+    const isDecision = new Set(decisions.map((d) => d.index));
+    const targets = new Map<number, boolean>();
+    targets.set(index, mode === 'panel' && isDecision.has(index));
+    if (mode === 'panel') {
+      if (isDecision.has(index)) targets.set(index + 1, false);
+      for (const choice of [...keyMoments(this.state), ...decisions.slice().reverse()]) targets.set(choice.index, true);
+    } else {
+      for (const target of [index + 1, index + 2]) if (target <= this.last) targets.set(target, false);
+    }
+    // A user can continue a long game. Never leave an unattended, battery-heavy loop.
+    const stopAt = Date.now() + 30000;
+    let count = 0;
+    let incomplete = false;
+    for (const [target, full] of targets) {
+      if (revision !== this.revision) return;
+      const existing = frameAt(this.state, target);
+      if (this.state.skipped.has(target) || (existing && (!full || existing.detail))) continue;
+      if (count >= 32 || Date.now() >= stopAt) { incomplete = true; break; }
       let report: ReviewResult;
       try {
-        report = session.cached(target) ?? await session.review(target);
+        report = session.cached(target) ?? await (full ? session.review(target) : session.preview(target));
       } catch {
-        if (revision === this.revision) this.update({ busy: false });
+        if (revision === this.revision) this.update({ busy: false, incomplete: true });
         return;
       }
       if (revision !== this.revision) return;
-      if (report.status === 'unavailable') break;
-      if (report.version !== 1 || report.status !== 'ready' || report.position?.index !== target
-        || (report.detail && report.detail.index !== target)) continue;
+      count++;
+      if (report.version !== 1 || report.status === 'unavailable') { incomplete = true; break; }
+      if (report.status === 'unsupported') {
+        this.update({ skipped: new Set(this.state.skipped).add(target) });
+        continue;
+      }
+      if (report.status !== 'ready' || report.position?.index !== target || (report.detail && report.detail.index !== target)
+        || (full && !report.detail)) { incomplete = true; break; }
       const frames = new Map(this.state.frames);
       frames.set(target, report);
-      this.update({ frames });
+      const fresh = report.summary;
+      const summary = fresh && fresh.total === decisions.length && fresh.evaluated >= (this.state.summary?.evaluated ?? 0)
+        ? fresh : this.state.summary;
+      this.update({ frames, summary });
     }
-    if (revision === this.revision) this.update({ busy: false });
+    if (revision === this.revision) this.update({ busy: false, incomplete });
   }
 }
