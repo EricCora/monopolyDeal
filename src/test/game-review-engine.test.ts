@@ -51,6 +51,29 @@ describe('Information-set review', () => {
       .toMatchObject({ evaluated: 1, total: 1, accuracy: 1 });
   });
 
+  it('rejects active, mismatched, remote or incomplete recordings before returning any decision', () => {
+    const { source, log } = paymentGame(false);
+    const raw = { ...log, id: source.id, endedAt: source.endedAt, mode: source.mode, turnBased: false };
+    const shared = structuredClone(raw);
+    shared.initial.players[1].controller = 'human';
+    const missing = structuredClone(raw);
+    missing.initial.drawPile.pop();
+    const requests: ReviewRequest[] = [
+      { source, log: shared }, { source, log: missing },
+      { source: { ...source, mode: 'daily_challenge' }, log },
+      { source: { ...source, surface: 'multiplayer' }, log },
+      { source: { ...source, roomCode: 'ROOM' }, log },
+      { source: { ...source, viewerWon: !source.viewerWon }, log },
+      { source: { ...source, endedAt: source.startedAt - 1 }, log },
+      ...[{ ...raw, turnBased: true }, { ...raw, endedAt: source.endedAt + 1 },
+        { ...raw, actions: raw.actions.slice(0, -1) }, { ...raw, actions: [...raw.actions, raw.actions[0]] },
+        { ...raw, actions: [...raw.actions.slice(0, 2), { ...raw.actions[2], playerId: 'p2' }, ...raw.actions.slice(3)] },
+      ].map(log => ({ source, log })),
+    ];
+    expect(reviewGame({ source, log: raw }).status).toBe('ready');
+    expect(requests.map(reviewGame)).toEqual(requests.map(() => ({ version: 1, status: 'unavailable', decisions: [] })));
+  });
+
   it('keeps visible card descriptions concise and independent of internal IDs', () => {
     const options = reviewGame(paymentGame(false)).detail?.alternatives;
     expect(options?.map(item => item.label)).toContain('Pay $2 with Utility');
