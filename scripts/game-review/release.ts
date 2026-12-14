@@ -4,6 +4,7 @@
 import { reviewGame, type Estimate, type ReviewOptions } from '../../src/gameReview';
 import { forecast } from './benchmark';
 import { difference, latency, mean, requireCondition, score, type Forecast } from './metrics';
+import { qualify } from './qualification';
 import { reviewCase } from './recordings';
 import { grid, type Cell } from './synthetic';
 
@@ -134,7 +135,11 @@ function aggregate(batches: Batch[], families: number) {
 export function summarize(batches: Batch[], design: Design) {
   requireCondition(batches.length === grid.length, 'Incomplete release grid');
   return { design, pooled: aggregate(batches, 1),
-    cells: batches.map((b, i) => ({ ...grid[i], ...aggregate([b], grid.length * 2) })) };
+    cells: batches.map((b, i) => {
+      const report = aggregate([b], grid.length * 2);
+      return { ...grid[i], ...report, qualification: design.split === 'review'
+        ? qualify(report.before, report.ledger.eligible) : undefined };
+    }) };
 }
 
 export function release(design: Design = releaseDesign) {
