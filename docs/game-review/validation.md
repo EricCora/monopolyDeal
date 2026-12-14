@@ -131,4 +131,3 @@ C(78,5) / C(81,5) = 0.8239568683
 ```
 
 This is a lower bound for winning on that line, not the exact probability of eventually winning after a counter. The ordinary game reducer independently confirmed a single response and compulsory, winning payment on all 40 of the 48 sampled worlds without a counter. The other eight worlds held one or more counters. The reviewer's 40/48 wins vs 9/48 on the alternative are consistent with that explanation. This example was found by searching for a striking move and **does not** estimate how frequently such a move occurs, or improve the calibration score.
-
