@@ -85,7 +85,7 @@ function shortlist(prompt: Prompt, limit: number) {
  * This stronger family is for post-selection labels and aggregate ranges;
  * per-decision comparison ranges remain more informative for close calls.
  */
-function grade(
+export function grade(
   index: number, trials: Trials[], exhaustiveSurprise: boolean,
 ): Pick<ReviewDetail, 'lossRange' | 'award'> {
   const comparisons = (trials.length - 1) * (64 + index) * (65 + index) / 64;
