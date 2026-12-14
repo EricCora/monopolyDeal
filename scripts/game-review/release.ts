@@ -4,6 +4,7 @@
 import { reviewGame, type Estimate, type ReviewOptions } from '../../src/gameReview';
 import { forecast } from './benchmark';
 import { difference, latency, mean, requireCondition, score, type Forecast } from './metrics';
+import { qualify } from './qualification';
 import { reviewCase } from './recordings';
 import { grid, type Cell } from './synthetic';
 
@@ -26,7 +27,10 @@ interface Batch {
 
 function estimateRow(value: Estimate, won: boolean, board: number, seats: number): Row {
   requireCondition(value.percent !== null && value.low <= value.percent && value.percent <= value.high
-    && value.low >= 0 && value.high <= 100 && value.simulations > 0, 'Incoherent estimate');
+    && value.low >= 0 && value.high <= 100 && value.censored === 0
+    && ((value.simulations > 0 && value.percent > 0 && value.percent < 100)
+      || (value.simulations === 0 && (value.percent === 0 || value.percent === 100)
+        && value.low === value.percent && value.high === value.percent)), 'Incoherent estimate');
   // Do not clip forecasts at scoring time. A zero likelihood must fail loudly.
   const row = (p: number) => ({ viewer: 0, probabilities: [p, 1 - p], outcome: won ? 0 : 1 });
   return { model: row(value.percent / 100), fair: row(1 / seats), board: row(board), width: value.high - value.low };
@@ -57,6 +61,7 @@ export function measureCell(cell: Cell, design: Design, options: ReviewOptions =
     const estimate = first.position.before;
     add('worlds', estimate.simulations);
     add('censored', estimate.censored);
+    if (!estimate.simulations) add('proofs');
     if (estimate.percent === null) add('abstain');
     else before.push(estimateRow(estimate, won, board, cell.seats));
 
@@ -67,15 +72,15 @@ export function measureCell(cell: Cell, design: Design, options: ReviewOptions =
     detailMs.push(performance.now() - at);
     requireCondition(result.status === 'ready' && result.position, 'Preview/detail mismatch');
     const detailed = result.position.before;
-    if (detailed.simulations === estimate.simulations) {
-      requireCondition(detailed.percent === estimate.percent && detailed.low === estimate.low
-        && detailed.high === estimate.high && detailed.censored === estimate.censored, 'Unstable baseline');
-      add('sameBudget');
-    }
+    requireCondition(detailed.simulations === estimate.simulations && detailed.percent === estimate.percent
+      && detailed.low === estimate.low && detailed.high === estimate.high && detailed.censored === estimate.censored,
+      'Unstable baseline');
+    add('sameBudget');
     if (!result.detail) { add('noDistinctChoice'); continue; }
     const played = result.detail.after;
     add('detailWorlds', played.simulations);
     add('detailCensored', played.censored);
+    if (!played.simulations) add('detailProofs');
     if (played.percent !== null) after.push(estimateRow(played, won, board, cell.seats));
     if (result.detail.award) add(result.detail.award);
     for (const alt of result.detail.alternatives) {
@@ -83,6 +88,9 @@ export function measureCell(cell: Cell, design: Design, options: ReviewOptions =
       add('alternatives');
       add('alternativeWorlds', alt.estimate.simulations);
       add('alternativeCensored', alt.estimate.censored);
+      if (!alt.estimate.simulations) add('alternativeProofs');
+      requireCondition(alt.delta === null || (alt.estimate.percent !== null && played.percent !== null
+        && alt.delta === alt.estimate.percent - played.percent), 'Displayed delta did not match');
       requireCondition(alt.low <= alt.high && (alt.delta == null || alt.low <= alt.delta && alt.delta <= alt.high)
         && (alt.status !== 'supported' || alt.low > 0)
         && (alt.status !== 'worse' || alt.high < 0), 'Unjustified label');
@@ -117,14 +125,21 @@ function aggregate(batches: Batch[], families: number) {
   const before = predictions(batches.map(b => b.before), families);
   const after = predictions(batches.map(b => b.after), 1);
   const details = batches.flatMap(b => b.detailMs);
-  return { ledger, before, after, coverage: (before?.n ?? 0) / ledger.eligible,
+  // Report the simulated subset separately so obvious public wins cannot conceal
+  // weak forecasting. The primary endpoint includes every displayed estimate.
+  const simulated = ledger.proofs ? predictions(batches.map(b => b.before.filter(r => r.width > 0)), 1) : before;
+  return { ledger, before, after, simulated, coverage: (before?.n ?? 0) / ledger.eligible,
     oddsMs: latency(batches.flatMap(b => b.oddsMs)), detailMs: details.length ? latency(details) : null };
 }
 
 export function summarize(batches: Batch[], design: Design) {
   requireCondition(batches.length === grid.length, 'Incomplete release grid');
   return { design, pooled: aggregate(batches, 1),
-    cells: batches.map((b, i) => ({ ...grid[i], ...aggregate([b], grid.length * 2) })) };
+    cells: batches.map((b, i) => {
+      const report = aggregate([b], grid.length * 2);
+      return { ...grid[i], ...report, qualification: design.split === 'review'
+        ? qualify(report.before, report.ledger.eligible) : undefined };
+    }) };
 }
 
 export function release(design: Design = releaseDesign) {

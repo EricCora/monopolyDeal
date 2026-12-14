@@ -41,10 +41,11 @@ Run in a local checkout with Node 22 and installed lockfile dependencies. No acc
 
 ```sh
 npm ci
-npm run test -- scripts/game-review/evaluation.test.ts
+npm run test -- scripts/game-review
 node --import tsx/esm scripts/game-review/evaluate.ts --exact
 node --import tsx/esm scripts/game-review/evaluate.ts --smoke
 node --import tsx/esm scripts/game-review/evaluate.ts --benchmark
+node --import tsx/esm scripts/game-review/evaluate.ts --allocation
 node --import tsx/esm scripts/game-review/evaluate.ts --pilot
 node --import tsx/esm scripts/game-review/evaluate.ts --privacy
 node --import tsx/esm scripts/game-review/evaluate.ts --tactics
@@ -83,3 +84,14 @@ Freeze before examining the release split. Use the actual local review entry poi
 **Controls:** change hidden cards, future ordering, subsequent choices and resulting winners while preserving the visible opening decision. On 100 pairs per cell compare the complete masked input, choices and every sampled world at fixed work. Separately check both policy actions at the same actor observation, a changed visible-hand positive control, and end-to-end numeric and label equality on one pair per cell. The tactical stress study constructs matching recordings that either make an immediate winning placement or pass instead; it is not representative of decision frequencies. Neither comparison is allowed to change the odds before taking the action.
 
 **Small exact games:** one choice wins in three out of four chance outcomes; its rival requires guessing a hidden fair bit. A legal policy wins the guess 50%, not the 100% an omniscient solver would assign by choosing differently in each world. A subsequent reveal can make the posterior 100% without changing the 25-point ex-ante disadvantage of guessing. Two incomplete pairs in the five-pair censoring example permit a true sample difference anywhere from −20 to +20 points, even before sampling error. The exact sign checks integrate the multinomial law over all possible counts of wins gained, wins lost and ties, with both policies sharing outcomes. They **do not** double n or estimate real-world error rates.
+
+
+### Forecast disclosure rule, fixed before unblinding
+
+Apply the calibration criteria above per cell, **not** to the pooled score. Release decisions must also pass the separate leakage, numerical, comparative-label and client checks. No tier establishes human calibration.
+
+- **Conditional**: both simultaneous upper bounds vs equal seats below zero, ECE ≤5 percentage points, every bin with ≥30 observations within 10 points, ≥200 scored and ≥90% coverage. Report the model and uncertainty.
+- **Illustrative**: one or more of those loss or calibration hurdles missed without a serious failure. Describe simulation outcomes as such, not calibrated chances for the person or precise player ratings.
+- **Withhold**: fewer than 200 scored, under 90% coverage, ECE above 10 points, any populated bin off by more than 20 points, or a simultaneous *lower* loss bound above zero on either metric. Suppress authoritative odds and aggregate accuracy. Public proofs and paired comparisons require separate evidence; a failed integrity check overrides all tiers. A zero likelihood is a fatal scoring failure, not clipped or omitted.
+
+These rules apply to the tested configuration. A new method cannot inherit a prior result without verification. Pilot output is deliberately ungraded.
