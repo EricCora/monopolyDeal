@@ -75,14 +75,14 @@ function WatchReplay({ log, positions, source, matchMode, turnBased, reducedMoti
   useEffect(() => () => controller?.close(), [controller]);
   useEffect(() => {
     if (!controller || lens === 'off') return;
-    function synchronize() {
+    function synchronize(resuming = false) {
       if (!controller) return;
       if (document.hidden || settingsOpen || picker) {
         controller.pause();
       } else if (lens === 'initial' && controller.snapshot().phase === 'loading') {
         void controller.start();
       } else if (panel) {
-        void controller.seek(lens === 'initial' ? controller.snapshot().index : index);
+        void controller.seek(lens === 'initial' || resuming ? controller.snapshot().index : index);
       } else {
         void controller.seek(index, isPlaying ? 'playing' : 'paused', !isPlaying);
       }
@@ -96,7 +96,7 @@ function WatchReplay({ log, positions, source, matchMode, turnBased, reducedMoti
         if (resume) controller?.pause();
       } else if (resume) {
         resume = false;
-        synchronize();
+        synchronize(true);
       }
     }
     synchronize();
