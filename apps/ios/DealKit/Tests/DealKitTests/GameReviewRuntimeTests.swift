@@ -138,7 +138,7 @@ final class GameReviewRuntimeTests: XCTestCase {
     }
 
     @MainActor
-    func testPreviewIsNotAGradeAndInterruptedWorkDoesNotEraseScores() async throws {
+    func testIllustrativeMatchKeepsComparisonsWithoutGrantingAccuracyAfterInterruption() async throws {
         let (log, source) = try complete()
         let session = GameReviewSession(log: log, source: source)
         defer { session.close() }
@@ -149,11 +149,12 @@ final class GameReviewRuntimeTests: XCTestCase {
         XCTAssertNil(session.cached(index: 27))
         let scored = try await session.review(index: 27)
         XCTAssertEqual(scored.position, preview.position)
-        XCTAssertEqual(scored.summary?.evaluated, 1)
+        XCTAssertEqual(scored.qualification, .illustrative)
+        XCTAssertEqual(scored.summary?.evaluated, 0)
         let alternatives = try XCTUnwrap(scored.detail?.alternatives)
         let uplift = alternatives.compactMap(\.delta)
         XCTAssertEqual(uplift.count, alternatives.count)
-        XCTAssertEqual(scored.summary?.accuracy, 100 - max(0, try XCTUnwrap(uplift.max())))
+        XCTAssertNil(scored.summary?.accuracy)
         XCTAssertTrue(alternatives.contains { $0.status == .worse && $0.estimate.simulations == 0 && $0.estimate.percent == 0 })
         XCTAssertGreaterThan(scored.summary?.total ?? 0, 1)
         let interrupted = Task { try await session.review(index: 1) }
@@ -166,9 +167,36 @@ final class GameReviewRuntimeTests: XCTestCase {
         } catch is CancellationError {}
         let terminal = try await session.preview(index: log.actions.count)
         XCTAssertTrue(terminal.position?.terminal == true)
-        XCTAssertGreaterThanOrEqual(terminal.summary?.evaluated ?? 0, 1)
+        XCTAssertEqual(terminal.summary?.evaluated, 0)
+        XCTAssertNil(terminal.summary?.accuracy)
         XCTAssertEqual(session.cached(index: 27)?.detail, scored.detail)
         XCTAssertEqual(session.cached(index: 27)?.summary, terminal.summary)
+    }
+
+    @MainActor
+    func testCompletedStandardMatchScoresOnlyEvaluatedPromptsAndRetainsAfterCancellation() async throws {
+        let (log, source) = try complete(goal: 3, seed: 8)
+        let session = GameReviewSession(log: log, source: source)
+        defer { session.close() }
+        let list = try await session.review()
+        XCTAssertEqual(list.qualification, .conditional)
+        let index = try XCTUnwrap(list.decisions.last?.index)
+        let preview = try await session.preview(index: index)
+        XCTAssertNil(preview.summary?.accuracy)
+        let result = try await session.review(index: index)
+        XCTAssertEqual(result.position, preview.position)
+        XCTAssertEqual(result.summary?.evaluated, 1)
+        XCTAssertEqual(result.summary?.total, list.decisions.count)
+        XCTAssertEqual(result.summary?.accuracy, 100)
+        XCTAssertEqual(result.detail?.after.simulations, 0)
+        XCTAssertEqual(result.detail?.after.percent, 100)
+        let interrupted = Task { try await session.review(index: 1) }
+        try await Task.sleep(for: .milliseconds(15))
+        interrupted.cancel()
+        do { _ = try await interrupted.value } catch is CancellationError {}
+        let final = try await session.preview(index: log.actions.count)
+        XCTAssertEqual(final.summary, result.summary)
+        XCTAssertEqual(session.cached(index: index), result)
     }
 
     func testInvalidVersionsAndWrongIndexNeverBecomeValidNumbers() {

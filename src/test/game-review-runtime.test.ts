@@ -74,6 +74,10 @@ describe('finished review transport', () => {
     expect(decodeReport(JSON.stringify(valid), 27, 40)).toEqual(valid);
     for (const bad of [
       { ...valid, version: 2 }, { ...valid, debug: ['secret'] }, { ...valid, position: undefined },
+      { ...valid, qualification: 'invented' },
+      ...[undefined, 'withhold', 'illustrative'].map(qualification => ({
+        ...valid, qualification, summary: { accuracy: 96, low: 85, high: 100, evaluated: 1, total: 1 },
+      })),
       { ...valid, decisions: [{ ...valid.decisions[0], played: 'hotel#2' }] },
       { ...valid, decisions: [...valid.decisions, ...valid.decisions] },
       { ...valid, position: { ...valid.position, before: { ...withheld, percent: 101 } } },

@@ -150,10 +150,13 @@ function validDetail(detail: ReviewDetail) {
 // The report is also the boundary to presentation. Only documented, aligned,
 // finite values can cross it. Withheld estimates must stay null.
 export function validReport(result: ReviewResult, index: number | undefined, last: number) {
-  if (!keys(result, ['version', 'status', 'decisions', 'position', 'detail', 'summary']) || result.version !== 1
+  if (!keys(result, ['version', 'status', 'decisions', 'position', 'detail', 'summary', 'qualification']) || result.version !== 1
     || !Array.isArray(result.decisions) || result.decisions.length > last) return false;
-  const { decisions, position, detail, summary } = result;
-  if (summary !== undefined && (result.status !== 'ready' || !validSummary(summary, last))) return false;
+  const { decisions, position, detail, summary, qualification } = result;
+  if (qualification !== undefined && (result.status !== 'ready'
+    || !['conditional', 'illustrative', 'withhold'].includes(qualification))) return false;
+  if (summary !== undefined && (result.status !== 'ready' || !validSummary(summary, last)
+    || (qualification !== 'conditional' && summary.evaluated !== 0))) return false;
   if (result.status !== 'ready' && result.status !== 'unsupported') {
     return result.status === 'unavailable' && decisions.length === 0 && !position && !detail;
   }
@@ -177,7 +180,8 @@ export function decodeHistory(text: string[], list: ReviewResult, last: number):
     if (!fits(entry, MAX_RESULT_BYTES)) throw new Error('Invalid report');
     const result: ReviewResult = JSON.parse(entry);
     const index = result.detail?.index;
-    if (!result.detail || index === undefined || !eligible.has(index) || !validReport(result, index, last)) {
+    if (!result.detail || index === undefined || !eligible.has(index) || result.qualification !== list.qualification
+      || !validReport(result, index, last)) {
       throw new Error('Invalid detail');
     }
     details.set(index, result.detail);

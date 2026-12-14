@@ -66,7 +66,7 @@ it('runs the shipped native script on exactly the same completed payment as the 
   }
 }, 15000);
 
-it('keeps previews comparable, restores scored choices on seek, and never scores them twice', () => {
+it('keeps paired evidence for a custom match but never turns it into an accuracy score', () => {
   const { log, source } = completedGame();
   const opening = encodeRecording(log, source)!;
   const preview = JSON.parse(request(opening, 27, true));
@@ -76,18 +76,38 @@ it('keeps previews comparable, restores scored choices on seek, and never scores
   const prior = request(null, 27);
   const full = JSON.parse(prior);
   expect(full.position).toEqual(preview.position);
-  // An uncertain improvement still contributes its estimated uplift to
-  // descriptive accuracy. Compare the arithmetic, not a tuned seed score.
-  const available = full.detail.alternatives.map((a: { delta: number }) => a.delta);
-  expect(available.every(Number.isInteger)).toBe(true);
-  expect(full.summary).toMatchObject({ evaluated: 1, accuracy: 100 - Math.max(0, ...available) });
+  expect(preview.qualification).toBe('illustrative');
+  expect(full.qualification).toBe('illustrative');
+  expect(full.summary).toMatchObject({ evaluated: 0, accuracy: null });
   expect(full.detail.alternatives).toContainEqual(expect.objectContaining({
     status: 'worse', estimate: { percent: 0, low: 0, high: 0, simulations: 0, censored: 0 },
   }));
   expect(full.summary.total).toBeGreaterThan(1);
   expect(JSON.parse(request(opening, log.actions.length, true, [prior])).summary).toEqual(full.summary);
+  const promoted = JSON.stringify({ ...full, qualification: 'conditional' });
+  expect(JSON.parse(request(opening, null, false, [promoted])).status).toBe('unavailable');
+  expect(JSON.parse(request(opening, 27, false, [prior])).summary).toEqual(full.summary);
   expect(JSON.parse(request(null, 27)).summary).toEqual(full.summary);
   expect(JSON.parse(request(opening, 27, true, ['not JSON'])).status).toBe('unavailable');
   expect(JSON.parse(request(null, 27)).status).toBe('unavailable');
   expect(JSON.parse(request(opening, null)).summary.evaluated).toBe(0);
 });
+
+it('restores a qualified score across worker resets without double-counting the same prompt', () => {
+  const { log, source } = completedGame(3, 8);
+  const opening = encodeRecording(log, source)!;
+  const list = JSON.parse(request(opening, null));
+  expect(list.qualification).toBe('conditional');
+  const index = log.actions.length - 1;
+  const preview = JSON.parse(request(null, index, true));
+  expect(preview.summary.evaluated).toBe(0);
+  const prior = request(null, index);
+  const full = JSON.parse(prior);
+  expect(full.position).toEqual(preview.position);
+  expect(full.detail.after).toMatchObject({ percent: 100, simulations: 0 }); // Wins immediately.
+  expect(full.detail.alternatives.every((a: { status: string }) => a.status === 'worse')).toBe(true);
+  expect(full.summary).toMatchObject({ evaluated: 1, total: list.decisions.length, accuracy: 100 });
+  expect(JSON.parse(request(opening, log.actions.length, true, [prior])).summary).toEqual(full.summary);
+  expect(JSON.parse(request(null, index)).summary).toEqual(full.summary);
+  expect(JSON.parse(request(opening, null)).summary.evaluated).toBe(0);
+}, 15000);

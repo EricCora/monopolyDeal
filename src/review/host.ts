@@ -31,8 +31,9 @@ export function request(opening: string | null, position: number | null, preview
       log, source, index, options: preview ? { maxAlternatives: 0 } : undefined,
     });
     if (result.status === 'ready') {
+      if (result.qualification !== list.qualification) return failed;
       if (result.detail) completed.set(result.detail.index, result.detail);
-      result.summary = summarizeReview(list.decisions, [...completed.values()]);
+      result.summary = summarizeReview(list.decisions, [...completed.values()], result.qualification ?? 'withhold');
     }
     if (validReport(result, index, log.actions.length)) return JSON.stringify(result);
   } catch { /* No raw replay details in logs, errors or messages. */ }

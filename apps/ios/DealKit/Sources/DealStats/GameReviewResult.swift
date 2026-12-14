@@ -67,17 +67,24 @@ public struct GameReviewSummary: Codable, Equatable, Sendable {
     public let total: Int
 }
 
+/// Qualification is scoped to the exact rules, variant and seat count.
+/// Absence never implies that probabilities or a score may be displayed.
+public enum GameReviewQualification: String, Codable, Sendable {
+    case conditional, illustrative, withhold
+}
+
 public struct GameReviewResult: Codable, Equatable, Sendable {
     public enum Status: String, Codable, Sendable { case ready, unavailable, unsupported }
 
     public let version: Int
     public let status: Status
+    public let qualification: GameReviewQualification?
     public let decisions: [GameReviewDecision]
     public let position: GameReviewPosition?
     public let detail: GameReviewDetail?
     public internal(set) var summary: GameReviewSummary?
 
-    static let unavailable = Self(version: 1, status: .unavailable, decisions: [], position: nil, detail: nil)
+    static let unavailable = Self(version: 1, status: .unavailable, qualification: nil, decisions: [], position: nil, detail: nil)
 
     /// The shared JS transport validates ranges and field allowlists. Also
     /// enforce the version, selection and safe collection indices at this boundary.
@@ -85,6 +92,7 @@ public struct GameReviewResult: Codable, Equatable, Sendable {
         guard text.utf8.count <= 128 * 1024,
               let result = try? JSONDecoder().decode(Self.self, from: Data(text.utf8)),
               result.version == 1, result.status != .unavailable,
+              result.status == .ready || result.qualification == nil,
               result.decisions.count <= last,
               result.decisions.allSatisfy({ (0..<last).contains($0.index) }) else { return .unavailable }
         if let position = result.position {
@@ -100,7 +108,8 @@ public struct GameReviewResult: Codable, Equatable, Sendable {
             }
         }
         if let summary = result.summary {
-            guard result.status == .ready, (0...last).contains(summary.total),
+            guard result.status == .ready, result.qualification == .conditional || summary.evaluated == 0,
+                  (0...last).contains(summary.total),
                   (0...summary.total).contains(summary.evaluated), (0...100).contains(summary.low),
                   (summary.low...100).contains(summary.high), (summary.evaluated == 0) == (summary.accuracy == nil)
             else { return .unavailable }

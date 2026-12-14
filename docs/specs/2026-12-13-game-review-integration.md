@@ -1,6 +1,7 @@
 # Finished replay review runtime
 
-**Status** Implementation requested. Engine and presentation contracts pending.
+**Status** Implemented. [Runtime and test guide](../game-review/integration.md)
+and [engine contract](../game-review/contract.md).
 
 ## Problem and outcome
 
@@ -15,7 +16,7 @@ would mislead the player, especially on another player's turn.
   persistence, network clients, Settings and practice results.
 - Confirmed. Carry known-before and revealed-after estimates, sample counts,
   intervals, method and paired comparison separately. Never invent a number.
-- Assumed pending the engine contract. Start with the recorded single-human
+- Supported sources. Use the recorded single-human
   games supported by Play It Again. A position indexes the action about to be
   taken. A payment can belong to the player during a bot's turn.
 
@@ -32,11 +33,16 @@ existing native engine still runs the game and practice.
 Compare the same completed deals through the worker and bundled runtime,
 including a real payment and consecutive plays. Reject incomplete, mismatched,
 oversized and malformed inputs. Check cancellation, rapid scrubbing, replay
-immutability and bundle freshness. Measure first and repeat lookups. Root
-coordinates the full verifier, on-device landscape measurements, numerical
-acceptance and the video through practice. These are separate release gates.
+immutability and bundle freshness. Measure first and repeat lookups. Check
+the landscape fixture in the verifier and inspect the whole rendered frame,
+including the rightmost controls. Numerical acceptance is separate: the
+[qualification report](../game-review/validation.md) must support the
+specific mode before displaying a model probability or score.
 
-## Open questions
+## Deliberate scope
 
-Engine owns the final report schema and sample budgets. Product owns the
-presentation and entry points. This lane owns adapters, packaging and tests.
+Review does not operate on active games or infer other players’ private
+decisions. It never precomputes results during ordinary play, changes
+stats or persists simulated alternatives. Index zero is the opening
+position, a payment at index 27 precedes action 28, and a terminal position
+is a known fact rather than another forecast.
