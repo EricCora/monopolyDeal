@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { chooseHeuristicAction } from '../ai';
 import { applyAction, createGame, getLegalActions, getNextPrompt, isGameOver, type Action } from '../engine';
@@ -8,6 +8,7 @@ import { saveActiveGame, saveMatchHistory } from '../persistence/storage';
 import { replayPositions } from '../replay/positions';
 import { practiceDecisions, suggestedDecision } from '../replay/practice';
 import { buildMatchRecord } from '../stats';
+import { ReplayScreen } from '../ui/screens/ReplayScreen';
 
 const players = [
   { id: 'p1', name: 'You', controller: 'human' as const },
@@ -39,6 +40,31 @@ function regularStorage() {
 
 describe('Play It Again', () => {
   beforeEach(() => localStorage.clear());
+
+  it('resumes the selected review decision, not the underlying replay position, after a tab switch', async () => {
+    const { record, log } = play();
+    const decisions = [0, 27].map((index) => ({
+      index, turn: index ? 4 : 1, played: 'Test choice', kind: index ? 'payment' : 'main', choices: 2,
+    }));
+    const pending = new Promise<never>(() => {});
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      render(<ReplayScreen log={log} source={record} matchMode="practice" reducedMotion onClose={vi.fn()}
+        onRetry={vi.fn()} resumeIndex={27} startReview review={() => ({
+          review: async (index) => index == null ? { version: 1, status: 'ready', decisions } : pending,
+          preview: () => pending, cached: () => undefined, cancel: vi.fn(), close: vi.fn(),
+        })} />);
+      fireEvent.click(await screen.findByRole('button', { name: /Show review details/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Previous decision' }));
+      const detail = screen.getByRole('region', { name: 'Decision comparison' });
+      expect(detail).toHaveTextContent('Turn 1 · Move 1');
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(detail).toHaveTextContent('Turn 1 · Move 1');
+    } finally { hidden.mockRestore(); }
+  });
 
   it('finds the payment before it is applied on the bot’s turn, and refuses unsafe forks', () => {
     const { record, log, positions } = play();
