@@ -49,6 +49,7 @@ node --import tsx/esm scripts/game-review/evaluate.ts --allocation
 node --import tsx/esm scripts/game-review/evaluate.ts --pilot
 node --import tsx/esm scripts/game-review/evaluate.ts --privacy
 node --import tsx/esm scripts/game-review/evaluate.ts --tactics
+node --import tsx/esm scripts/game-review/evaluate.ts --sensitivity
 node --import tsx/esm scripts/game-review/evaluate.ts --release
 ```
 
@@ -95,3 +96,39 @@ Apply the calibration criteria above per cell, **not** to the pooled score. Rele
 - **Withhold**: fewer than 200 scored, under 90% coverage, ECE above 10 points, any populated bin off by more than 20 points, or a simultaneous *lower* loss bound above zero on either metric. Suppress authoritative odds and aggregate accuracy. Public proofs and paired comparisons require separate evidence; a failed integrity check overrides all tiers. A zero likelihood is a fatal scoring failure, not clipped or omitted.
 
 These rules apply to the tested configuration. A new method cannot inherit a prior result without verification. Pilot output is deliberately ungraded.
+
+## Independent integrity checks on the release candidate
+
+The study harness was frozen at `fe65a56`. The review candidate is `1bb8c2a`. Node 22.23.4 on Apple M1, a single low-priority process. Follow-up tests of the policy comparison do not change the frozen forecast, deals, or qualification rules.
+
+### Unseen allocations
+
+The pilot identified substantial catalog-position bias. Reusing the same 24 permutation streams at every opening gave an opponent at least one Wild in **56.11%** of Classic samples against a conditional hypergeometric expectation of **42.91%**. No Mercy: **54.34%** observed vs **40.01%** expected. Different visible hands had too much in common; this was not a precise statement about any individual hand.
+
+The fixed sampler separates its streams by visible position, not by the true hidden cards. For 500 synthetic seven-card openings per variant × 24 worlds, the first opponent’s five cards now include a Wild in **42.01% / 40.64%** of Classic / No Mercy worlds, against the same **42.91% / 40.01%** expectations. Across every tested category the largest absolute mean error is **0.98 / 0.65 percentage points**. This aggregate check does not establish a perfect posterior over all legal histories. Recycled discards also get fresh forecast randomness, shared across decisions, rather than replaying a deterministic future that a player could not know.
+
+### Decisions, sensitivity and power
+
+The shipping comparison uses fixed paired bets on bounded outcome differences (or a direct binomial interval with one known outcome), not the independent reference's Hoeffding proposal. A single unresolved branch in either policy prevents a definite label. With two ordinary simulated branches, the following table integrates every possible gain/loss/tie count. These are exact probabilities for **one** alternative, budgeting for two candidates, two policies and both tails. Both policies give identical outcomes in this particular power calculation. Different policies can reduce support.
+
+| Independent worlds | Worst false direction under four tested nulls | Power at +10 pp | Power at +30 pp | Power at +60 pp | Lowest interval coverage in eight scenarios |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 0.054% | 0.28% | 6.22% | 58.48% | 99.95% |
+| 48 | 0.028% | 0.44% | 25.76% | 98.51% | 99.97% |
+
+The four nulls use equal gain/loss probabilities of 0, .05, .25 and .50. The three power columns use (gain, loss) of (.25, .15), (.40, .10) and (.65, .05), respectively. The eighth case is a sure gain. These are simulated-decision **direction** tests, not probabilities of a Blunder or Brilliant award. A small true advantage will often go undetected: **uncertain does not mean equal**.
+
+The shipped direction rule differs from the conservative proposal above: it requires a simultaneous lower bound strictly above zero in both policies, not a fixed +5-point margin or agreement to within 15 points. It can support an improvement's *direction* even when its *size* is unstable. Example from `policy.test.ts`: 24 paired worlds, no wins on the recorded option, 24 alternative wins under Standard and 12 under Pressure. The smoothed deltas are +96 and +48 points; the interval shown spans **+7 to +100**, not just the range for Standard. At replay index zero, the stronger match-wide Pressure lower bound is −11, so the large displayed difference alone does not earn a Blunder. If the two policies demonstrate opposite directions, there is no supported improvement.
+
+For awards, the per-decision allocation is proportional to `64 / ((64+i)(65+i))`. The weights telescope to 1 over all nonnegative replay indices, so choosing a dramatic moment from a match does not silently buy another 5% false-alarm budget. Awards require a robust 10-point margin after this additional correction. This protection concerns Monte Carlo noise under the model, not model misspecification.
+
+### Selected tactical positive control
+
+A short, deliberately selected Classic three-player, one-set example gives the probability calculation an independent check. The viewer holds three Railroads on the table, chooses one of exactly two legal $6 rent targets and has no counter in hand. Seat 3 holds the fourth Railroad and only $5 of total assets. If Seat 3 cannot counter, payment transfers the Railroad and ends the game immediately. With five unknown cards in that hand, three counters among 81 unseen cards and no further constraints, the chance of holding none under the uniform model is
+
+```text
+C(78,5) / C(81,5) = 0.8239568683
+```
+
+This is a lower bound for winning on that line, not the exact probability of eventually winning after a counter. The ordinary game reducer independently confirmed a single response and compulsory, winning payment on all 40 of the 48 sampled worlds without a counter. The other eight worlds held one or more counters. The reviewer's 40/48 wins vs 9/48 on the alternative are consistent with that explanation. This example was found by searching for a striking move and **does not** estimate how frequently such a move occurs, or improve the calibration score.
+

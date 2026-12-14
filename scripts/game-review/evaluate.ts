@@ -5,6 +5,7 @@ import { benchmark, design, smoke } from './benchmark';
 import { exactComparisons, toyGames } from './oracle';
 import { privacy } from './privacy';
 import { pilotDesign, release } from './release';
+import { sensitivity } from './sensitivity';
 import { tactics } from './tactics';
 
 function run(args: string[]) {
@@ -16,6 +17,7 @@ function run(args: string[]) {
       case '--exact': return { games: toyGames(), grid: [16, 24, 48].map(n => ({ n, trials: exactComparisons(n) })) };
       case '--privacy': return privacy();
       case '--tactics': return tactics();
+      case '--sensitivity': return sensitivity();
       case '--pilot': return release(pilotDesign);
       case '--release': return release();
     }
