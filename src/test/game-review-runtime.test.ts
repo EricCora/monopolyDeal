@@ -138,6 +138,32 @@ describe('finished review transport', () => {
     expect(await retry).toEqual(report(27));
     session.close();
   });
+
+  it('does not treat a preview as scored evidence, and restores only finished details after cancellation', async () => {
+    const { log, source } = completedGame();
+    vi.stubGlobal('Worker', ControlledWorker);
+    const session = createGameReviewSession(log, source);
+    const frame = session.preview(27);
+    const worker = ControlledWorker.instances[0];
+    expect(worker.postMessage.mock.calls[0][0].preview).toBe(true);
+    worker.reply({ ...report(27), detail: undefined });
+    expect((await frame).detail).toBeUndefined();
+    expect(session.cached(27)).toBeUndefined();
+    const full = session.review(27);
+    expect(worker.postMessage).toHaveBeenCalledTimes(2);
+    expect(session.preview(27)).toBe(full);
+    worker.reply(report(27));
+    expect(await full).toEqual(report(27));
+    const moved = session.preview(28);
+    session.cancel();
+    await expect(moved).rejects.toMatchObject({ name: 'AbortError' });
+    const target = session.preview(26);
+    const replacement = ControlledWorker.instances[1];
+    expect(replacement.postMessage.mock.calls[0][0].history).toEqual([JSON.stringify(report(27))]);
+    replacement.reply(report(26));
+    expect((await target).position?.index).toBe(26);
+    session.close();
+  });
 });
 
 it('rejects a stored replay from a different match or mode before dropping its storage metadata', () => {

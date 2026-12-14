@@ -82,6 +82,36 @@ final class GameReviewRuntimeTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testPreviewIsNotAGradeAndInterruptedWorkDoesNotEraseScores() async throws {
+        let (log, source) = try complete()
+        let session = GameReviewSession(log: log, source: source)
+        defer { session.close() }
+        let preview = try await session.preview(index: 27)
+        XCTAssertNil(preview.detail)
+        XCTAssertEqual(preview.summary?.evaluated, 0)
+        XCTAssertNil(preview.summary?.accuracy)
+        XCTAssertNil(session.cached(index: 27))
+        let scored = try await session.review(index: 27)
+        XCTAssertEqual(scored.position, preview.position)
+        XCTAssertEqual(scored.summary?.evaluated, 1)
+        XCTAssertEqual(scored.summary?.accuracy, 100)
+        XCTAssertGreaterThan(scored.summary?.total ?? 0, 1)
+        let interrupted = Task { try await session.review(index: 1) }
+        try await Task.sleep(for: .milliseconds(10))
+        interrupted.cancel()
+        do {
+            let completed = try await interrupted.value
+            // A cached or very fast result must still identify only its own move.
+            XCTAssertEqual(completed.position?.index, 1)
+        } catch is CancellationError {}
+        let terminal = try await session.preview(index: log.actions.count)
+        XCTAssertTrue(terminal.position?.terminal == true)
+        XCTAssertGreaterThanOrEqual(terminal.summary?.evaluated ?? 0, 1)
+        XCTAssertEqual(session.cached(index: 27)?.detail, scored.detail)
+        XCTAssertEqual(session.cached(index: 27)?.summary, terminal.summary)
+    }
+
     func testInvalidVersionsAndWrongIndexNeverBecomeValidNumbers() {
         let frame = """
         {"version":1,"status":"ready","decisions":[],"position":{"index":1,"terminal":false,

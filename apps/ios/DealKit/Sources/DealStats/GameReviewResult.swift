@@ -39,12 +39,29 @@ public struct GameReviewAlternative: Codable, Equatable, Sendable {
 }
 
 public struct GameReviewDetail: Codable, Equatable, Sendable {
+    public enum Award: String, Codable, Sendable { case blunder, brilliant }
+    public struct LossRange: Codable, Equatable, Sendable {
+        public let low: Int
+        public let high: Int
+    }
     public let index: Int
     /// Recorded move on the same information as position.before. A later
     /// position includes new information and cannot be used for regret.
     public let after: GameReviewEstimate
     public let alternatives: [GameReviewAlternative]
     public let best: Int?
+    public let award: Award?
+    public let lossRange: LossRange?
+}
+
+/// This is a score over decisive, evaluated choices only. It is not a
+/// percentage of all decisions correct or a prediction of the game result.
+public struct GameReviewSummary: Codable, Equatable, Sendable {
+    public let accuracy: Int?
+    public let low: Int
+    public let high: Int
+    public let evaluated: Int
+    public let total: Int
 }
 
 public struct GameReviewResult: Codable, Equatable, Sendable {
@@ -55,6 +72,7 @@ public struct GameReviewResult: Codable, Equatable, Sendable {
     public let decisions: [GameReviewDecision]
     public let position: GameReviewPosition?
     public let detail: GameReviewDetail?
+    public internal(set) var summary: GameReviewSummary?
 
     static let unavailable = Self(version: 1, status: .unavailable, decisions: [], position: nil, detail: nil)
 
@@ -77,6 +95,13 @@ public struct GameReviewResult: Codable, Equatable, Sendable {
                 guard detail.alternatives.indices.contains(best),
                       detail.alternatives[best].status == .supported else { return .unavailable }
             }
+        }
+        if let summary = result.summary {
+            guard result.status == .ready, (0...last).contains(summary.total),
+                  (0...summary.total).contains(summary.evaluated), (0...100).contains(summary.low),
+                  (summary.low...100).contains(summary.high), (summary.evaluated == 0) == (summary.accuracy == nil)
+            else { return .unavailable }
+            if let accuracy = summary.accuracy, !(summary.low...summary.high).contains(accuracy) { return .unavailable }
         }
         return result
     }

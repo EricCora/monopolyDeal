@@ -1,4 +1,4 @@
-import type { ReviewResult } from '../gameReview/types';
+import type { ReviewDetail, ReviewResult, ReviewSummary } from '../gameReview/types';
 import type { GameReplayLog } from '../persistence/replays';
 import type { MatchRecordV1 } from '../stats/types';
 
@@ -116,12 +116,39 @@ function estimate(value: Estimate) {
     && inRange(value.simulations, 0, 100000) && inRange(value.censored, 0, value.simulations);
 }
 
+function validSummary(summary: ReviewSummary, last: number) {
+  return keys(summary, ['accuracy', 'low', 'high', 'evaluated', 'total'])
+    && inRange(summary.total, 0, last) && inRange(summary.evaluated, 0, summary.total)
+    && inRange(summary.low, 0, 100) && inRange(summary.high, summary.low, 100)
+    && (summary.evaluated === 0 ? summary.accuracy === null : inRange(summary.accuracy, summary.low, summary.high));
+}
+
+function validDetail(detail: ReviewDetail) {
+  const { lossRange, award, alternatives, best } = detail;
+  if (!keys(detail, ['index', 'after', 'alternatives', 'best', 'award', 'lossRange'])
+    || !estimate(detail.after) || !Array.isArray(alternatives) || !alternatives.length || alternatives.length > 16) return false;
+  if (lossRange !== undefined && (!keys(lossRange, ['low', 'high'])
+    || !inRange(lossRange.low, 0, 100) || !inRange(lossRange.high, lossRange.low, 100))) return false;
+  if (award !== undefined && (!lossRange || detail.after.percent === null
+    || (award !== 'brilliant' && award !== 'blunder')
+    || (award === 'blunder' && (best === null || lossRange.low < 10))
+    || (award === 'brilliant' && (best !== null || lossRange.high !== 0 || !alternatives.every(a => a.status === 'worse'))))) return false;
+  return alternatives.every((a) => keys(a, ['label', 'estimate', 'delta', 'low', 'high', 'status'])
+    && label(a.label) && estimate(a.estimate) && inRange(a.low, -100, 100) && inRange(a.high, a.low, 100)
+    && (a.delta === null || inRange(a.delta, a.low, a.high))
+    && ['supported', 'uncertain', 'sensitive', 'insufficient', 'worse'].includes(a.status)
+    && (a.status !== 'supported' || (a.delta != null && a.delta > 0 && a.low > 0))
+    && (a.status !== 'worse' || (a.delta != null && a.delta < 0 && a.high < 0)))
+    && (best === null || (inRange(best, 0, alternatives.length - 1) && alternatives[best].status === 'supported'));
+}
+
 // The report is also the boundary to presentation. Only documented, aligned,
 // finite values can cross it. Withheld estimates must stay null.
 export function validReport(result: ReviewResult, index: number | undefined, last: number) {
-  if (!keys(result, ['version', 'status', 'decisions', 'position', 'detail']) || result.version !== 1
+  if (!keys(result, ['version', 'status', 'decisions', 'position', 'detail', 'summary']) || result.version !== 1
     || !Array.isArray(result.decisions) || result.decisions.length > last) return false;
-  const { decisions, position, detail } = result;
+  const { decisions, position, detail, summary } = result;
+  if (summary !== undefined && (result.status !== 'ready' || !validSummary(summary, last))) return false;
   if (result.status !== 'ready' && result.status !== 'unsupported') {
     return result.status === 'unavailable' && decisions.length === 0 && !position && !detail;
   }
@@ -132,16 +159,25 @@ export function validReport(result: ReviewResult, index: number | undefined, las
   if (!keys(position, ['index', 'before', 'terminal']) || index === undefined || position.index !== index
     || position.terminal !== (index === last) || !estimate(position.before)) return false;
   if (!detail) return true;
-  if (!keys(detail, ['index', 'after', 'alternatives', 'best']) || detail.index !== index
-    || !decisions.some((d) => d.index === index) || !estimate(detail.after)
-    || !Array.isArray(detail.alternatives) || detail.alternatives.length > 16) return false;
-  return detail.alternatives.every((a) => keys(a, ['label', 'estimate', 'delta', 'low', 'high', 'status'])
-    && label(a.label) && estimate(a.estimate) && inRange(a.low, -100, 100) && inRange(a.high, a.low, 100)
-    && (a.delta === null || inRange(a.delta, a.low, a.high))
-    && ['supported', 'uncertain', 'sensitive', 'insufficient', 'worse'].includes(a.status)
-    && (a.status !== 'supported' || (a.delta != null && a.delta > 0)))
-    && (detail.best === null || (inRange(detail.best, 0, detail.alternatives.length - 1)
-      && detail.alternatives[detail.best].status === 'supported'));
+  return detail.index === index && decisions.some(d => d.index === index) && validDetail(detail);
+}
+
+/** Only previously verified, bounded, on-device detail snapshots can be
+ * restored if a scrub has to interrupt an in-progress worker/context. */
+export function decodeHistory(text: string[], list: ReviewResult, last: number): Map<number, ReviewDetail> {
+  const details = new Map<number, ReviewDetail>();
+  if (!Array.isArray(text) || text.length > list.decisions.length) throw new Error('Invalid history');
+  const eligible = new Set(list.decisions.map(d => d.index));
+  for (const entry of text) {
+    if (!fits(entry, MAX_RESULT_BYTES)) throw new Error('Invalid report');
+    const result: ReviewResult = JSON.parse(entry);
+    const index = result.detail?.index;
+    if (!result.detail || index === undefined || !eligible.has(index) || !validReport(result, index, last)) {
+      throw new Error('Invalid detail');
+    }
+    details.set(index, result.detail);
+  }
+  return details;
 }
 
 export function decodeReport(text: string, index: number | undefined, last: number): ReviewResult {

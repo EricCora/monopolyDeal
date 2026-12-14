@@ -63,3 +63,22 @@ it('runs the shipped native script on exactly the same completed payment as the 
     expect(JSON.stringify(native)).not.toMatch(/hotel#2|Ada|p1|p2|drawPile/);
   }
 }, 15000);
+
+it('keeps previews comparable, restores scored choices on seek, and never scores them twice', () => {
+  const { log, source } = completedGame();
+  const opening = encodeRecording(log, source)!;
+  const preview = JSON.parse(request(opening, 27, true));
+  expect(preview.position.index).toBe(27);
+  expect(preview.detail).toBeUndefined();
+  expect(preview.summary.accuracy).toBeNull();
+  const prior = request(null, 27);
+  const full = JSON.parse(prior);
+  expect(full.position).toEqual(preview.position);
+  expect(full.summary).toMatchObject({ evaluated: 1, accuracy: 100 });
+  expect(full.summary.total).toBeGreaterThan(1);
+  expect(JSON.parse(request(opening, log.actions.length, true, [prior])).summary).toEqual(full.summary);
+  expect(JSON.parse(request(null, 27)).summary).toEqual(full.summary);
+  expect(JSON.parse(request(opening, 27, true, ['not JSON'])).status).toBe('unavailable');
+  expect(JSON.parse(request(null, 27)).status).toBe('unavailable');
+  expect(JSON.parse(request(opening, null)).summary.evaluated).toBe(0);
+});

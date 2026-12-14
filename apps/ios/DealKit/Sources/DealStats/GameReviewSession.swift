@@ -32,11 +32,24 @@ private struct ReviewRecording: Encodable, Sendable {
 public final class GameReviewSession: Sendable {
     private static let queue = DispatchQueue(label: "GameReview", qos: .userInitiated)
 
+    private struct CacheKey: Sendable, Hashable {
+        var index: Int?
+        var preview: Bool
+    }
+
     private struct State: Sendable {
         var recording: ReviewRecording?
         var token: UUID?
-        var cache = [Int?: GameReviewResult]()
-        var order = [Int?]()
+        var cache = [CacheKey: GameReviewResult]()
+        var order = [CacheKey]()
+        var summary: GameReviewSummary?
+
+        func cached(index: Int?, preview: Bool) -> GameReviewResult? {
+            var report = cache[CacheKey(index: index, preview: false)]
+            if report == nil && preview { report = cache[CacheKey(index: index, preview: true)] }
+            if report?.status == .ready { report?.summary = summary }
+            return report
+        }
     }
 
     private let state: Mutex<State>
@@ -47,17 +60,27 @@ public final class GameReviewSession: Sendable {
     }
 
     public func cached(index: Int? = nil) -> GameReviewResult? {
-        state.withLock { $0.cache[index] }
+        state.withLock { $0.cached(index: index, preview: false) }
     }
 
     public func review(index: Int? = nil) async throws -> GameReviewResult {
+        try await evaluate(index: index, preview: false)
+    }
+
+    /// Same baseline and sample budget as the full review, skipping paired
+    /// alternatives. A preview cannot satisfy a later detailed request.
+    public func preview(index: Int) async throws -> GameReviewResult {
+        try await evaluate(index: index, preview: true)
+    }
+
+    private func evaluate(index: Int?, preview: Bool) async throws -> GameReviewResult {
         try Task.checkCancellation()
         let token = UUID()
         if let hit = try state.withLock({ state throws -> GameReviewResult? in
             guard let recording = state.recording else { throw CancellationError() }
             state.token = token
             if let index, !(0...recording.log.actions.count).contains(index) { return .unavailable }
-            return state.cache[index]
+            return state.cached(index: index, preview: preview)
         }) { return hit }
 
         return try await withTaskCancellationHandler {
@@ -68,16 +91,18 @@ public final class GameReviewSession: Sendable {
                         return
                     }
                     let result = autoreleasepool {
-                        evaluator.review(recording, index: index) { [weak self] in
+                        evaluator.review(recording, index: index, preview: preview) { [weak self] in
                             self?.state.withLock { $0.token != token } ?? true
                         }
                     }
                     let current = state.withLock { state in
                         guard state.token == token else { return false }
                         if result.status != .unavailable {
-                            state.cache[index] = result
-                            state.order.append(index)
-                            if state.order.count > 32 {
+                            let key = CacheKey(index: index, preview: preview)
+                            if let summary = result.summary { state.summary = summary }
+                            state.cache[key] = result
+                            state.order.append(key)
+                            if state.order.count > 64 {
                                 state.cache.removeValue(forKey: state.order.removeFirst())
                             }
                         }
@@ -110,12 +135,20 @@ public final class GameReviewSession: Sendable {
 // releases it, including teardown. A context never handles a second recording.
 private final class ReviewEvaluator: @unchecked Sendable {
     private var host: JSValue?
+    /// Display-safe detail responses only, scoped to this one session. When
+    /// JS is interrupted on a seek, restore completed comparisons, not jobs.
+    private var completed = [Int: String]()
 
-    func close() { host = nil }
+    func close() {
+        host = nil
+        completed.removeAll()
+    }
 
-    func review(_ recording: ReviewRecording, index: Int?, cancelled: @escaping @Sendable () -> Bool) -> GameReviewResult {
+    func review(_ recording: ReviewRecording, index: Int?, preview: Bool,
+                cancelled: @escaping @Sendable () -> Bool) -> GameReviewResult {
         guard !Thread.isMainThread, !cancelled() else { return .unavailable }
         var opening: Any = NSNull()
+        var history: [String] = []
         if host == nil {
             guard let json = recording.encoded(),
                   let url = Bundle.module.url(forResource: "GameReview", withExtension: "js"),
@@ -126,6 +159,7 @@ private final class ReviewEvaluator: @unchecked Sendable {
                   object.isObject else { return .unavailable }
             host = object
             opening = json
+            history = Array(completed.values)
         }
 
         // The only native callback is a read-only interruption flag. The
@@ -134,14 +168,15 @@ private final class ReviewEvaluator: @unchecked Sendable {
         let interrupted: @convention(block) () -> Bool = { cancelled() || DispatchTime.now() >= deadline }
         host?.context.setObject(interrupted, forKeyedSubscript: "reviewInterrupted" as NSString)
         let position: Any = index.map { $0 as Any } ?? NSNull()
-        guard let output = host?.invokeMethod("request", withArguments: [opening, position]),
+        guard let output = host?.invokeMethod("request", withArguments: [opening, position, preview, history]),
               output.context.exception == nil, output.isString, !interrupted(),
               let text = output.toString() else {
-            close()
+            host = nil
             return .unavailable
         }
         let report = GameReviewResult.read(text, index: index, last: recording.log.actions.count)
-        if report.status == .unavailable { close() }
+        if report.status == .unavailable { host = nil }
+        if let detail = report.detail { completed[detail.index] = text }
         return report
     }
 }
