@@ -24,6 +24,7 @@ export function continuation(
 ): Outcome {
   let state = initial;
   let turn = state.turnCount;
+  let refill = 0;
   const visits = state.players.map(() => 0);
   for (let step = 0; step < maxSteps; step++) {
     const actor = getNextPrompt(state).playerId;
@@ -36,8 +37,9 @@ export function continuation(
     const noise = mix(mix(world) ^ mix(turn * 4096 + seat * 512 + slot)) / 0x100000000;
     const action = step === 0 && first ? first : chooseVisible(actorView(state, actor), actor, policy, noise);
     if (!action || action.playerId !== actor) return null;
-    const next = advance(state, action, eventCount);
+    const next = advance(state, action, eventCount, world, refill);
     if (!next) return null;
+    if (next.drawn > state.drawPile.length) refill++;
     state = next.state;
     eventCount = next.eventCount;
     const winner = state.winnerId ?? (state.variant === 'no_mercy' ? isGameOver(state).winnerId : undefined);
