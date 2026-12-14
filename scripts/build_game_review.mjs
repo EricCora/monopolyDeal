@@ -2,12 +2,14 @@
 // The native artifact is generated solely from local review and gameplay
 // sources. A clean checkout can run the app without Node or network access.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { build } from 'esbuild';
 
 const output = 'apps/ios/DealKit/Sources/DealStats/GameReview.js';
+const clone = resolve('src/review/jscClone.ts');
 const result = await build({
   entryPoints: ['src/review/host.ts'],
-  inject: ['src/review/jscClone.ts'],
+  inject: [clone],
   bundle: true,
   write: false,
   format: 'iife',
@@ -23,12 +25,15 @@ const result = await build({
 // No application imports, storage, vendor packages, dynamic code or network.
 const allowed = /^src\/(?:review\/(?:host|transport|jscClone)|gameReview\/\w+|(?:engine|cards|ai)\/\w+|replay\/(?:positions|practice|serialize))\.ts$/;
 for (const [file, metadata] of Object.entries(result.metafile.inputs)) {
-  if (!allowed.test(file) || metadata.imports.some(i => i.external || i.kind === 'dynamic-import')) {
+  // esbuild marks the injected module as external on each input edge,
+  // even though the module itself is present once in the final local IIFE.
+  if (!allowed.test(file) || metadata.imports.some(i => (i.external && i.path !== clone) || i.kind === 'dynamic-import')) {
     throw new Error('Unexpected Game Review dependency: ' + file);
   }
 }
 const text = result.outputFiles[0].text;
-if (result.outputFiles.length !== 1 || Buffer.byteLength(text) > 1024 * 1024
+if (result.outputFiles.length !== 1 || Object.values(result.metafile.outputs).some(o => o.imports.length)
+  || Buffer.byteLength(text) > 1024 * 1024
   || /\b(?:eval|Function|fetch|WebSocket|XMLHttpRequest|EventSource|importScripts|sendBeacon|localStorage|sessionStorage|indexedDB|console)\b/.test(text)) {
   throw new Error('Game Review must be one local computation-only bundle.');
 }

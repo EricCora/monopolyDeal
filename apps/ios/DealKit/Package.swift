@@ -16,7 +16,7 @@ let package = Package(
         .target(name: "DealEngine"),
         .target(name: "DealSchool", dependencies: ["DealEngine"], resources: [.copy("scenarios.json")]),
         .target(name: "DealAI", dependencies: ["DealEngine"]),
-        .target(name: "DealStats", dependencies: ["DealEngine"]),
+        .target(name: "DealStats", dependencies: ["DealEngine"], resources: [.copy("GameReview.js")]),
         .target(name: "DealOnline", dependencies: ["DealEngine"]),
         .target(name: "DealNearby", dependencies: ["DealEngine"]),
         .testTarget(
