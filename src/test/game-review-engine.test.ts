@@ -47,7 +47,11 @@ describe('Information-set review', () => {
       .toMatchObject({ status: 'worse', estimate: loss, delta: -97, high: -85 });
     expect(counterfactual.detail).toMatchObject({ after: loss, award: 'blunder' });
     expect(counterfactual.detail?.alternatives[0].low).toBeGreaterThan(80);
-    expect(summarizeReview(counterfactual.decisions, [counterfactual.detail!]))
+    expect(counterfactual.qualification).toBe('illustrative');
+    expect(summarizeReview(counterfactual.decisions, [counterfactual.detail!], counterfactual.qualification).accuracy)
+      .toBeNull();
+    // Arithmetic control only. Never present an aggregate for this custom ruleset.
+    expect(summarizeReview(counterfactual.decisions, [counterfactual.detail!], 'conditional'))
       .toMatchObject({ evaluated: 1, total: 1, accuracy: 1 });
   });
 
