@@ -3,6 +3,7 @@ import { getNextPrompt } from '../../src/engine';
 import { forecast } from './benchmark';
 import { difference, loss, pairedEvidence, randomStream, reliability, type Pair } from './metrics';
 import { exactComparisons, toyGames } from './oracle';
+import { laterPrivacy } from './privacy';
 import { privacyCases } from './recordings';
 import { advance, choose, grid, observation, opening, sampleWorld } from './synthetic';
 import { reviewGame } from '../../src/gameReview';
@@ -67,6 +68,17 @@ describe('independent Game Review controls', () => {
       expect(() => sampleWorld(corrupt, actor, randomStream(13))).toThrow();
     }
   });
+
+  it('perturbs only future draws even after an unnamed draw in a debt resolution', () => {
+    // The second three-player No Mercy prefix has such a draw before a counter.
+    // Reversing the consumed cards as well invalidates its recorded response.
+    const controls = laterPrivacy(2);
+    expect(controls).toHaveLength(grid.length);
+    for (const cell of controls) {
+      expect(cell.paired).toBe(2);
+      expect(cell.botChecks).toBe(4);
+    }
+  }, 15000);
 
   it('accepts independently generated finished logs, not their unfinished prefixes, for review', () => {
     const [first, second] = privacyCases(grid[0], 0)!;
