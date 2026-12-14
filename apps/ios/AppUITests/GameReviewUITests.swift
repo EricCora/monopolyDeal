@@ -11,7 +11,7 @@ final class GameReviewUITests: XCTestCase {
         app.launchArguments = [
             "-seed", "40", "-botDelayMs", "25", "-autoplayGames", "1",
             "-autoplayBots", "YES", "-landscapeTable", "YES", "-autoplayPlayers", "2",
-            "-storeDirectory", "uitest-\(UUID().uuidString)"
+            "-storeDirectory", "uitest-review-\(UUID().uuidString)"
         ]
         app.launch()
         let review = app.buttons["postgame.review"]
@@ -41,7 +41,7 @@ final class GameReviewUITests: XCTestCase {
         app.launchArguments = [
             "-seed", "3446", "-botDelayMs", "35", "-winSets", "1", "-autoplayGames", "1",
             "-autoplayBots", "YES", "-landscapeTable", "YES", "-route", "stats",
-            "-storeDirectory", "uitest-\(UUID().uuidString)"
+            "-storeDirectory", "uitest-review-\(UUID().uuidString)"
         ]
         app.launch()
         func shot(_ name: String) {
