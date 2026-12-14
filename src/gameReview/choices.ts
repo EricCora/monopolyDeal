@@ -1,7 +1,7 @@
-import { formatPropertyColor, getCardDisplayName, isEveryColorWild } from '../cards/catalog';
+import { formatPropertyColor, getCardDefinition, getCardDisplayName, isEveryColorWild } from '../cards/catalog';
 import {
   PROPERTY_COLORS, cardMoneyValue, findPropertyColorByCard, getLegalActions, getPlayer,
-  getSuggestedPaymentCards, totalPayableValue,
+  getSuggestedPaymentCards, propertySets, totalPayableValue,
   type Action, type GameState, type LegalAction,
 } from '../engine';
 
@@ -49,7 +49,7 @@ export function legalChoices(state: GameState, actor: string): LegalAction[] {
 }
 
 /** Build short labels only from catalog data and visible targets. Never interpolate recorder strings. */
-export function describeChoice(view: GameState, action: Action): string {
+export function describeChoice(view: GameState, action: Action, compact = true): string {
   const name = (id: string) => getCardDisplayName(id, view.variant);
   const seat = (id?: string) => id ? 'Seat ' + (view.players.findIndex(p => p.id === id) + 1) : '';
   const target = (id?: string) => id ? ' on ' + seat(id) : '';
@@ -58,9 +58,10 @@ export function describeChoice(view: GameState, action: Action): string {
   switch (action.type) {
     case 'draw_cards': return 'Draw';
     case 'pass_turn': return 'End turn';
-    case 'counter_response': return action.useJustSayNo ? 'Play Just Say No' : 'Allow the action';
+    case 'counter_response': return action.useJustSayNo ? 'Play Just Say No' : 'Pass on Just Say No';
     case 'play_to_bank': return 'Bank ' + name(action.cardId);
     case 'play_property':
+      if (getCardDefinition(action.cardId, view.variant).kind === 'property') return 'Place ' + color(action.color) + ' property';
       return 'Place ' + name(action.cardId) + ' in ' + color(action.color)
         + (action.attachedToCardId ? ' on ' + name(action.attachedToCardId) : '');
     case 'play_action':
@@ -72,9 +73,17 @@ export function describeChoice(view: GameState, action: Action): string {
       const amount = action.cards.reduce((sum, id) => sum + cardMoneyValue(id, view.variant), 0);
       const assets = action.cards.map(id => {
         const lane = findPropertyColorByCard(player, id);
-        return name(id) + (lane ? ' (' + color(lane) + ')' : ' (bank)');
+        if (!lane) return name(id) + ' (bank)';
+        const groups = propertySets(player, lane, view.variant);
+        const index = groups.findIndex(group => group.entries.some(entry => entry.cardId === id));
+        const group = groups.length > 1 ? ' set ' + (index + 1) : '';
+        return getCardDefinition(id, view.variant).kind === 'property'
+          ? color(lane) + group : name(id) + ' (' + color(lane) + group + ')';
       }).sort();
-      return 'Pay $' + amount + (assets.length ? ' with ' + assets.join(' + ') : '');
+      const selection = compact && assets.length > 3
+        ? assets.slice(0, 2).join(' + ') + ' + ' + (assets.length - 2) + ' more'
+        : assets.join(' + ');
+      return 'Pay $' + amount + (selection ? ' with ' + selection : '');
     }
     case 'sly_deal_pick': return 'Take ' + name(action.cardId) + ' into ' + color(action.destinationColor);
     case 'forced_deal_pick': return 'Trade ' + name(action.giveCardId) + ' for ' + name(action.takeCardId) + ' into ' + color(action.destinationColor);
@@ -100,9 +109,24 @@ export function describeChoice(view: GameState, action: Action): string {
 export function distinctChoices(view: GameState, played: Action, legal: LegalAction[]): LegalAction[] {
   if (legal.length < 2 || played.type === 'draw_cards') return [];
   const unique = new Map<string, LegalAction>();
+  const counts = new Map<string, number>();
   for (const { action } of [{ action: played }, ...legal]) {
-    const label = describeChoice(view, action);
-    if (!unique.has(label)) unique.set(label, { action, label });
+    const key = describeChoice(view, action, false);
+    if (unique.has(key)) continue;
+    const label = action.type === 'pay_request' && action.cards.length > 3 ? describeChoice(view, action) : key;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+    unique.set(key, { action, label });
   }
-  return unique.size > 1 ? [...unique.values()] : [];
+  if (unique.size < 2) return [];
+  const choices = [...unique.values()];
+  // Abbreviation is presentation only: never merge two different payments.
+  const number = new Map<string, number>();
+  for (const choice of choices) {
+    const label = choice.label;
+    if (counts.get(label)! <= 1) continue;
+    const next = (number.get(label) ?? 0) + 1;
+    number.set(label, next);
+    choice.label += ' · option ' + next;
+  }
+  return choices;
 }
