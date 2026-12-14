@@ -1,8 +1,8 @@
-import { formatPropertyColor, getCardDefinition, getCardDisplayName, isEveryColorWild } from '../cards/catalog';
+import { formatPropertyColor, getCardDefinition, getCardDisplayName, isEveryColorWild, type PropertyColor } from '../cards/catalog';
 import {
   PROPERTY_COLORS, cardMoneyValue, findPropertyColorByCard, getLegalActions, getPlayer,
   getSuggestedPaymentCards, propertySets, totalPayableValue,
-  type Action, type GameState, type LegalAction,
+  type Action, type GameState, type LegalAction, type PlayerState,
 } from '../engine';
 
 /** Replay draws name what came out. That field must never become a command in a rollout. */
@@ -48,6 +48,14 @@ export function legalChoices(state: GameState, actor: string): LegalAction[] {
   return getLegalActions(state, actor);
 }
 
+/** Refer to visible pile order, never an internal set identifier. */
+function pile(view: GameState, owner: PlayerState | undefined, lane: PropertyColor, setId?: string): string {
+  if (!owner || !setId || owner.properties[lane].length < 2) return '';
+  const groups = propertySets(owner, lane, view.variant);
+  const index = groups.findIndex(group => group.setId === setId);
+  return groups.length > 1 && index >= 0 ? ' set ' + (index + 1) : '';
+}
+
 /** Build short labels only from catalog data and visible targets. Never interpolate recorder strings. */
 export function describeChoice(view: GameState, action: Action, compact = true): string {
   const name = (id: string) => getCardDisplayName(id, view.variant);
@@ -55,6 +63,14 @@ export function describeChoice(view: GameState, action: Action, compact = true):
   const target = (id?: string) => id ? ' on ' + seat(id) : '';
   const color = formatPropertyColor;
   const player = getPlayer(view, action.playerId)!;
+  const pending = view.pending;
+  const owner = pending?.kind === 'deal_breaker' || pending?.kind === 'forced_deal' || pending?.kind === 'sly_deal'
+    ? getPlayer(view, pending.payload.targetPlayerId) : undefined;
+  const from = (id: string, who: PlayerState | undefined, lane: PropertyColor, set?: string) => {
+    const group = pile(view, who, lane, set);
+    return getCardDefinition(id, view.variant).kind === 'wild'
+      ? name(id) + ' (' + color(lane) + group + ')' : color(lane) + group;
+  };
   switch (action.type) {
     case 'draw_cards': return 'Draw';
     case 'pass_turn': return 'End turn';
@@ -62,12 +78,14 @@ export function describeChoice(view: GameState, action: Action, compact = true):
     case 'play_to_bank': return 'Bank ' + name(action.cardId);
     case 'play_property':
       if (getCardDefinition(action.cardId, view.variant).kind === 'property') return 'Place ' + color(action.color) + ' property';
-      return 'Place ' + name(action.cardId) + ' in ' + color(action.color)
+      return 'Place ' + name(action.cardId) + ' in ' + color(action.color) + pile(view, player, action.color, action.setId)
         + (action.attachedToCardId ? ' on ' + name(action.attachedToCardId) : '');
     case 'play_action':
       if (view.pending?.kind === 'rent') return 'Charge ' + seat(action.targetPlayerId) + ' $' + view.pending.payload.amount;
       return 'Play ' + name(action.cardId) + (action.color ? ' for ' + color(action.color) : '') + target(action.targetPlayerId);
-    case 'move_wild': return 'Move ' + name(action.cardId) + ' from ' + color(action.fromColor) + ' to ' + color(action.toColor);
+    case 'move_wild': return 'Move ' + name(action.cardId) + ' from ' + color(action.fromColor)
+      + pile(view, player, action.fromColor, action.fromSetId) + ' to ' + color(action.toColor)
+      + pile(view, player, action.toColor, action.setId);
     case 'discard_card': return 'Discard ' + name(action.cardId);
     case 'pay_request': {
       const amount = action.cards.reduce((sum, id) => sum + cardMoneyValue(id, view.variant), 0);
@@ -85,9 +103,14 @@ export function describeChoice(view: GameState, action: Action, compact = true):
         : assets.join(' + ');
       return 'Pay $' + amount + (selection ? ' with ' + selection : '');
     }
-    case 'sly_deal_pick': return 'Take ' + name(action.cardId) + ' into ' + color(action.destinationColor);
-    case 'forced_deal_pick': return 'Trade ' + name(action.giveCardId) + ' for ' + name(action.takeCardId) + ' into ' + color(action.destinationColor);
-    case 'deal_breaker_pick': return 'Take the ' + color(action.color) + ' set';
+    case 'sly_deal_pick': return 'Take ' + from(action.cardId, owner, action.sourceColor, action.sourceSetId)
+      + (action.destinationColor !== action.sourceColor || action.setId
+        ? ' into ' + color(action.destinationColor) + pile(view, player, action.destinationColor, action.setId) : '');
+    case 'forced_deal_pick': return 'Trade ' + from(action.giveCardId, player, action.giveColor, action.giveSetId)
+      + ' for ' + from(action.takeCardId, owner, action.takeColor, action.takeSetId)
+      + (action.destinationColor !== action.takeColor || action.setId
+        ? ' into ' + color(action.destinationColor) + pile(view, player, action.destinationColor, action.setId) : '');
+    case 'deal_breaker_pick': return 'Take ' + color(action.color) + (pile(view, owner, action.color, action.setId) || ' set');
     case 'repay_debt': {
       const debt = player.debts?.find(entry => entry.id === action.debtId);
       return 'Repay ' + seat(debt?.creditorPlayerId) + ' with ' + name(action.cardId);
