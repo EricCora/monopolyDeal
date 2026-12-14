@@ -218,3 +218,15 @@ Of 110 synthetic control attempts, 48 supported paired recordings where the same
 | Supported improvement | 3 | 6 | 6 | 4 | 5 | 5 | 6 | 4 |
 | Pass earns Blunder | 0 | 4 | 2 | 3 | 2 | 4 | 3 | 2 |
 | Passed but still won | 5 | 6 | 5 | 4 | 5 | 3 | 5 | 3 |
+
+### Can the future or an opponent's hidden cards change the review?
+
+The opening check passed **800/800** paired synthetic recordings (100 per cell). Changing hidden hands, draw order and the continuation changed the winner **540** times. No masked inputs or sampled positions differed across **19,200** paired worlds. Both policies made identical choices on each masked pair (1,600 checks). End-to-end results, including labels, matched on one pair per cell. Distinct visible hands were the positive control.
+
+For later turns the corrected `--privacy` fixture (`0bf2b52`, engine `8108e73`) reverses just the unconsumed deck. Reversing already drawn cards could invalidate a past debt response without a named draw. The fixture checks the visible prefix before comparing predictions. Of 65 attempts, one ended early. All **64** remaining pairs (eight per cell) matched across 48 worlds each and both bot policy checks. The winner changed in 34 pairs and the reviewed action's own draw annotation changed in six. These tests cover specific perturbations, not every reachable history.
+
+### How often is there a clear answer?
+
+- **Policy sensitivity.** Eight early control positions per cell × 24 paired worlds × two actions (recorded and first shortlisted alternative) × two continuation policies = **6,144** runs, none censored. Switching policies moved the displayed played rate by 6.13 points on average in absolute terms and the estimated advantage by 3.44. Three point estimates changed sign; three advantages moved by over 15 points. There were 62 unclear and two sensitive comparisons, no definite edges. This includes sampling noise, not just behavioral differences.
+- **Whole games.** Eight consecutive, separate two-player Classic controls, default rules, alternating viewer. All seats used a mixture of Easy and table-first. All **304/304** decision details returned. The counts graded were **0/55, 1/14, 0/55, 0/35, 0/26, 0/47, 1/36, 0/36**. Seventeen decisions had a sensitive alternative and none earned an award. Median / p95 detail time was 606 / 1,057 ms in Node. Full-game processing took 8.9–35.0 seconds.
+- **Interpretation.** Six of these eight games had no score. That means insufficient evidence for a grade, **not** mistake-free play. The two scores each describe a single decision, not whole-game skill. These dependent turns are a UX check, not 304 independent validation games or a forecast of how often people will get grades.
