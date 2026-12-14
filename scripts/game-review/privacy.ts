@@ -67,9 +67,9 @@ export function privacy(pairs = 100, options: ReviewOptions = {}) {
   return cells;
 }
 
-// Named historical draws let an intact recording retain its full prefix even
-// after we reverse the shuffled deck. At a later decision, force the same
-// choice *without* the future draw annotations, then generate a new suffix.
+// Reverse only the unconsumed portion. A past effect may draw without a
+// named pick, so reversing the used part can invalidate an otherwise valid
+// prefix. Force the same choice without its own future draw annotation.
 // Check an actual bot at a main prompt as well as the reviewing player.
 export function laterPrivacy(pairs = 8) {
   return grid.map(cell => {
@@ -79,10 +79,14 @@ export function laterPrivacy(pairs = 8) {
       if (typeof fixture === 'string') { stats.rejected++; continue; }
       const { request, viewer } = fixture;
       const { log, index } = request;
-      const initial = structuredClone(log.initial);
-      initial.drawPile.reverse();
-      let state = initial;
       const actions = log.actions.slice(0, index);
+      const original = actions.reduce(advance, log.initial);
+      const remaining = original.drawPile.length;
+      requireCondition(remaining >= 2 && isDeepStrictEqual(original.drawPile, log.initial.drawPile.slice(0, remaining)),
+        'Expected an intact, unrecycled synthetic prefix');
+      const initial = structuredClone(log.initial);
+      initial.drawPile = [...original.drawPile].reverse().concat(initial.drawPile.slice(remaining));
+      let state = initial;
       let checkedBot = false;
       for (const action of actions) {
         const prompt = getNextPrompt(state);
@@ -103,6 +107,9 @@ export function laterPrivacy(pairs = 8) {
         }
         state = advance(state, action);
       }
+      requireCondition(isDeepStrictEqual(state.drawPile, [...original.drawPile].reverse())
+        && isDeepStrictEqual(actorView(original, original.players[viewer].id), actorView(state, state.players[viewer].id)),
+        'Perturbation did not preserve the visible prefix');
       const old = log.actions[index!];
       const forced = withoutDraw(old);
       const next = advance(state, forced);
