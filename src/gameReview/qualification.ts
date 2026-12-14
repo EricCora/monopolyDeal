@@ -8,7 +8,7 @@ import type { ReviewOptions, ReviewQualification } from './types';
  */
 const qualification: Record<GameVariant, Record<number, ReviewQualification>> = {
   classic: { 2: 'conditional', 3: 'illustrative', 4: 'illustrative', 5: 'illustrative' },
-  no_mercy: { 2: 'illustrative', 3: 'withhold', 4: 'withhold', 5: 'withhold' },
+  no_mercy: { 2: 'illustrative', 3: 'illustrative', 4: 'illustrative', 5: 'illustrative' },
 };
 
 export function qualifyOpening(initial: GameState, options?: ReviewOptions): ReviewQualification {
