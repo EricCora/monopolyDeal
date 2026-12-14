@@ -1,0 +1,89 @@
+import XCTest
+
+/// Seeded first-party solo recording. The bot's Double Rent on turn 4 is the
+/// 28th action; opening its practice copy must use the position before it.
+final class GameReviewUITests: XCTestCase {
+    func testPaymentReviewScrubPracticeAndHistory() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-seed", "3446", "-botDelayMs", "35", "-winSets", "1", "-autoplayGames", "1",
+            "-autoplayBots", "YES", "-landscapeTable", "YES", "-route", "stats",
+            "-storeDirectory", "uitest-\(UUID().uuidString)"
+        ]
+        app.launch()
+        func shot(_ name: String) {
+            let item = XCTAttachment(screenshot: app.screenshot())
+            item.name = name
+            item.lifetime = .keepAlways
+            add(item)
+        }
+        func tap(_ id: String, timeout: TimeInterval = 10) {
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: timeout), "Missing \(id)")
+            button.tap()
+        }
+        func element(_ id: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: id).firstMatch
+        }
+        XCTAssertTrue(app.buttons["postgame.review"].waitForExistence(timeout: 55))
+        let official = app.staticTexts["postgame.winner"].label
+        shot("01 · Optional review, original results")
+        tap("postgame.review")
+        XCTAssertTrue(element("review.samples").waitForExistence(timeout: 35))
+        XCTAssertTrue(element("review.position").label.localizedCaseInsensitiveContains("Turn 4"))
+        XCTAssertTrue(element("review.position").label.localizedCaseInsensitiveContains("Move 28"))
+        XCTAssertTrue(element("review.played").waitForExistence(timeout: 35))
+        XCTAssertTrue(element("review.played").label.localizedCaseInsensitiveContains("Hotel"))
+        XCTAssertTrue(element("review.samples").label.localizedCaseInsensitiveContains("simulations"))
+        shot("02 · Turn 4 payment, tested moves and intervals")
+        tap("review.previous")
+        XCTAssertFalse(element("review.position").label.localizedCaseInsensitiveContains("Move 28"))
+        tap("review.next")
+        XCTAssertTrue(element("review.position").label.localizedCaseInsensitiveContains("Move 28"))
+        tap("review.info")
+        XCTAssertTrue(element("review.method").waitForExistence(timeout: 5))
+        shot("03 · Model, coverage and limits")
+        tap("review.info")
+        tap("review.watch")
+        XCTAssertTrue(app.staticTexts["replay.position"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["replay.position"].label.hasPrefix("Move 27 of "))
+        XCTAssertFalse(app.buttons["replay.hand"].exists)
+        XCTAssertTrue(app.buttons["replay.review"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["replay.review"].label.contains("%"))
+        shot("04 · Exact position, human perspective")
+        tap("replay.review")
+        XCTAssertTrue(element("review.played").waitForExistence(timeout: 6))
+        tap("review.practice")
+        XCTAssertTrue(app.buttons["payment.submit"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["payment.submit"].isEnabled)
+        XCTAssertFalse(app.buttons["replay.review"].exists)
+        tap("payment.card.4")
+        tap("payment.submit")
+        let result = app.staticTexts["practice.outcome"]
+        XCTAssertTrue(result.waitForExistence(timeout: 12))
+        XCTAssertEqual(result.label, "You lost")
+        shot("05 · Alternate outcome, no stats counted")
+        tap("retry.return")
+        XCTAssertTrue(app.staticTexts["replay.position"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["replay.position"].label.hasPrefix("Move 27 of "))
+        tap("replay.close")
+        XCTAssertTrue(app.staticTexts["postgame.winner"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["postgame.winner"].label, official)
+        tap("postgame.done")
+        let row = app.buttons["stats.match"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        XCTAssertEqual(app.buttons.matching(identifier: "stats.match").count, 1)
+        row.tap()
+        let again = app.buttons["match.review"]
+        XCTAssertTrue(again.waitForExistence(timeout: 8))
+        for _ in 0..<4 where !again.isHittable { app.swipeUp() }
+        again.tap()
+        XCTAssertTrue(element("review.played").waitForExistence(timeout: 35))
+        XCTAssertTrue(element("review.played").label.localizedCaseInsensitiveContains("Hotel"))
+        shot("06 · Original payment restored from History")
+        tap("review.close")
+        XCTAssertTrue(again.waitForExistence(timeout: 8))
+    }
+}

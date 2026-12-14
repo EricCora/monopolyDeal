@@ -54,6 +54,7 @@ struct LocalGameView: View {
                 WinningPlayView(play: play, reducedMotion: reduceMotion || app.preferences.reducedEffects, onFinish: match.showWinResults)
                     .zIndex(10)
             } else if let summary = match.summary, let game = match.game {
+                let source = StatsBuilder.matchRecord(game, mode: match.mode, surface: .local)
                 PostGameView(
                     summary: summary,
                     game: game,
@@ -62,7 +63,11 @@ struct LocalGameView: View {
                     newUnlocks: match.newUnlocks,
                     series: match.options.series,
                     dailyResult: dailyResults,
-                    onWatchReplay: match.log.map { log in { replay = ReplayRequest(log: log, source: StatsBuilder.matchRecord(game, mode: match.mode, surface: .local), modeLabel: match.mode.label) } },
+                    onWatchReplay: match.log.map { log in { replay = ReplayRequest(log: log, source: source, modeLabel: match.mode.label) } },
+                    onReviewMatch: match.log.flatMap { log -> (() -> Void)? in
+                        guard !match.isRetry, GameReviewModel.eligible(log, source: source) else { return nil }
+                        return { replay = ReplayRequest(log: log, source: source, modeLabel: match.mode.label, review: true) }
+                    },
                     onPrimary: {
                         if match.mode == .daily_challenge { app.startDailyChallenge() }
                         else { app.rematch() }
@@ -76,7 +81,7 @@ struct LocalGameView: View {
         .animation(.easeInOut(duration: 0.25), value: match.shouldShowShield)
         .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeInOut(duration: 0.2), value: match.winningPlay == nil && match.summary != nil)
         .fullScreenCover(item: $replay) { request in
-            ReplayView(log: request.log, source: request.source, modeLabel: request.modeLabel)
+            ReplayView(log: request.log, source: request.source, modeLabel: request.modeLabel, review: request.review)
                 .environment(app)
         }
     }
@@ -166,6 +171,7 @@ struct PostGameView: View {
     var series: MatchSeries?
     var dailyResult: DailyResultPresentation? = nil
     var onWatchReplay: (() -> Void)?
+    var onReviewMatch: (() -> Void)?
     var onlineFinalPlay = false
     var showFinalPlay = true
     var onFinalPlayRematch: (() -> Void)?
@@ -412,11 +418,28 @@ struct PostGameView: View {
                 if let url = replay.shareURL { FinalPlayShareLink(url: url) }
             }
             if let onWatchReplay {
-                Button(action: onWatchReplay) {
+                let watch = Button(action: onWatchReplay) {
                     Label("Watch Replay", systemImage: "play.rectangle.fill")
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("postgame.replay")
+                if let onReviewMatch {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            watch.frame(minWidth: 145)
+                            Button("Review Match", action: onReviewMatch)
+                                .buttonStyle(SecondaryButtonStyle())
+                                .accessibilityIdentifier("postgame.review")
+                                .frame(minWidth: 138)
+                        }
+                        VStack(spacing: 8) {
+                            watch
+                            Button("Review Match", systemImage: "chart.line.uptrend.xyaxis", action: onReviewMatch)
+                                .buttonStyle(SecondaryButtonStyle())
+                                .accessibilityIdentifier("postgame.review")
+                        }
+                    }
+                } else { watch }
             }
             HStack(spacing: 8) {
                 if let shareImage {
