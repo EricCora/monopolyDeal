@@ -1,11 +1,11 @@
 import { getNextPrompt, isGameOver, type Action, type GameState } from '../engine';
 import { advance } from './advance';
-import { actionKey } from './choices';
+import { actionKey, describeChoice } from './choices';
 import { chooseVisible, rankVisible, type Policy } from './policy';
 import { mix } from './random';
 import type { Prompt } from './replay';
-import { compare, estimate, type Outcome, type Trials } from './statistics';
-import type { ReviewOptions, ReviewResult } from './types';
+import { compare, estimate, pairedRange, type Outcome, type Trials } from './statistics';
+import type { ReviewDetail, ReviewOptions, ReviewResult } from './types';
 import { actorView } from './visibility';
 
 function bounded(input: number | undefined, fallback: number, minimum: number, maximum: number): number {
@@ -58,6 +58,31 @@ function shortlist(prompt: Prompt, limit: number) {
   return [choices[0], ...ranked.slice(0, limit).map(item => ({ label: labels.get(item.action)!, action: item.action }))];
 }
 
+/**
+ * A predeclared error budget per replay index: sum 64/((64+i)(65+i)) = 1.
+ * The allocation never uses future events or the eventual length of the game.
+ * This stronger family is for post-selection labels and aggregate ranges;
+ * per-decision comparison ranges remain more informative for close calls.
+ */
+function grade(
+  index: number, trials: Trials[], exhaustiveSurprise: boolean,
+): Pick<ReviewDetail, 'lossRange' | 'award'> {
+  const comparisons = (trials.length - 1) * (64 + index) * (65 + index) / 64;
+  let lower = -100;
+  let upper = -100;
+  for (const other of trials.slice(1)) {
+    const a = pairedRange(trials[0].standard, other.standard, comparisons);
+    const b = pairedRange(trials[0].pressure, other.pressure, comparisons);
+    if (a.delta === null || b.delta === null) return {};
+    lower = Math.max(lower, Math.min(a.low, b.low));
+    upper = Math.max(upper, a.high, b.high);
+  }
+  const lossRange = { low: Math.max(0, lower), high: Math.max(0, upper) };
+  if (lower >= 10) return { lossRange, award: 'blunder' };
+  if (upper <= -10 && exhaustiveSurprise) return { lossRange, award: 'brilliant' };
+  return { lossRange };
+}
+
 export function evaluate(prompt: Prompt, index: number, options: ReviewOptions = {}): Pick<ReviewResult, 'position' | 'detail'> {
   const maxSteps = bounded(options.maxSteps, 224, 1, 384);
   const moves = shortlist(prompt, bounded(options.maxAlternatives, 2, 0, 4));
@@ -88,5 +113,11 @@ export function evaluate(prompt: Prompt, index: number, options: ReviewOptions =
   for (const [i, other] of alternatives.entries()) {
     if (other.status === 'supported' && (best === null || other.low > alternatives[best].low)) best = i;
   }
-  return { position, detail: { index, after: estimate(trials[0].standard), alternatives, best } };
+  // Payments are user-composable and legal suggestions can be truncated.
+  // A surprising move is one the standard policy would NOT have selected;
+  // a great result against a convenient shortlist is not a brilliant move.
+  const exhaustiveSurprise = !!usual && moves.length === prompt.choices.length
+    && moves[0].action.type !== 'pay_request' && describeChoice(view, usual) !== moves[0].label;
+  const gradeResult = grade(index, trials, exhaustiveSurprise);
+  return { position, detail: { index, after: estimate(trials[0].standard), alternatives, best, ...gradeResult } };
 }

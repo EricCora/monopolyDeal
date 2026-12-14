@@ -2,7 +2,8 @@ import { inspectReplay } from './replay';
 import { evaluate } from './rollout';
 import type { ReviewRequest, ReviewResult } from './types';
 
-export type { Alternative, Estimate, ReviewDecision, ReviewDetail, ReviewOptions, ReviewPosition, ReviewRequest, ReviewResult } from './types';
+export type { Alternative, Estimate, ReviewDecision, ReviewDetail, ReviewOptions, ReviewPosition, ReviewRequest, ReviewResult, ReviewSummary } from './types';
+export { summarizeReview } from './summary';
 
 /** Local, post-match only. Call in a worker. The result is safe to display without a replay or engine context. */
 export function reviewGame(request: ReviewRequest): ReviewResult {

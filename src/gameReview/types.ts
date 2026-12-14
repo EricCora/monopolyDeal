@@ -56,6 +56,17 @@ export interface ReviewDetail {
   alternatives: Alternative[];
   /** Index of the strongest supported alternative in this comparison, if any. */
   best: number | null;
+  /** Simultaneous (across the match) bound on the best tested improvement, in points. */
+  lossRange?: { low: number; high: number };
+  award?: 'blunder' | 'brilliant';
+}
+
+export interface ReviewSummary {
+  accuracy: number | null;
+  low: number;
+  high: number;
+  evaluated: number;
+  total: number;
 }
 
 /** The entire transport surface. No replay, action, participant or card IDs. */
@@ -65,4 +76,6 @@ export interface ReviewResult {
   decisions: ReviewDecision[];
   position?: ReviewPosition;
   detail?: ReviewDetail;
+  /** Added by the local session for the decisions it has evaluated so far. */
+  summary?: ReviewSummary;
 }

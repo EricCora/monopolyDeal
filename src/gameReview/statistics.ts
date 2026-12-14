@@ -31,13 +31,19 @@ function upper(successes: number, n: number, alpha: number): number {
   return 1 - lower(n - successes, n, alpha);
 }
 
+// Jeffreys' binomial posterior mean. Keep rounded finite samples visibly
+// distinct from a known final result, even at the largest allowed budget.
+function displayedRate(wins: number, n: number): number {
+  return Math.max(1, Math.min(99, Math.round(100 * (wins + 0.5) / (n + 1))));
+}
+
 export function estimate(outcomes: Outcome[], comparisons = 1): Estimate {
   const n = outcomes.length;
   const wins = outcomes.filter(value => value === 1).length;
   const censored = outcomes.filter(value => value == null).length;
   const alpha = FAMILY_ERROR / (2 * comparisons);
   return {
-    percent: n >= MIN_WORLDS && !censored ? Math.round(100 * wins / n) : null,
+    percent: n >= MIN_WORLDS && !censored ? displayedRate(wins, n) : null,
     low: Math.floor(100 * lower(wins, n, alpha)),
     high: Math.ceil(100 * upper(wins + censored, n, alpha)),
     simulations: n,
@@ -46,23 +52,39 @@ export function estimate(outcomes: Outcome[], comparisons = 1): Estimate {
 }
 
 /**
- * Let q = P(the paired winners differ for the viewer) and r = P(gain | differ).
- * The mean change is q (2r - 1). Conditional on the discordant count, gains
- * are binomial. Use exact one-sided bounds on r and both sides of q. This
- * retains the precision of the pairing, including near-perfect agreement.
+ * Test a lower bound m for E[D] on paired outcomes D ∈ {-1, 0, 1}.
+ * Under H0: E[D] ≤ m, every factor 1 - t + t(D + 1)/(m + 1) has
+ * expectation ≤ 1 and is nonnegative. The mean of six fixed products
+ * therefore also has expectation ≤ 1. Invert Markov's inequality using
+ * bisection, retaining the conservative end. No asymptotic normality,
+ * estimated variance, or independence between the two actions is needed.
  */
+const stakes = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 3 / 4, 1];
+
 function pairedLower(gains: number, losses: number, n: number, alpha: number): number {
-  const changed = gains + losses;
-  const direction = 2 * lower(gains, changed, alpha) - 1;
-  const q = direction > 0 ? lower(changed, n, alpha) : upper(changed, n, alpha);
-  return q * direction;
+  const ties = n - gains - losses;
+  let left = -1;
+  let right = 1;
+  for (let i = 0; i < 30; i++) {
+    const m = (left + right) / 2;
+    let sum = 0;
+    for (const t of stakes) {
+      if (t === 1 && losses > 0) continue;
+      const factor = t / (1 + m);
+      sum += (1 - t + 2 * factor) ** gains * (1 - t + factor) ** ties * (1 - t) ** losses;
+    }
+    if (sum * alpha >= stakes.length) left = m;
+    else right = m;
+  }
+  return left;
 }
 
 export function pairedRange(played: Outcome[], other: Outcome[], comparisons: number) {
   // Simultaneous over candidates, both policies and both ends of the interval.
-  // Each end uses three one-sided bounds. No independence across moves is assumed.
-  const alpha = FAMILY_ERROR / (comparisons * 2 * 2 * 3);
+  const alpha = FAMILY_ERROR / (comparisons * 2 * 2);
   const n = played.length;
+  let playedWins = 0;
+  let otherWins = 0;
   let gains = 0;
   let losses = 0;
   let possibleGains = 0;
@@ -71,6 +93,8 @@ export function pairedRange(played: Outcome[], other: Outcome[], comparisons: nu
   for (const [i, a] of played.entries()) {
     const b = other[i];
     if (a == null || b == null) missing = true;
+    if (a === 1) playedWins++;
+    if (b === 1) otherWins++;
     if (a === 0 && b === 1) gains++;
     if (a === 1 && b === 0) losses++;
     if (a !== 1 && b !== 0) possibleGains++;
@@ -79,7 +103,7 @@ export function pairedRange(played: Outcome[], other: Outcome[], comparisons: nu
   // Worst and best completions of each unfinished pair. No imputed draws,
   // survivor-only means or silent reruns of difficult worlds.
   return {
-    delta: n < MIN_WORLDS || missing ? null : Math.round(100 * (gains - losses) / n),
+    delta: n < MIN_WORLDS || missing ? null : displayedRate(otherWins, n) - displayedRate(playedWins, n),
     low: Math.floor(100 * pairedLower(gains, possibleLosses, n, alpha)),
     high: Math.ceil(-100 * pairedLower(losses, possibleGains, n, alpha)),
   };
@@ -101,5 +125,5 @@ export function compare(label: string, played: Trials, other: Trials, comparison
     : (a.delta * b.delta < 0 && Math.abs(a.delta - b.delta) >= 10)
       || (a.low > 0) !== (b.low > 0) || (a.high < 0) !== (b.high < 0) ? 'sensitive'
     : 'uncertain';
-  return { label, estimate: estimate(other.standard, comparisons), delta: a.delta, low, high, status };
+  return { label, estimate: estimate(other.standard, comparisons), delta: status === 'insufficient' ? null : a.delta, low, high, status };
 }
