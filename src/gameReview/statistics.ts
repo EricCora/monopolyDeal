@@ -48,8 +48,10 @@ export function estimate(outcomes: Outcome[], comparisons = 1, terminal?: Termin
   const wins = outcomes.filter(value => value === 1).length;
   const censored = outcomes.filter(value => value == null).length;
   const alpha = FAMILY_ERROR / (2 * comparisons);
+  const complete = n >= MIN_WORLDS && !censored;
   return {
-    percent: n >= MIN_WORLDS && !censored ? displayedRate(wins, n) : null,
+    percent: complete ? displayedRate(wins, n) : null,
+    ...(complete ? { wins } : {}),
     low: Math.floor(100 * lower(wins, n, alpha)),
     high: Math.ceil(100 * upper(wins + censored, n, alpha)),
     simulations: n,
