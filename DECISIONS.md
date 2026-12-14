@@ -6,6 +6,8 @@ Decisions and their reasons. Superseded entries stay, marked as such.
 
 Both Christmas styles use the same [card index](apps/ios/App/Assets.xcassets/ChristmasCardMap.dataset/ChristmasCards.json) on web and iOS. It maps each real deck ID to one cell of an original four-by-four image sheet. Sharing across variants keeps the 106 Classic and 115 No Mercy cards to 155 illustrations. Use one collectible motif per effect with individual variations for each copy. Base IDs in previews and nonstandard replay suffixes use the first copy. Face-down cards never select face art.
 
+On iOS, crop the sheet to one tile before SwiftUI lays out the card. Clipping a larger image after layout can make its accessibility frame extend beyond the visible hand. Keep the live preview inside its own hit area. For the oval table, bound the outer cards' tilt by the available margin rather than shrinking the cards or moving their tap targets.
+
 Live card text, color bands, Wild orientation and prices stay independent of the pictures. Light the glass ornaments from the displayed player's public complete sets and current match goal so a steal, undo or custom goal stays accurate. A public set cue lights the village. Keep snow and lamps behind controls and put the moving train in previews and results. Disable decorative motion with Reduce Effects or system Reduce Motion. High contrast uses the ordinary card layout. Carbon, stored preferences, room state and the game clock stay unchanged.
 
 ## 2026-12-13 | Practice branches from a decision, never from a saved game

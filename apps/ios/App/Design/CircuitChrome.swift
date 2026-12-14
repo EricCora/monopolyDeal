@@ -115,6 +115,8 @@ struct CircuitLook: View {
             .shadow(color: .black.opacity(0.29), radius: 4, y: 4)
         }
         .frame(height: size * 1.4 + 45)
+        // Rotated preview artwork must never cover a theme choice below it.
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Table preview. \(style.label) with \(back.label) card backs.")
     }

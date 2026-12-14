@@ -4,33 +4,43 @@ import UIKit
 
 /// Both clients read the shared index in row order. Each physical card
 /// has its own model. Bare IDs and older replays use the first copy.
+@MainActor
 struct ChristmasPrint {
-    let sheet: String
-    let index: Int
-
-    private static let art: [String: Self] = {
+    private let tile: UIImage
+    private static let pictures = NSCache<NSString, UIImage>()
+    private static let art: [String: (sheet: String, index: Int)] = {
         guard let data = NSDataAsset(name: "ChristmasCardMap")?.data,
               let sheets = try? JSONDecoder().decode([String: [String]].self, from: data) else { return [:] }
-        var result: [String: Self] = [:]
+        var result: [String: (sheet: String, index: Int)] = [:]
         for (sheet, ids) in sheets {
             for (index, id) in ids.enumerated() {
-                result[id] = Self(sheet: sheet, index: index)
+                result[id] = (sheet, index)
             }
         }
         return result
     }()
 
     static func lookup(_ card: CardDefinition, _ instance: String) -> Self? {
-        art[instance] ?? art[card.id + "#1"]
+        let id = art[instance] == nil ? card.id + "#1" : instance
+        guard let location = art[id] else { return nil }
+        if let tile = pictures.object(forKey: id as NSString) { return Self(tile: tile) }
+
+        // Clip the source pixels before SwiftUI measures the view. A clipped,
+        // offset sheet can still expand the hand's accessibility hit frame.
+        guard let sheet = UIImage(named: location.sheet)?.cgImage else { return nil }
+        let side = sheet.width / 4
+        let rect = CGRect(x: (location.index % 4) * side, y: (location.index / 4) * side,
+                          width: side, height: side)
+        guard let piece = sheet.cropping(to: rect) else { return nil }
+        let tile = UIImage(cgImage: piece)
+        pictures.setObject(tile, forKey: id as NSString)
+        return Self(tile: tile)
     }
 
     func image(_ side: CGFloat) -> some View {
-        Image(decorative: sheet)
+        Image(uiImage: tile)
             .resizable()
-            .frame(width: side * 4, height: side * 4)
-            .offset(x: -CGFloat(index % 4) * side, y: -CGFloat(index / 4) * side)
-            .frame(width: side, height: side, alignment: .topLeading)
-            .clipped()
+            .frame(width: side, height: side)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
