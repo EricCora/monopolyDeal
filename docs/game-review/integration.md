@@ -131,3 +131,24 @@ the visible action alone, without inferring anything from who actually won.
 In the native flow the saved game used the banked Hotel. Practice takes the
 other path and returns to the original. These fixtures verify integration,
 not population-level calibration.
+
+## How much work does one position take?
+
+One serial run of the Swift benchmark above on an M1 Mac (December 14,
+2026, debug build, bundled JavaScriptCore) measured the following. Each
+column is a separate operation, in milliseconds. A detail computes its own
+baseline even if a preview already exists. Opening the three catalogs took
+12, 27 and 62 ms respectively.
+
+| Rules and seats | Replay position | Worlds | Preview | Detail | Same detail again |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Classic 2, one set | 27 | 48 | 39 | 123 | 0.03 |
+| Classic 2 | 1 | 24 | 505 | 3,548 | 0.03 |
+| Classic 2 | 56 | 24 | 248 | 1,311 | 0.05 |
+| No Mercy 5 | 1 | 24 | 1,214 | 8,341 | 0.06 |
+| No Mercy 5 | 87 | 24 | 690 | 3,553 | 0.04 |
+
+These are examples, not phone timings, frame rates or a latency guarantee.
+An early five-seat position can take several seconds. This is why the UI
+prioritizes the selected move, marks pending estimates and never waits for
+the whole match before allowing scrubbing or practice.

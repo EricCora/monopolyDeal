@@ -73,6 +73,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 
 ### New in this version
 
+- **[Game Review](docs/game-review/product.md).** Finish a solo game against bots and tap **Review Match** in Results or Stats & History. Compare your choice with tested alternatives, scrub to the exact decision, then **Try another move** without changing your result. Default two-player Classic against an Easy bot can show model win chances and accuracy over graded decisions. Other supported games show simulation counts instead of a personal score. Reviews run on your device only when opened. Ordinary replay and live play stay unchanged.
 - **Turn clock in every mode.** It counts up normally, and Speed gives 30, 45 or 60 seconds a turn before a bot moves for you.
 - **Best of three**, locally and in rooms.
 - **Match history you can open.** Any recent game has its full log and a replay, with the option to reveal any player's hand. The last 50 are kept on iOS, and the last 20 on the web.
@@ -180,6 +181,7 @@ The installed app opens in its own full-screen window. Local saves and settings 
 - `npm run quality` - standalone web checks for troubleshooting, already included where needed by the verifier
 - `npm run tree` - print a trimmed repo tree snapshot
 - `npm run replay:verify` - deterministic replay fingerprint verification (seed + command log)
+- `npm run build:game-review` - rebuild the local iOS evaluator from the same source as the web worker; see [runtime checks](docs/game-review/integration.md) and [model validation](docs/game-review/validation.md)
 - `npm run traces:record` - record games for the Swift engine to match, after a rule or bot change
 - `npm run verify` - run the checks a change needs directly. AgentRunner can share identical work and route waiting iOS checks on already published commits to free public macOS runners. See [verification](docs/verification.md) for local-only checks and evidence.
 - `npm run verify:stats` - summarize local verification time and failures by tier. Add `-- --replay` to check historical failure selection.
