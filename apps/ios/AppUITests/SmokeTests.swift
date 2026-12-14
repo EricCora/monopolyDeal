@@ -605,7 +605,13 @@ final class GameplayUITests: XCTestCase {
             NSPredicate(format: "identifier == 'replay.position' AND label == 'Move 3 of 3'")
         ).firstMatch
         XCTAssertTrue(finished.waitForExistence(timeout: 12))
-        slider.adjust(toNormalizedSliderPosition: 0)
+        // The automatic slider gesture can lift while this stepped control still
+        // reads Move 1. Drag once from the final thumb and hold at the start.
+        XCTAssertTrue(slider.isHittable)
+        let thumb = slider.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -16, dy: 0))
+        let start = slider.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        thumb.press(forDuration: 0.2, thenDragTo: start, withVelocity: .slow, thenHoldForDuration: 0.4)
         let retry = app.buttons["replay.retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 5))
         let position = app.staticTexts["replay.position"].label
@@ -639,7 +645,9 @@ final class GameplayUITests: XCTestCase {
                 NSPredicate(format: "identifier == %@ AND value == 'playable'", "hand.\(index)")
             ).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 5))
-            card.tap()
+            // Tap the exposed face, just as in the one-tap tests above.
+            XCTAssertTrue(card.isHittable)
+            card.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.55)).tap()
             // Plain money and properties resolve on tap, even in a retry.
             if play < 2 {
                 XCTAssertTrue(elements["hand.\(6 - play)"].waitForNonExistence(timeout: 5))

@@ -69,6 +69,8 @@ struct TableScoreboard: View {
         }
     }
 
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(\.colorSchemeContrast) private var contrast
     var score: Score
     var showLanes = true
 
@@ -104,7 +106,11 @@ struct TableScoreboard: View {
     private func totals(showBankWord: Bool) -> some View {
         HStack(spacing: 5) {
             HStack(spacing: 2) {
-                Image(systemName: score.complete > 0 ? "star.fill" : "star")
+                if !showLanes && app?.preferences.tableStyle.circuit.isChristmas == true && contrast != .increased {
+                    ChristmasScore(count: score.complete, goal: score.needed, size: min(14, 42 / CGFloat(max(score.needed, 1))))
+                } else {
+                    Image(systemName: score.complete > 0 ? "star.fill" : "star")
+                }
                 Text("\(score.complete)/\(score.needed)")
                     .fixedSize(horizontal: true, vertical: false)
             }

@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="140" viewBox="0 0 100 140">
-  <!-- The player's actual deck color and the DEAL stamp stay visible. -->
-  <path fill="#f6c875" d="M43 0H57V140H43ZM0 63H100V77H0Z"/>
-  <path fill="#a95732" d="M46 0H48V140H46ZM52 0H54V140H52ZM0 66H100V68H0ZM0 72H100V74H0Z"/>
-  <path fill="#fce7b1" d="M12 10 15 17 22 20 15 23 12 30 9 23 2 20 9 17ZM86 110 89 117 96 120 89 123 86 130 83 123 76 120 83 117Z"/>
-  <path fill="#b22942" stroke="#f9d798" stroke-width="1.8" d="M50 20C17-8 19 38 50 20C81 38 83-8 50 20Z"/>
-  <circle cx="50" cy="20" r="5.4" fill="#ffce75"/>
-</svg>

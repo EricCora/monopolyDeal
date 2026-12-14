@@ -94,12 +94,13 @@ struct HandFan: View {
 
     private var allCards: [String] { session.viewer?.hand ?? [] }
     private var cards: [String] { dealtCount.map { Array(allCards.prefix($0)) } ?? allCards }
+    private var sideMargin: CGFloat { isFanned ? 6 : 17 }
 
     /// Where each card's center sits. A held hand spreads as wide as the screen allows.
     private func centers(width: CGFloat) -> [CGFloat] {
         let count = cards.count
         // The outer cards tilt, so they need some margin to stay on screen.
-        let available = width - cardWidth - (isFanned ? 12 : 34)
+        let available = width - cardWidth - 2 * sideMargin
         let spacing = count > 1 ? min(cardWidth * (isFanned ? 1.0 : 0.93), available / CGFloat(count - 1)) : 0
         let total = spacing * CGFloat(max(count - 1, 0))
         return (0..<count).map { (width - total) / 2 + CGFloat($0) * spacing }
@@ -260,8 +261,13 @@ struct HandFan: View {
         let offsetFromMiddle = CGFloat(index) - middle
         let maxTilt: CGFloat = isFanned ? 1.2 : (count > 7 ? 2.2 : 3.2)
         let fanPosition = offsetFromMiddle / max(3, middle)
-        let restingTilt = landscape ? fanPosition * min(8, maxTilt * 3) : offsetFromMiddle * maxTilt
-        let restingDrop = landscape ? 7 * fanPosition * fanPosition : offsetFromMiddle * offsetFromMiddle * 0.7
+        // On the oval table, the top corner of a 170pt iPad card used to swing
+        // 39pt past its slot. Limit the angle, not the card size or tap area.
+        // The parent provides 12pt per side; leave 2pt clear of the screen.
+        let cornerLimit = atan2(sideMargin + 10, cardWidth * CardView.aspect) * 180 / .pi
+        let restingTilt = landscape ? fanPosition * min(8, maxTilt * 3)
+            : offsetFromMiddle * min(maxTilt, cornerLimit / max(1, middle))
+        let restingDrop = landscape ? 7 * fanPosition * fanPosition : min(6.3, offsetFromMiddle * offsetFromMiddle * 0.7)
         let selected = ui.selectedCardId == cardId
         let isDragging = dragging == cardId
         let isFocused = focusedCard == cardId

@@ -29,7 +29,7 @@ struct HomeWordmark: View {
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, minHeight: compact ? 72 : 96)
         .background(alignment: .bottom) {
-            Image(christmas ? "ChristmasVillage" : "ExchangeSkyline")
+            Image(christmas ? "ChristmasGarland" : "ExchangeSkyline")
                 .resizable().scaledToFit().accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
@@ -59,7 +59,7 @@ struct HomePanelView: View {
         .frame(maxWidth: .infinity)
         .background {
             if style.circuit.isChristmas, case .deal = panel {
-                ChristmasMat(bottomInset: 61, pink: style == .christmas_pink).clipShape(RoundedRectangle(cornerRadius: 20))
+                ChristmasScene(surface: .preview, pink: style == .christmas_pink, bottomInset: 61).clipShape(RoundedRectangle(cornerRadius: 20))
             }
         }
         .background(
@@ -82,7 +82,8 @@ struct HomePanelView: View {
             .frame(maxWidth: .infinity)
             .accessibilityAddTraits(.isHeader)
         HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion, fitsCompactWidth: dailyAccessibilityValue != nil)
-            .padding(.vertical, 8)
+            .padding(.top, style.circuit.isChristmas ? 28 : 8)
+            .padding(.bottom, style.circuit.isChristmas ? 38 : 8)
         HomePanelFooter(text: "Win within \(targetTurns) turns", action: "Play this hand", accent: style.accent, identifier: "home.playDeal", perform: playDeal, spokenAction: dailyAccessibilityValue.map { "Play this hand: Daily Challenge. \($0)" })
     }
 

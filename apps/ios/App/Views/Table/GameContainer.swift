@@ -264,7 +264,8 @@ struct PostGameView: View {
         .padding(.top, 8)
         .background(alignment: .top) {
             if app.preferences.tableStyle.circuit.isChristmas {
-                ChristmasVillage().frame(height: 68)
+                ChristmasScene(surface: .results, pink: app.preferences.tableStyle == .christmas_pink)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
             } else {
                 Image("ExchangeSkyline").resizable().scaledToFit().frame(height: 68)
                     .opacity(0.46)

@@ -1,3 +1,4 @@
+import { ChristmasScene } from '../christmas/ChristmasScene';
 import { useLandscapePhone, useWideCircuit } from '../table/useLandscapePhone';
 import { useState } from 'react';
 import type { UiPreferencesV1 } from '../../persistence/storage';
@@ -125,6 +126,7 @@ export function SettingsScreen({
             <h3>Table preview</h3>
             <div className={`club-try table-style-${previewStyle.replace('_', '-')} card-back-${previewBack.replace('_', '-')}`}>
               <CardView cardId="" faceUp={false} decorative /><CardView cardId="green_1" decorative /><CardView cardId="pass_go" decorative />
+              <ChristmasScene surface="preview" />
             </div>
             {onChangeCardBack && <>
               <h3>Card back <small>{backs.find(item => item.value === previewBack)?.label}</small></h3>

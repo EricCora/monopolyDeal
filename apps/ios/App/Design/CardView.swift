@@ -2,10 +2,12 @@ import DealEngine
 import DealStats
 import SwiftUI
 
-/// Draws any card as vector shapes, so it stays sharp at every size. The layout is
+/// Game text and values stay sharp even with seasonal illustrations. The layout is
 /// designed at 100 x 140 points and scaled, which keeps a tiny table card and a large
 /// inspected card looking the same.
 struct CardView: View {
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(\.colorSchemeContrast) private var contrast
     var cardId: String
     var variant: GameVariant
     var width: CGFloat
@@ -21,6 +23,9 @@ struct CardView: View {
             if let card = Catalog.lookup(cardId, variant) {
                 if edgeOnly {
                     CardEdge(card: card)
+                } else if app?.preferences.tableStyle.circuit.isChristmas == true, contrast != .increased,
+                          let art = ChristmasPrint.lookup(card, cardId) {
+                    ChristmasCardFace(art: art, card: card, width: width, assigned: assignedColor)
                 } else {
                     face(card)
                 }
@@ -50,12 +55,12 @@ struct CardView: View {
 }
 
 /// A scaled size helper, so faces read as if drawn on a 100-point card.
-private struct Scale {
+struct Scale {
     var width: CGFloat
     func callAsFunction(_ value: CGFloat) -> CGFloat { value * width / 100 }
 }
 
-private struct ValueBadge: View {
+struct ValueBadge: View {
     var value: Int
     var width: CGFloat
     var inverted = false
@@ -79,7 +84,7 @@ private struct PaperBackground: View {
 
 // MARK: Money
 
-private func moneyTint(_ value: Int) -> Color {
+func moneyTint(_ value: Int) -> Color {
     switch value {
     case 1: Color(hex: 0xB99B6B)
     case 2: Color(hex: 0xD76A8C)
@@ -229,10 +234,11 @@ private struct PropertyFace: View {
     }
 }
 
-private struct WildFace: View {
+struct WildFace: View {
     var card: CardDefinition
     var width: CGFloat
     var assigned: PropertyColor?
+    var printArt: ChristmasPrint?
 
     var body: some View {
         let s = Scale(width: width)
@@ -243,10 +249,14 @@ private struct WildFace: View {
                 AngularGradient(colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .red], center: .center)
                 Circle()
                     .fill(Palette.paper)
-                    .frame(width: s(66), height: s(66))
+                    .frame(width: s(printArt == nil ? 66 : 80), height: s(printArt == nil ? 66 : 80))
                 VStack(spacing: s(1)) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: s(17), weight: .bold))
+                    if let printArt {
+                        printArt.image(s(46))
+                    } else {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: s(17), weight: .bold))
+                    }
                     Text("WILD")
                         .font(.system(size: s(13), weight: .black, design: .rounded))
                     Text("ANY COLOR")
@@ -269,13 +279,22 @@ private struct WildFace: View {
                             .rotationEffect(.degrees(180))
                     }
                 }
-                Text("WILD")
+                let title = Text("WILD")
                     .font(.system(size: s(11), weight: .black, design: .rounded))
                     .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, s(8))
-                    .padding(.vertical, s(3))
-                    .background(Capsule().fill(Palette.paper))
-                    .overlay(Capsule().strokeBorder(Palette.ink.opacity(0.25), lineWidth: s(0.6)))
+                if let printArt {
+                    VStack(spacing: s(1)) {
+                        printArt.image(s(36))
+                        title
+                    }
+                    .frame(width: s(60), height: s(60))
+                    .background(Palette.paper, in: Circle())
+                    .overlay(Circle().strokeBorder(Color(hex: 0xB88336), lineWidth: s(1.1)))
+                } else {
+                    title.padding(.horizontal, s(8)).padding(.vertical, s(3))
+                        .background(Capsule().fill(Palette.paper))
+                        .overlay(Capsule().strokeBorder(Palette.ink.opacity(0.25), lineWidth: s(0.6)))
+                }
             }
             // A two-color Wild shows its color by which way up it is. An any-color one can't.
             if let assigned, card.colors.count > 2 {
@@ -327,9 +346,11 @@ private struct ColorLadderRow: View {
 
 // MARK: Actions
 
-private struct ActionFace: View {
+struct ActionFace: View {
     var card: CardDefinition
     var width: CGFloat
+
+    var printArt: ChristmasPrint?
 
     private var accent: Color {
         switch card.actionKind {
@@ -353,10 +374,12 @@ private struct ActionFace: View {
     var body: some View {
         let s = Scale(width: width)
         ZStack {
-            PaperBackground()
-            LinearGradient(colors: [accent.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom)
-                .overlay(alignment: .bottom) { accent.frame(height: s(3)) }
-            VStack(spacing: s(4)) {
+            if printArt == nil {
+                PaperBackground()
+                LinearGradient(colors: [accent.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom)
+                    .overlay(alignment: .bottom) { accent.frame(height: s(3)) }
+            }
+            VStack(spacing: s(printArt == nil ? 4 : 3)) {
                 HStack(alignment: .top) {
                     ValueBadge(value: card.value, width: width)
                     Spacer()
@@ -366,14 +389,18 @@ private struct ActionFace: View {
                         .foregroundStyle(wordColor)
                 }
 
-                emblem(s)
-                    .frame(width: s(55), height: s(55))
-                    .shadow(color: Palette.ink, radius: 0, y: s(2))
+                if let printArt {
+                    ornament(printArt, s)
+                } else {
+                    emblem(s)
+                        .frame(width: s(55), height: s(55))
+                        .shadow(color: Palette.ink, radius: 0, y: s(2))
+                }
 
                 Spacer(minLength: 0)
 
                 Text(card.name)
-                    .font(.system(size: s(11.5), weight: .black, design: .rounded))
+                    .font(.system(size: s(printArt != nil && !card.rentColors.isEmpty ? 9.6 : 11.5), weight: .black, design: .rounded))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
@@ -386,7 +413,29 @@ private struct ActionFace: View {
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(Palette.ink.opacity(0.66))
             }
-            .padding(s(6))
+            .padding(s(printArt == nil ? 6 : 7))
+        }
+    }
+
+    private func ornament(_ art: ChristmasPrint, _ s: Scale) -> some View {
+        let double = card.actionKind == .double_rent
+        return ZStack {
+            if card.rentColors.isEmpty {
+                art.image(s(64))
+            } else {
+                RentWheel(colors: card.rentColors)
+                    .frame(width: s(60), height: s(60))
+                Circle().fill(Palette.paper).frame(width: s(46), height: s(46))
+                art.image(s(38)).clipShape(Circle())
+            }
+            if double || !card.rentColors.isEmpty {
+                Text(double ? "x2" : "RENT")
+                    .font(.system(size: s(double ? 12 : 8), weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, s(4)).padding(.vertical, s(2))
+                    .background(Color(hex: double ? 0xA51E2B : 0x392417), in: Capsule())
+                    .offset(x: -s(28), y: s(24))
+            }
         }
     }
 
@@ -445,6 +494,7 @@ private struct RentWheel: View {
 struct CardBack: View {
     @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.cardBackStyle) private var style
+    @Environment(\.colorSchemeContrast) private var contrast
     var width: CGFloat
 
     private var colors: [Color] {
@@ -487,20 +537,24 @@ struct CardBack: View {
                 }
                 context.stroke(pattern, with: .color(.white.opacity(0.14)), lineWidth: s(1))
             }
-            if app?.preferences.tableStyle.circuit.isChristmas == true {
-                Image("ChristmasRibbon").resizable().allowsHitTesting(false).accessibilityHidden(true)
+            let wrapped = app?.preferences.tableStyle.circuit.isChristmas == true && contrast != .increased
+            if wrapped {
+                Image(decorative: "ChristmasBow").resizable().allowsHitTesting(false)
+            } else {
+                Circle().fill(colors[1]).overlay(Circle().stroke(edge, lineWidth: s(1.5)))
+                    .frame(width: s(76), height: s(76))
             }
-            Circle().fill(colors[1]).overlay(Circle().stroke(edge, lineWidth: s(1.5)))
-                .frame(width: s(76), height: s(76))
             RoundedRectangle(cornerRadius: s(6), style: .continuous)
                 .strokeBorder(edge, lineWidth: s(1.5))
                 .padding(s(6))
-            Text("DEAL")
-                .font(.system(size: s(21), weight: .black, design: .rounded))
-                .italic()
-                .tracking(s(1))
-                .foregroundStyle(mark)
-                .rotationEffect(.degrees(-24))
+            if !wrapped {
+                Text("DEAL")
+                    .font(.system(size: s(21), weight: .black, design: .rounded))
+                    .italic()
+                    .tracking(s(1))
+                    .foregroundStyle(mark)
+                    .rotationEffect(.degrees(-24))
+            }
         }
         .frame(width: width, height: width * CardView.aspect)
     }

@@ -17,7 +17,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - Undo for reversible plays during the active turn
 - Match history and lifetime win stats
 - Dedicated Settings screen for display options and dev tooling
-- The same look and feel as the iOS app: a full-screen felt table, vector cards and nine table styles
+- The same look and feel as the iOS app: a full-screen felt table, illustrated cards and ten table styles
 - A hand you can tap to play from, drag up from, or hold and slide along to read each card, with a shake and a reason when a card can't be played. In landscape the whole fan clears the bottom edge; a narrow portrait table shortens the win condition rather than cutting it off.
 - Cards fly between hand, board and discard for every player's moves, with a spotlight on opponents' action cards and a gold burst for each completed set
 - A floating panel for every interruption, a bottom-sheet chooser, and sheets for an opponent's board, the discard pile, the game log and an inspected card
@@ -78,7 +78,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 - **Match history you can open.** Any recent game has its full log and a replay, with the option to reveal any player's hand. The last 50 are kept on iOS, and the last 20 on the web.
 - **Play It Again.** Open a finished solo bot game from Results or Stats & History → Watch Replay. Choose **Play It Again**, select one of your decisions, then **Try another move**. Try paying another way, even when the bot asked for rent on its turn. Your hand, deck order and rules start exactly as they were; bots play from there. Your original result, save and stats never change. Only the latest finished attempt appears under that match. Daily, shared, online, Nearby and incompatible recordings offer no practice.
 - **Retry This Turn.** Pause a finished local bot match replay on your turn to try a different play from its original draw step. The retry is untimed and separate from your saves and stats.
-- **Table styles and card backs** are available immediately in Settings. Carbon is the default for new profiles; saved selections remain in place. Pick **Christmas** any time for a snowy village, a moving toy train and gift-wrapped card backs in your chosen color. Reduce Effects or system Reduce Motion keeps the decorations still. Your table style is local, including in a room.
+- **Table styles and card backs** are available immediately in Settings. New profiles start in Carbon. Pick **Christmas** for a snowy railway village or **Pink Christmas** for a rose velvet table and glowing sweet shop. Each card has a miniature illustration, including repeated copies. Rent cards have a single key and Double Rent has a pair. Glass ornaments light up with completed sets. Both styles wrap your chosen deck in a gold bow. Reduce Effects or system Reduce Motion keeps the scene still. Your choice stays local, including in a room.
 - **Bots fill dropped seats** so a live room keeps playing.
 - **Bots beside people.** A room's host can add bots and pick each one's difficulty.
 - **A lobby between matches.** After a game, everyone stays in the room with chat, the roster and settings.

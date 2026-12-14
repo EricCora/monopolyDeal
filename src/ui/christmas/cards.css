@@ -1,0 +1,120 @@
+/* All measurements use the shared 100 × 140 card grid. Artwork has no text.
+   Prices, color bands, assigned Wild orientation and summaries stay live. */
+.christmas-card {
+  --foil: linear-gradient(115deg, #986326, #e0b460 23%, #fff0bd 34%, #a76924 62%, #ebc875);
+  --stock: linear-gradient(125deg, #eacfa4, #fff7e9 15% 85%, #eacfa4);
+}
+.christmas-card::after {
+  inset: calc(3 * var(--u));
+  padding: max(.55px, calc(.95 * var(--u)));
+  border-radius: calc(6 * var(--u));
+  background: var(--foil);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  box-shadow: none;
+}
+.christmas-card .card-value { background: #392417; color: #fff5d6; }
+.christmas-art {
+  position: absolute;
+  left: 17%;
+  top: calc(23 * var(--u));
+  width: 66%;
+  aspect-ratio: 1;
+  background-size: 400% 400%;
+  mask: linear-gradient(90deg, transparent, black 6% 94%, transparent),
+    linear-gradient(transparent, black 4% 96%, transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+.christmas-card .face-property, .christmas-card .face-action { background: var(--stock); }
+.christmas-card .card-property-band {
+  margin: calc(6 * var(--u)) calc(6 * var(--u)) 0;
+  height: calc(24 * var(--u));
+  border-radius: calc(3 * var(--u));
+  box-shadow: inset 0 calc(-1.5 * var(--u)) #0002, inset 0 calc(1.5 * var(--u)) #fff3;
+}
+.christmas-card .card-set-size { opacity: 1; }
+.christmas-card .card-rent { padding-inline: calc(8 * var(--u)); gap: calc(1 * var(--u)); }
+.christmas-card .card-rent-step { flex-direction: column; align-items: flex-start; gap: 0; }
+.christmas-card .card-rent-pip { width: calc(4 * var(--u)); height: calc(4 * var(--u)); }
+.christmas-card.kind-property .christmas-art { top: calc(47 * var(--u)); left: 31%; width: 63%; }
+.christmas-card .face-property .card-foot { position: absolute; bottom: 0; padding-bottom: calc(7 * var(--u)); }
+
+.christmas-card .face-action { padding: calc(7 * var(--u)); gap: calc(3 * var(--u)); box-shadow: none; }
+.christmas-card .card-kind-word { padding: calc(2 * var(--u)); }
+.christmas-card .card-emblem {
+  width: 70%;
+  height: calc(58 * var(--u));
+  background: none;
+  box-shadow: none;
+}
+.christmas-card .card-emblem::after, .christmas-card .card-emblem .icon { display: none; }
+.christmas-card .card-emblem.is-rent {
+  position: relative;
+  width: calc(60 * var(--u));
+  height: calc(60 * var(--u));
+  border: calc(.75 * var(--u)) solid #a27b42;
+}
+.christmas-card .card-emblem.is-rent::after {
+  content: '';
+  display: block;
+  inset: 11%;
+  background: #fff7e7;
+  border: none;
+  border-radius: 50%;
+}
+.christmas-card:has(.is-rent) .christmas-art {
+  left: 31%; top: calc(36 * var(--u)); width: 38%; border-radius: 50%;
+}
+.christmas-card :is(.card-emblem-rent-word, .card-emblem-double) {
+  position: absolute;
+  left: calc(-12 * var(--u));
+  bottom: 0;
+  width: auto;
+  height: auto;
+  color: white;
+  background: #392417;
+  border-radius: 1em;
+  padding: calc(2 * var(--u)) calc(4 * var(--u));
+  font-size: calc(8 * var(--u));
+  font-weight: 900;
+  z-index: 1;
+}
+.christmas-card :is(.card-emblem-rent-word.is-double, .card-emblem-double) {
+  font-size: calc(12 * var(--u)); background: #a51e2b;
+}
+.christmas-card .face-action .card-title { text-wrap: balance; line-height: 1.12; }
+.christmas-card:has(.is-rent) .card-title { font-size: calc(9.6 * var(--u)); }
+.christmas-card .card-subtitle { opacity: 1; }
+
+.christmas-card .face-money { background: var(--stock); }
+.christmas-card .card-money-ring { display: none; }
+.christmas-card .card-money-disc {
+  position: absolute;
+  width: 77%;
+  height: calc(31 * var(--u));
+  bottom: calc(19 * var(--u));
+  border-radius: calc(5 * var(--u));
+  background: color-mix(in srgb, var(--money) 28%, #fff8e9);
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--money);
+}
+.christmas-card .card-money-amount { font-size: calc(25 * var(--u)); line-height: 1.22; }
+.christmas-card .card-money-corner { opacity: 1; padding-inline: calc(2 * var(--u)); }
+.christmas-card.kind-money .christmas-art { top: calc(19 * var(--u)); left: 16%; width: 68%; }
+
+.christmas-card .card-wild-disc, .christmas-card .card-wild-pill {
+  background: var(--stock);
+  width: 60%;
+  height: calc(60 * var(--u));
+  border-radius: 50%;
+  display: flex;
+  justify-content: flex-end;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 0 calc(4 * var(--u));
+  box-shadow: inset 0 0 0 calc(1.1 * var(--u)) #b88336;
+}
+.christmas-card .card-wild-disc { width: 80%; height: calc(80 * var(--u)); padding-bottom: calc(8 * var(--u)); }
+.christmas-card .card-wild-disc .icon { display: none; }
+.christmas-card.kind-wild .christmas-art { top: calc(44 * var(--u)); left: 32%; width: 36%; }
+.christmas-card .face-wild-any + .christmas-art { top: calc(35 * var(--u)); left: 27%; width: 46%; }
