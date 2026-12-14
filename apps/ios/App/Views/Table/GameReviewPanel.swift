@@ -7,11 +7,13 @@ struct GameReviewPanel: View {
     let model: GameReviewModel
     let palette: CircuitPalette
     let canPractice: Bool
+    let prompt: String?
     let onWatch: (Int) -> Void
     let onPractice: (Int) -> Void
     let onClose: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var help = false
+    @State private var ledger = false
     @State private var dataIndex: Int?
 
     private var ready: Bool { model.phase == .ready && !model.decisions.isEmpty }
@@ -25,6 +27,7 @@ struct GameReviewPanel: View {
                 header(stacked: stacked)
                 if !ready { message }
                 else if help { method }
+                else if ledger { decisionsList }
                 else if stacked {
                     ScrollView {
                         VStack(spacing: 14) {
@@ -36,7 +39,7 @@ struct GameReviewPanel: View {
                     }
                 } else {
                     HStack(alignment: .top, spacing: compact ? 9 : 16) {
-                        ScrollView { overview(compact: compact) }
+                        ScrollView { overview(compact: compact, fewRows: proxy.size.height < 378) }
                             .frame(maxWidth: .infinity)
                         selection(compact: compact, scroll: true)
                             .frame(maxWidth: .infinity)
@@ -57,6 +60,7 @@ struct GameReviewPanel: View {
         .onChange(of: model.index) { dataIndex = nil }
         .accessibilityAction(.escape) {
             if help { help = false }
+            else if ledger { ledger = false }
             else if dataOpen { dataIndex = nil }
             else { onClose() }
         }
@@ -136,32 +140,55 @@ struct GameReviewPanel: View {
 
     private var accuracy: some View {
         let grade = model.graded
+        let score: String
+        let scope: String
+        switch model.tier {
+        case .conditional:
+            score = grade?.accuracy.map { model.checked < model.decisions.count ? "\($0)% early accuracy" : "\($0)% accuracy" } ?? "Accuracy withheld"
+            scope = grade.map { "\($0.low)–\($0.high)% · \($0.evaluated)/\($0.total) graded" } ??
+                (model.busy ? "Checking evidence" : "No clear comparisons")
+        case .illustrative:
+            score = "Simulation only"
+            scope = "Wins / trials · No score"
+        case .withhold:
+            score = "Odds withheld"
+            scope = "Comparisons only"
+        }
         return VStack(alignment: .trailing, spacing: 1) {
-            Text(grade?.accuracy.map { model.checked < model.decisions.count ? "\($0)% early accuracy" : "\($0)% accuracy" } ?? "Accuracy withheld")
+            Text(score)
                 .font(.subheadline.weight(.black))
                 .foregroundStyle(palette.accent)
-            if let grade {
-                Text("\(grade.low)–\(grade.high)% · \(grade.evaluated)/\(grade.total) graded")
-                    .font(.caption2.weight(.semibold)).foregroundStyle(palette.secondary)
-            } else {
-                Text(model.busy ? "Checking evidence" : "No clear comparisons")
-                    .font(.caption2.weight(.semibold)).foregroundStyle(palette.secondary)
-            }
+            Text(scope).font(.caption2.weight(.semibold)).foregroundStyle(palette.secondary)
         }
         .monospacedDigit()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("review.accuracy")
     }
 
-    private func overview(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 6 : 10) {
-            GameReviewChart(model: model, palette: palette, compact: compact)
-            HStack {
-                Text("Key moments").font(.subheadline.weight(.heavy))
-                Spacer(minLength: 0)
-                Text("Potential gain").font(.caption.weight(.medium)).foregroundStyle(palette.secondary)
+    private func overview(compact: Bool, fewRows: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 10) {
+            if model.tier == .withhold {
+                Text("Comparisons only").font(.subheadline.weight(.heavy))
+                Text("The model isn’t reliable enough for odds or a score under these rules. You can still inspect tested choices and immediate outcomes.")
+                    .font(.caption.weight(.medium)).foregroundStyle(palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                GameReviewChart(model: model, palette: palette, compact: compact)
             }
-            ForEach(model.keyMoments) { choice in moment(choice) }
+            Button { ledger = true } label: {
+                HStack {
+                    Text("Key moments").font(.subheadline.weight(.heavy))
+                    Spacer(minLength: 4)
+                    Text("View all \(model.decisions.count)").font(.footnote.weight(.bold)).foregroundStyle(palette.accent)
+                    Image(systemName: "chevron.forward").font(.caption.bold()).foregroundStyle(palette.accent)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("See all decisions")
+            .accessibilityIdentifier("review.all")
+            ForEach(model.keyMoments.prefix(fewRows ? 2 : 3)) { choice in moment(choice) }
             if !compact {
                 Text("Model estimates. Perfect play may differ.")
                     .font(.caption.weight(.medium)).foregroundStyle(palette.secondary)
@@ -170,23 +197,63 @@ struct GameReviewPanel: View {
         .padding(1)
     }
 
-    private func moment(_ choice: GameReviewDecision) -> some View {
+    private var decisionsList: some View {
+        let awards = model.decisions.compactMap { model.frames[$0.index]?.reviewAward }
+        let blunders = awards.filter { $0 == .blunder }.count
+        let brilliants = awards.filter { $0 == .brilliant }.count
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Button {
+                        ledger = false
+                    } label: {
+                        Label("Back to review", systemImage: "arrow.backward").font(.subheadline.bold())
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("review.back")
+                    Spacer(minLength: 8)
+                    if model.tier != .withhold {
+                        Text("Blunders \(blunders) · Brilliant \(brilliants)")
+                            .font(.subheadline.weight(.heavy)).multilineTextAlignment(.trailing)
+                    }
+                }
+                Text(model.tier == .illustrative ? "Your moves in order · Simulated wins after your choice" :
+                        (model.tier == .conditional ? "Your moves in order · Model win chance after your choice" :
+                            "Your moves in order · Comparisons only"))
+                    .font(.caption.weight(.semibold)).foregroundStyle(palette.secondary)
+                ForEach(model.decisions) { choice in moment(choice, expanded: true) }
+            }
+            .padding(.bottom, 4)
+        }
+    }
+
+    private func moment(_ choice: GameReviewDecision, expanded: Bool = false) -> some View {
         let current = choice.index == model.index
         let frame = model.frames[choice.index]
-        let gain = frame?.supportedMove?.delta.map { "+\($0) pp" } ??
-            (frame?.reviewAward == .brilliant ? "Brilliant" : (frame?.detail != nil ? "No call" : "View"))
+        let gain = frame?.choiceLabel(expanded: expanded) ?? (expanded ? "Not checked" : "View")
+        let odds = frame?.detail?.after.display(model.tier)
+        let stack = expanded && (typeSize.isAccessibilitySize || UIDevice.current.userInterfaceIdiom == .phone)
         return Button {
+            ledger = false
+            dataIndex = nil
             model.seek(choice.index)
         } label: {
             HStack(spacing: 6) {
-                Text("T\(choice.turn)").font(.caption.weight(.black)).foregroundStyle(palette.accent)
-                Text(choice.played).font(.subheadline.weight(.bold))
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                let layout = stack ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Text(expanded ? "Turn \(choice.turn) · #\(choice.index + 1)" : "T\(choice.turn)")
+                        .font(.caption.weight(.black)).foregroundStyle(palette.accent)
+                    Text(choice.played).font(.subheadline.weight(.bold))
+                        .lineLimit(typeSize.isAccessibilitySize || expanded ? nil : 2)
+                }
                 Spacer(minLength: 0)
-                Text(gain)
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(current ? palette.accent : palette.secondary)
-                    .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if expanded { Text(odds ?? "—").font(.subheadline.weight(.heavy).monospacedDigit()) }
+                    Text(gain)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(current ? palette.accent : palette.secondary)
+                }
+                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
                 Image(systemName: current ? "checkmark" : "chevron.forward")
                     .font(.caption.bold()).foregroundStyle(current ? palette.accent : palette.secondary)
             }
@@ -198,9 +265,9 @@ struct GameReviewPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Turn \(choice.turn), move \(choice.index + 1), \(choice.played). \(gain.replacingOccurrences(of: "pp", with: "percentage points"))")
+        .accessibilityLabel("Turn \(choice.turn), move \(choice.index + 1), \(choice.played). \(expanded ? odds ?? "" : "") \(gain.replacingOccurrences(of: "pp", with: "percentage points"))")
         .accessibilityAddTraits(current ? .isSelected : [])
-        .accessibilityIdentifier("review.moment.\(choice.index)")
+        .accessibilityIdentifier(expanded ? "review.row.\(choice.index)" : "review.moment.\(choice.index)")
     }
 
     private func selection(compact: Bool, scroll: Bool) -> some View {
@@ -285,7 +352,7 @@ struct GameReviewPanel: View {
         if let frame = model.frames[model.index] {
             GameReviewEvidence(
                 frame: frame, decision: model.decision, next: model.frames[model.index + 1]?.position,
-                palette: palette, busy: model.busy, compact: compact, dataOpen: dataOpen
+                palette: palette, busy: model.busy, compact: compact, dataOpen: dataOpen, prompt: prompt
             ).id(model.index)
         } else {
             let unsupported = model.skipped.contains(model.index)
@@ -347,9 +414,16 @@ struct GameReviewPanel: View {
     private var method: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                if model.tier == .illustrative {
+                    Text("Simulation only. These rules or bots don’t have enough validation to show calibrated odds or an accuracy score. The chart shows trial win rates; counts are wins over trials.")
+                } else if model.tier == .withhold {
+                    Text("Comparisons only. This model is not reliable enough for odds, grades or awards under these rules.")
+                }
                 heading("What did you know at the time?")
                 Text("Each dot is one of your decisions. Before the move, the model plays from your seat. After your choice, it plays your move first on the same possible deals. No peeking at the actual draw or other hands.")
                 Text("Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Each estimate uses the displayed number of possible deals. Two styles of play test how comparisons depend on the whole table’s choices. Unseen cards are sampled from compatible deals; the model can miss clues. Gaps mean no usable estimate yet.")
+                Text("Odds and differences use the usual bot model. Comparison ranges also allow for more aggressive play. A supported difference means both styles agree on the direction, not the size.")
+                Text("Smoothed odds = (wins + ½) ÷ (trials + 1), rounded to whole percentages and limited to 1–99%. That’s why differences can vary slightly from raw win rates. Only a known outcome earns 0% or 100%.")
                 heading("What else could you have played?")
                 Text("Regret is the estimated chance of winning you gave up versus the strongest supported alternative tested. One percentage point (pp) is the gap from 50% to 51%. New information at the next position is separate.")
                 Text("Wins now or Loses now means the move itself visibly ends the game. This needs no simulation. A winning move can exist without a blunder: another move might still win later.")
@@ -360,6 +434,7 @@ struct GameReviewPanel: View {
             }
             .font(.subheadline.weight(.medium))
             .foregroundStyle(palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 680, alignment: .leading)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)

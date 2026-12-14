@@ -3,6 +3,38 @@ import XCTest
 /// Seeded first-party solo recording. The bot's Double Rent on turn 4 is the
 /// 28th action; opening its practice copy must use the position before it.
 final class GameReviewUITests: XCTestCase {
+    /// Classic, normal three-set rules. Drive a real recording rather than
+    /// injecting review results or assuming a finished game earned a grade.
+    func testDefaultClassicReviewShowsQualifiedOddsAndCoverage() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-seed", "40", "-botDelayMs", "25", "-autoplayGames", "1",
+            "-autoplayBots", "YES", "-landscapeTable", "YES", "-autoplayPlayers", "2",
+            "-storeDirectory", "uitest-\(UUID().uuidString)"
+        ]
+        app.launch()
+        let review = app.buttons["postgame.review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 90))
+        review.tap()
+        let elements = app.descendants(matching: .any)
+        let score = elements.matching(identifier: "review.accuracy").firstMatch
+        let ready = NSPredicate(format: "label CONTAINS 'graded' AND label CONTAINS 'accuracy'")
+        let evaluated = XCTNSPredicateExpectation(predicate: ready, object: score)
+        XCTAssertEqual(XCTWaiter.wait(for: [evaluated], timeout: 50), .completed)
+        let original = elements.matching(identifier: "review.played").firstMatch
+        XCTAssertTrue(original.waitForExistence(timeout: 5))
+        XCTAssertTrue(original.label.contains("%"), original.label)
+        XCTAssertTrue(elements.matching(identifier: "review.chart").firstMatch.exists)
+        XCTAssertTrue(app.buttons["review.compare"].isHittable)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "07 · Classic two-player, qualified model and accuracy coverage"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["review.close"].tap()
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+    }
+
     func testPaymentReviewScrubPracticeAndHistory() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -37,6 +69,9 @@ final class GameReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.position").label.localizedCaseInsensitiveContains("Move 28"))
         XCTAssertTrue(element("review.played").waitForExistence(timeout: 35))
         XCTAssertTrue(element("review.played").label.localizedCaseInsensitiveContains("Hotel"))
+        XCTAssertTrue(element("review.accuracy").label.localizedCaseInsensitiveContains("Simulation only"))
+        XCTAssertTrue(element("review.played").label.contains("/48"))
+        XCTAssertTrue(element("review.alternative").label.localizedCaseInsensitiveContains("Utility"))
         XCTAssertTrue(element("review.samples").label.localizedCaseInsensitiveContains("simulations"))
         if UIDevice.current.userInterfaceIdiom == .phone {
             XCTAssertGreaterThan(app.frame.width, app.frame.height)
@@ -53,6 +88,17 @@ final class GameReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.comparisons").waitForExistence(timeout: 4))
         shot("02b · Alternative choices and paired intervals")
         tap("review.compare")
+        tap("review.all")
+        XCTAssertTrue(app.buttons["review.row.1"].waitForExistence(timeout: 6))
+        shot("02c · All decisions, with original turns and trial wins")
+        tap("review.row.1")
+        XCTAssertTrue(element("review.position").label.localizedCaseInsensitiveContains("Move 2"))
+        tap("review.all")
+        let payment = app.buttons["review.row.27"].firstMatch
+        for _ in 0..<4 where !payment.isHittable { app.swipeUp() }
+        XCTAssertTrue(payment.isHittable)
+        payment.tap()
+        XCTAssertTrue(element("review.position").label.localizedCaseInsensitiveContains("Move 28"))
         tap("review.previous")
         XCTAssertFalse(element("review.position").label.localizedCaseInsensitiveContains("Move 28"))
         tap("review.next")
@@ -66,7 +112,7 @@ final class GameReviewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["replay.position"].label.hasPrefix("Move 27 of "))
         XCTAssertFalse(app.buttons["replay.hand"].exists)
         XCTAssertTrue(app.buttons["replay.review"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.buttons["replay.review"].label.contains("%"))
+        XCTAssertTrue(app.buttons["replay.review"].label.contains("/48"))
         shot("04 · Exact position, human perspective")
         tap("replay.review")
         XCTAssertTrue(element("review.played").waitForExistence(timeout: 6))

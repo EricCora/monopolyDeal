@@ -88,7 +88,7 @@ button.review-entry {
 }
 
 .review-curve { background: linear-gradient(135deg, var(--field), var(--surface)); }
-.review-curve strong, .review-moments h3 { font: 900 1em var(--font-rounded); }
+.review-curve strong { font: 900 1em var(--font-rounded); }
 .review-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; margin: 14px 6px 4px 0; }
 .review-axis, .review-ticks {
   display: flex;
@@ -149,7 +149,7 @@ button.review-entry {
 }
 .review-graph:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 5px; }
 .review-moments { display: grid; gap: 6px; }
-.review-moments button {
+.review-moments button, .review-rows button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
@@ -165,10 +165,33 @@ button.review-entry {
 }
 .review-turn { font-weight: 900; min-width: 2.2em; font-size: 0.87em; color: var(--accent); }
 .review-moments button span:nth-of-type(2) { color: var(--muted); font-size: 0.9em; }
-.review-moments button[aria-pressed="true"] { border-color: var(--accent); background: var(--field); }
-.review-moments button[aria-pressed="true"] :is(svg, span) { color: var(--accent); }
+.review-moments button[aria-pressed="true"], .review-rows button[aria-pressed="true"] { border-color: var(--accent); background: var(--field); }
+.review-moments button[aria-pressed="true"] :is(svg, span), .review-rows button[aria-pressed="true"] :is(svg, span) { color: var(--accent); }
 .review-moments button svg { font-size: 0.92em; }
 .review-moments button strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.review-moments .review-ledger-toggle, .review-ledger-toggle span:last-child, .review-ledger .review-line button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: space-between;
+  font-size: 1em;
+  font-weight: 900;
+}
+.review-moments button.review-ledger-toggle {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.review-moments .review-ledger-toggle span:last-child { color: var(--accent); }
+.review-ledger { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.review-ledger .review-line button { background: var(--surface); color: var(--accent); }
+.review-ledger .review-line strong { font-weight: 850; font-size: 0.94em; }
+.review-rows { display: grid; gap: 6px; max-height: 54dvh; overflow-y: auto; scrollbar-width: thin; }
+.review-rows button { grid-template-columns: 7em minmax(0, 1fr) 5em 7em 20px; }
+.review-rows button span:not(.review-turn) { text-align: right; font-size: 0.93em; }
+.review-rows button span:nth-of-type(2) { font-weight: 900; }
+.review-rows button span:nth-of-type(3) { color: var(--muted); }
 .review-method {
   max-width: 62ch;
   padding: 0 var(--inset);
@@ -298,9 +321,12 @@ button.review-bar {
   .review-index { margin: -11px -10px -6px; }
   .review-accuracy { font-size: 0.91em; }
   .review-curve, .review-detail { border-radius: 16px; }
-  .review-graph { height: 16dvh; min-height: 44px; }
+  .review-graph { height: 14dvh; min-height: 44px; }
+  .review-curve { padding: 8px 10px; }
+  .review-ticks { margin-top: 8px; }
   .review-plot { margin-top: 10px; }
   .review-moments { gap: 4px; }
+  .review-rows { max-height: none; }
   .review-moments button { min-height: 44px; padding: 6px 9px; }
   .review-option { padding: 5px 10px; }
   .review-option-copy, .review-numbers { gap: 0; }
@@ -314,6 +340,13 @@ button.review-bar {
   .review-actions svg { display: none; }
   .review-actions .review-data { padding-inline: 11px; }
 }
+@media (min-width: 35em) and (max-height: 375px) {
+  /* The ledger still contains every decision. Don't clip a third row. */
+  .review-moments button:nth-of-type(n+4) { display: none; }
+  .review-detail { --gap: 4px; }
+  .review-evidence { gap: 5px; }
+  .review-option { padding-block: 4px; }
+}
 
 @media (max-width: 49em) {
   .game-review > header { gap: 4px; }
@@ -322,6 +355,7 @@ button.review-bar {
   .review-progress { padding: 4px; }
   .review-moments button { gap: 5px; }
   .review-ticks { margin-left: 0; }
+  .review-rows button { grid-template-columns: 5.8em minmax(0, 1fr) 4.7em 6.4em 14px; gap: 6px; }
   .game-review > header > svg { display: none; }
   .review-actions .review-data span { display: none; }
   .review-actions .review-data svg { display: inline; }
@@ -353,6 +387,16 @@ button.review-bar {
   .review-detail { order: -1; }
   .review-actions { flex-wrap: wrap; }
   .review-actions svg { display: none; }
+  .review-rows { max-height: none; overflow-y: visible; }
+  .review-rows button {
+    grid-template-columns: minmax(0, 1fr) auto 12px;
+    grid-template-areas: "turn odds icon" "label result icon";
+  }
+  .review-rows .review-turn { grid-area: turn; }
+  .review-rows button strong { grid-area: label; }
+  .review-rows button span:nth-of-type(2) { grid-area: odds; }
+  .review-rows button span:nth-of-type(3) { grid-area: result; }
+  .review-rows button svg { grid-area: icon; }
 }
 
 @media (prefers-reduced-motion: reduce) {

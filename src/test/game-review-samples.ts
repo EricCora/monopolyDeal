@@ -17,7 +17,7 @@ export function estimate(percent: number | null, margin = 6): ReviewEstimate {
 export function exampleFrame(choice: ReviewDecision, before: number): ReviewResult {
   const index = choice.index;
   return {
-    version: 1, status: 'ready', decisions,
+    version: 1, status: 'ready', qualification: 'conditional', decisions,
     position: { index, before: estimate(before), terminal: false },
     detail: {
       index, after: estimate(before - 2), best: null,
@@ -38,6 +38,6 @@ export function exampleSnapshot(): ReviewSnapshot {
     index: good, after: estimate(72), best: null, award: 'brilliant',
     alternatives: [{ label: 'Let it through', estimate: estimate(48), status: 'worse', delta: -24, low: -32, high: -16 }],
   };
-  frames.set(cost + 1, { version: 1, decisions, status: 'ready', position: { index: cost + 1, before: estimate(29), terminal: false } });
-  return { decisions, frames, summary: { accuracy: 86, low: 78, high: 94, evaluated: decisions.length, total: decisions.length } };
+  frames.set(cost + 1, { version: 1, qualification: 'conditional', decisions, status: 'ready', position: { index: cost + 1, before: estimate(29), terminal: false } });
+  return { decisions, frames, qualification: 'conditional', summary: { accuracy: 86, low: 78, high: 94, evaluated: decisions.length, total: decisions.length } };
 }
