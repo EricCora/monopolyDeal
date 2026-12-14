@@ -50,6 +50,7 @@ node --import tsx/esm scripts/game-review/evaluate.ts --pilot
 node --import tsx/esm scripts/game-review/evaluate.ts --privacy
 node --import tsx/esm scripts/game-review/evaluate.ts --tactics
 node --import tsx/esm scripts/game-review/evaluate.ts --sensitivity
+node --import tsx/esm scripts/game-review/evaluate.ts --matches
 node --import tsx/esm scripts/game-review/evaluate.ts --release
 ```
 
