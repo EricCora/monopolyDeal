@@ -25,11 +25,14 @@ describe('post-match decision review', () => {
     expect(detail).toHaveTextContent('After your choicePay with a property32%26–38%');
     expect(detail).toHaveTextContent('Best supported alternativePay from the bank58%52–64%');
     expect(detail).toHaveTextContent('320 simulations');
-    expect(detail).toHaveTextContent('Next position · 29%');
-    expect(detail).toHaveTextContent('Excluded from regret');
     expect(panel).toHaveTextContent('Blunder');
     expect(panel).toHaveTextContent('86% accuracy');
     expect(panel).toHaveTextContent('Perfect play may differ');
+    fireEvent.click(screen.getByRole('button', { name: 'Compare tested moves' }));
+    expect(detail).toHaveTextContent('Next position · 29%');
+    expect(detail).toHaveTextContent('Excluded from regret');
+    expect(detail).toHaveTextContent('Difference +26 pp · Range +18 to +34 pp');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to move estimates' }));
     fireEvent.click(screen.getByRole('button', { name: 'See in replay' }));
     fireEvent.click(screen.getByRole('button', { name: 'Try another move' }));
     expect(options.onWatch).toHaveBeenCalledWith(selected);
@@ -90,6 +93,28 @@ describe('post-match decision review', () => {
     const frame = exampleSnapshot().frames.get(selected)!;
     frame.detail!.alternatives[0].low = 0;
     expect(comparison(frame).alternative).toBeUndefined();
+  });
+
+  it('shows a provable win now separately from a statistically supported blunder', () => {
+    const options = props();
+    const frame = options.snapshot.frames.get(selected)!;
+    const certain = { percent: 100, low: 100, high: 100, simulations: 0, censored: 0 };
+    expect(point(certain)).toBe(100);
+    expect(point({ ...certain, low: 99 })).toBeNull();
+    expect(point({ ...certain, low: 50, high: 50, percent: 50 })).toBeNull();
+    frame.position!.before = certain;
+    frame.detail!.after = estimate(89);
+    frame.detail!.alternatives = [{
+      label: 'Finish the set', estimate: certain, status: 'uncertain', delta: 11, low: 0, high: 18,
+    }];
+    frame.detail!.best = null;
+    delete frame.detail!.award;
+    render(<GameReview {...options} />);
+    expect(screen.getByText('You had an immediate win.')).toBeVisible();
+    expect(screen.getByText('Finish the set')).toBeVisible();
+    expect(screen.queryByText('Blunder')).toBeNull();
+    expect(screen.queryByText(/^0 simulations/)).toBeNull();
+    expect(screen.getByText(/^320 simulations/)).toBeVisible();
   });
 
   it('offers cancel, safe failure recovery and watch-only paths without showing sample odds', () => {

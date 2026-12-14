@@ -12,8 +12,10 @@ struct GameReviewPanel: View {
     let onClose: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var help = false
+    @State private var dataIndex: Int?
 
     private var ready: Bool { model.phase == .ready && !model.decisions.isEmpty }
+    private var dataOpen: Bool { dataIndex == model.index }
 
     var body: some View {
         GeometryReader { proxy in
@@ -47,12 +49,17 @@ struct GameReviewPanel: View {
             .padding(.bottom, compact ? 6 : 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .background(palette.night.gradient.ignoresSafeArea())
+        .background(palette.night.gradient, ignoresSafeAreaEdges: .all)
         .foregroundStyle(palette.text)
         .fontDesign(.rounded)
         .tint(palette.accent)
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { if help { help = false } else { onClose() } }
+        .onChange(of: model.index) { dataIndex = nil }
+        .accessibilityAction(.escape) {
+            if help { help = false }
+            else if dataOpen { dataIndex = nil }
+            else { onClose() }
+        }
     }
 
     private func header(stacked: Bool) -> some View {
@@ -130,7 +137,7 @@ struct GameReviewPanel: View {
     private var accuracy: some View {
         let grade = model.graded
         return VStack(alignment: .trailing, spacing: 1) {
-            Text(grade?.accuracy.map { "\($0)% accuracy" } ?? "Accuracy withheld")
+            Text(grade?.accuracy.map { model.checked < model.decisions.count ? "\($0)% early accuracy" : "\($0)% accuracy" } ?? "Accuracy withheld")
                 .font(.subheadline.weight(.black))
                 .foregroundStyle(palette.accent)
             if let grade {
@@ -155,8 +162,10 @@ struct GameReviewPanel: View {
                 Text("Potential gain").font(.caption.weight(.medium)).foregroundStyle(palette.secondary)
             }
             ForEach(model.keyMoments) { choice in moment(choice) }
-            Text("Model estimates. Perfect play may differ.")
-                .font(.caption.weight(.medium)).foregroundStyle(palette.secondary)
+            if !compact {
+                Text("Model estimates. Perfect play may differ.")
+                    .font(.caption.weight(.medium)).foregroundStyle(palette.secondary)
+            }
         }
         .padding(1)
     }
@@ -210,13 +219,34 @@ struct GameReviewPanel: View {
             }
             if scroll {
                 ScrollView { evidence(compact: compact) }
-                    .id(model.index)
+                    .id("\(model.index):\(dataOpen)")
                     .frame(maxHeight: .infinity)
             } else {
                 evidence(compact: compact)
             }
             let style = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
             style {
+                if model.frames[model.index]?.detail?.alternatives.isEmpty == false {
+                    Button { dataIndex = dataOpen ? nil : model.index } label: {
+                        Group {
+                            if compact && !typeSize.isAccessibilitySize {
+                                Image(systemName: dataOpen ? "arrow.backward" : "list.bullet")
+                            } else {
+                                Label(dataOpen ? "Back" : "Data", systemImage: dataOpen ? "arrow.backward" : "list.bullet")
+                                    .padding(.horizontal, 8)
+                            }
+                        }
+                        .font(.subheadline.weight(.bold))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .foregroundStyle(palette.accent)
+                        .background(palette.field, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(dataOpen ? palette.accent : palette.secondary.opacity(0.32)))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("review.compare")
+                    .accessibilityLabel(dataOpen ? "Back to move estimates" : "Compare tested moves")
+                }
                 action("See in replay", primary: false) { onWatch(model.index) }
                     .accessibilityIdentifier("review.watch")
                 if canPractice && model.decision != nil {
@@ -255,7 +285,7 @@ struct GameReviewPanel: View {
         if let frame = model.frames[model.index] {
             GameReviewEvidence(
                 frame: frame, decision: model.decision, next: model.frames[model.index + 1]?.position,
-                palette: palette, busy: model.busy, compact: compact
+                palette: palette, busy: model.busy, compact: compact, dataOpen: dataOpen
             ).id(model.index)
         } else {
             let unsupported = model.skipped.contains(model.index)
@@ -319,13 +349,13 @@ struct GameReviewPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 heading("What did you know at the time?")
                 Text("Each dot is one of your decisions. Before the move, the model plays from your seat. After your choice, it plays your move first on the same possible deals. No peeking at the actual draw or other hands.")
-                Text("Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Two bot styles test how much comparisons depend on play style. Unseen cards are sampled from compatible deals; the model can miss clues. Gaps mean no usable estimate yet.")
+                Text("Shading and ranges show 95% simulation intervals, not guaranteed odds against a person. Each estimate uses the displayed number of possible deals. Two styles of play test how comparisons depend on the whole table’s choices. Unseen cards are sampled from compatible deals; the model can miss clues. Gaps mean no usable estimate yet.")
                 heading("What else could you have played?")
                 Text("Regret is the estimated chance of winning you gave up versus the strongest supported alternative tested. One percentage point (pp) is the gap from 50% to 51%. New information at the next position is separate.")
                 Text("Wins now or Loses now means the move itself visibly ends the game. This needs no simulation. A winning move can exist without a blunder: another move might still win later.")
                 Text("Blunder means at least 10 points were at stake, even after allowing for uncertainty across the match. Brilliant requires an unexpected play that clearly beats every other choice by at least 10 points. Close calls get neither label.")
                 heading("What does accuracy mean?")
-                Text("Start at 100 and subtract the average points left on the table against tested moves. Only fully simulated decisions with a clear comparison and no model conflict count. The range accounts for uncertainty across the match. A high score on a few decisions does not mean perfect play.")
+                Text("Start at 100 and subtract the average points left on the table against tested moves. Only complete comparisons with a clear difference and no model conflict count. The range accounts for uncertainty across the match. A high score on a few decisions does not mean perfect play.")
                 Text("Only finished solo games are reviewed. Try another move to practice from the original position. Your result, history and stats stay the same.")
             }
             .font(.subheadline.weight(.medium))

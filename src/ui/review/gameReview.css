@@ -36,11 +36,11 @@ button.review-entry {
 
 .game-review::backdrop { background: rgb(5 7 13 / 82%); }
 .game-review :is(h2, h3, p) { color: inherit; margin: 0; }
-.game-review :is(button, summary) { min-height: 44px; cursor: pointer; }
-.game-review :is(button, summary, input):focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.game-review button { min-height: 44px; cursor: pointer; }
+.game-review :is(button, input, [tabindex]):focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .game-review button { font-family: inherit; text-wrap: pretty; }
 .game-review button, button.review-bar { backdrop-filter: none; }
-.game-review > header, .review-line, .review-actions, .review-scope, .review-others summary {
+.game-review > header, .review-line, .review-actions, .review-scope {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -179,11 +179,7 @@ button.review-entry {
 }
 .review-method h3 { font-size: 1.2em; font-weight: 900; color: var(--accent); margin: 0.4em 0; }
 .review-method p { margin-bottom: 0.8em; line-height: 1.45; font-weight: 600; color: var(--muted); }
-.review-others { border-block: 1px solid var(--edge); }
-.review-others summary { list-style: none; color: var(--accent); font-size: 0.93em; font-weight: 850; }
-.review-others summary::-webkit-details-marker { display: none; }
-.review-others summary svg:last-child { margin-left: auto; }
-.review-others[open] summary svg:last-child { transform: rotate(90deg); }
+.review-others h3 { color: var(--accent); font-size: 1.04em; font-weight: 900; margin-bottom: 4px; }
 .review-others p { margin-bottom: 6px; font-size: 0.85em; color: var(--muted); }
 .review-other { background: var(--night); border-radius: 12px; margin-block: 7px; }
 .review-other p { padding: 0 12px 10px; }
@@ -251,6 +247,14 @@ button.review-entry {
   border-radius: 13px;
 }
 .review-actions .review-practice { background: var(--accent); color: var(--night); }
+.review-actions .review-data {
+  flex: none;
+  min-width: 44px;
+  color: var(--accent);
+  border: 1px solid var(--edge);
+  box-shadow: none;
+}
+.review-actions .review-data[aria-pressed="true"] { border-color: var(--accent); }
 .review-message { width: min(100%, 26em); margin: auto; padding-block: var(--inset); align-items: center; text-align: center; }
 .review-message button { flex: none; }
 .review-message h3 { font-weight: 900; font-size: 1.5em; }
@@ -290,6 +294,7 @@ button.review-bar {
   }
   .game-review h2 { font-size: 1.24em; }
   .review-overview, .review-evidence { gap: 7px; }
+  .review-scope { display: none; }
   .review-index { margin: -11px -10px -6px; }
   .review-accuracy { font-size: 0.91em; }
   .review-curve, .review-detail { border-radius: 16px; }
@@ -307,6 +312,7 @@ button.review-bar {
   .review-actions { gap: 6px; }
   .review-actions button { font-size: 0.88em; padding: 6px; }
   .review-actions svg { display: none; }
+  .review-actions .review-data { padding-inline: 11px; }
 }
 
 @media (max-width: 49em) {
@@ -317,6 +323,9 @@ button.review-bar {
   .review-moments button { gap: 5px; }
   .review-ticks { margin-left: 0; }
   .game-review > header > svg { display: none; }
+  .review-actions .review-data span { display: none; }
+  .review-actions .review-data svg { display: inline; }
+  .review-actions button:not(.review-data) { flex: 1 1 0; }
 }
 
 @media (max-width: 34.99em), (max-height: 18em) {
@@ -343,7 +352,6 @@ button.review-bar {
   .review-curve { order: -2; }
   .review-detail { order: -1; }
   .review-actions { flex-wrap: wrap; }
-  .review-actions button { flex-basis: 8em; }
   .review-actions svg { display: none; }
 }
 
