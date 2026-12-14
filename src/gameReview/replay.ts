@@ -27,22 +27,26 @@ function opening({ log, source, index }: ReviewRequest) {
   const { initial, actions } = log;
   const { players, turn, variant } = initial;
   if (source.surface !== 'local' || !['practice', 'hot_seat'].includes(source.mode) || source.roomCode != null
-    || !source.winnerId || !source.id || ('id' in log && log.id !== source.id)
+    || !source.winnerId || typeof source.id !== 'string' || !source.id || ('id' in log && log.id !== source.id)
+    || !Number.isFinite(source.endedAt) || source.endedAt < source.startedAt
+    || ('endedAt' in log && log.endedAt !== source.endedAt) || ('turnBased' in log && log.turnBased)
     || ('mode' in log && log.mode != null && log.mode !== source.mode)
     || !Array.isArray(actions) || !inRange(actions.length, 1024)
     || (index !== undefined && (!Number.isSafeInteger(index) || index < 0 || index > actions.length))
     || initial.version !== 1 || initial.deckVersion !== 'v1' || (variant !== 'classic' && variant !== 'no_mercy')
     || source.variant !== variant || !Number.isFinite(initial.createdAt) || source.startedAt !== initial.createdAt
-    || !Array.isArray(players) || players.length < 2 || players.length > 5 || source.players.length !== players.length
+    || !Array.isArray(players) || players.length < 2 || players.length > 5 || !Array.isArray(source.players)
+    || source.players.length !== players.length
     || new Set(players.map(p => p.id)).size !== players.length || initial.currentPlayerIndex !== 0
     || initial.turnCount !== 1 || turn.phase !== 'draw' || turn.playsUsed !== 0 || turn.doubleRentMultiplier !== 1
-    || turn.endingTurn || initial.pending || initial.winnerId || initial.history.length || initial.discardPile.length
+    || turn.endingTurn || initial.pending != null || initial.winnerId != null
+    || !Array.isArray(initial.history) || initial.history.length || !Array.isArray(initial.discardPile) || initial.discardPile.length
     || Object.keys(initial).some(key => !gameFields.has(key as keyof GameState))) return;
   const human = players.find(p => p.controller === 'human');
   if (!human || source.viewerWon !== (source.winnerId === human.id)) return;
   const rules = ruleset(initial);
   if (!inRange(rules.winCompleteSets, 5) || !inRange(rules.maxHandAtEndTurn, 12) || !inRange(rules.maxPlaysPerTurn, 6)
-    || (initial.ruleset && Object.keys(initial.ruleset).some(k => !(k in DEFAULT_RULESET)))) return;
+    || (initial.ruleset && Object.keys(initial.ruleset).some(k => !Object.hasOwn(DEFAULT_RULESET, k)))) return;
   const deck = new Set(catalogIds(variant));
   for (const [i, player] of players.entries()) {
     if (!player.id || typeof player.id !== 'string' || player.id.length > 128
@@ -50,7 +54,7 @@ function opening({ log, source, index }: ReviewRequest) {
       || (player !== human && player.controller !== 'bot')
       || (player.botDifficulty != null && player.botDifficulty !== 'easy' && player.botDifficulty !== 'hard')
       || Object.keys(player).some(k => !playerFields.has(k as keyof PlayerState))
-      || player.bank.length || !Array.isArray(player.hand) || player.hand.length !== 5
+      || !Array.isArray(player.bank) || player.bank.length || !Array.isArray(player.hand) || player.hand.length !== 5
       || !player.hand.every(id => deck.delete(id)) || Object.keys(player.properties).length !== PROPERTY_COLORS.length
       || PROPERTY_COLORS.some(color => !Array.isArray(player.properties[color]) || player.properties[color].length)
       || player.debts?.length || player.debtsOwed?.length || player.debtChips?.length || player.debtChipsHeld?.length
@@ -78,6 +82,8 @@ export interface Prompt {
   sample: WorldSampler;
   /** If nonempty, the first choice is the move as played, without a recorded draw. */
   choices: LegalAction[];
+  /** Before presentation-only deduplication; do not reward a partial comparison as exhaustive. */
+  totalLegal: number;
 }
 
 function approvedMove(action: Action, legal: LegalAction[]): boolean {
@@ -116,7 +122,7 @@ export function inspectReplay(request: ReviewRequest) {
       ? distinctChoices(view, played, legal) : [];
     if (i === index && knowledge.supported) {
       try {
-        prompt = { viewer, view, eventCount, sample: worldSampler(view, knowledge), choices };
+        prompt = { viewer, view, eventCount, sample: worldSampler(view, knowledge), choices, totalLegal: legal.length };
       } catch {
         // A private debt card or an unsupported allocation has no position estimate.
         prompt = undefined;

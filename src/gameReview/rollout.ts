@@ -145,7 +145,7 @@ export function evaluate(prompt: Prompt, index: number, options: ReviewOptions =
   // Payments are user-composable and legal suggestions can be truncated.
   // A surprising move is one the standard policy would NOT have selected;
   // a great result against a convenient shortlist is not a brilliant move.
-  const exhaustiveSurprise = !!usual && moves.length === prompt.choices.length
+  const exhaustiveSurprise = !!usual && moves.length === prompt.totalLegal && moves.length === prompt.choices.length
     && moves[0].action.type !== 'pay_request' && describeChoice(view, usual) !== moves[0].label;
   const gradeResult = grade(index, trials, exhaustiveSurprise);
   return { position, detail: { index, after: estimate(trials[0].standard, 1, trials[0].terminal), alternatives, best, ...gradeResult } };

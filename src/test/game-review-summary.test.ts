@@ -23,16 +23,24 @@ const strong: ReviewDetail = {
 
 describe('Review accuracy is scoped to supported samples', () => {
   it('deduplicates attempts, excludes unasked positions and keeps uncertainty in both directions', () => {
-    const summary = summarizeReview(decisions, [strong, losing, losing, { ...losing, index: 83 }]);
+    const summary = summarizeReview(decisions, [strong, losing, losing, { ...losing, index: 83 }], 'conditional');
     expect(summary).toEqual({ accuracy: 70, low: 36, high: 90, evaluated: 2, total: 4 });
-    expect(summarizeReview(decisions, [strong]).accuracy).toBe(94);
+    expect(summarizeReview(decisions, [strong], 'conditional').accuracy).toBe(94);
+  });
+
+  it('withholds aggregate scores for illustrative, unqualified and unknown tiers', () => {
+    for (const tier of [undefined, 'illustrative', 'withhold'] as const) {
+      expect(summarizeReview(decisions, [strong, losing], tier)).toEqual({
+        accuracy: null, low: 0, high: 100, evaluated: 0, total: 4,
+      });
+    }
   });
 
   it('never invents 100% accuracy from missing, uncertain, censored or policy-sensitive results', () => {
     const unknown = { ...losing, alternatives: losing.alternatives.slice(1) };
     const sensitive = { ...strong, alternatives: [strong.alternatives[0], { ...strong.alternatives[1], status: 'sensitive' as const }] };
     const incomplete = { ...losing, index: 7, lossRange: undefined };
-    expect(summarizeReview(decisions, [unknown, sensitive, incomplete])).toEqual({
+    expect(summarizeReview(decisions, [unknown, sensitive, incomplete], 'conditional')).toEqual({
       accuracy: null, low: 0, high: 100, evaluated: 0, total: 4,
     });
   });
