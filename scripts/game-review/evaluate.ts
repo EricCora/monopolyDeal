@@ -1,5 +1,6 @@
 // Local CLI. Accept a named experiment only. Never load a saved match, serialize
 // a replay or emit an error containing identifiers, commands or random inputs.
+import { allocation } from './allocation';
 import { benchmark, design, smoke } from './benchmark';
 import { exactComparisons, toyGames } from './oracle';
 import { privacy } from './privacy';
@@ -11,6 +12,7 @@ function run(args: string[]) {
     switch (args[0]) {
       case '--smoke': return benchmark(smoke);
       case '--benchmark': return benchmark(design);
+      case '--allocation': return [allocation('classic'), allocation('no_mercy')];
       case '--exact': return { games: toyGames(), grid: [16, 24, 48].map(n => ({ n, trials: exactComparisons(n) })) };
       case '--privacy': return privacy();
       case '--tactics': return tactics();
