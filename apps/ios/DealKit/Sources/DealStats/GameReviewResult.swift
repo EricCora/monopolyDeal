@@ -8,6 +8,9 @@ public struct GameReviewEstimate: Codable, Equatable, Sendable {
     public let high: Int
     public let simulations: Int
     public let censored: Int
+    /// Raw model wins, separate from the smoothed percentage. Not applicable
+    /// to immediate proofs, withheld estimates or unfinished comparisons.
+    public let wins: Int?
 }
 
 public struct GameReviewDecision: Codable, Equatable, Sendable, Identifiable {

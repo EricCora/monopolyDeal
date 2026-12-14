@@ -57,6 +57,8 @@ it('runs the shipped native script on exactly the same completed payment as the 
     expect(native).toStrictEqual(JSON.parse(request(snapshot, index)));
     if (index === 27) {
       expect(native.detail?.after.simulations).toBeGreaterThan(0);
+      expect(native.detail?.after.wins).toBeGreaterThanOrEqual(0);
+      expect(native.detail?.after.wins).toBeLessThanOrEqual(native.detail?.after.simulations);
       expect(native.detail?.alternatives.length).toBeGreaterThan(0);
       expect(native.position.index).toBe(27);
     }

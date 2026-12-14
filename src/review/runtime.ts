@@ -38,7 +38,7 @@ export function createGameReviewSession(log: GameReplayLog, source: MatchRecordV
 
   function cached(index?: number, preview = false) {
     const hit = cache.get(index) ?? (preview ? previews.get(index) : undefined);
-    return hit && summary ? { ...hit, summary } : hit;
+    return hit?.status === 'ready' && summary ? { ...hit, summary } : hit;
   }
 
   function stop() {

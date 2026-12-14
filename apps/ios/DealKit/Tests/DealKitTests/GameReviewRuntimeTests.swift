@@ -5,17 +5,18 @@ import XCTest
 
 final class GameReviewRuntimeTests: XCTestCase {
     // Recorded through the same presented actions and draw log as the app.
-    private func complete() throws -> (GameLog, MatchRecord) {
+    private func complete(seats: Int = 2, variant: GameVariant = .classic, goal: Int = 1,
+                          seed: Int = 3446) throws -> (GameLog, MatchRecord) {
         let initial = Engine.createGame(GameConfig(
             players: [
                 PlayerConfig(id: "p1", name: "You'); throw Error('literal') // 😃"),
                 PlayerConfig(id: "p2", name: "Ada", controller: .bot)
-            ],
-            seed: 3446, ruleset: Ruleset(winCompleteSets: 1)
+            ] + (2..<seats).map { PlayerConfig(id: "p\($0+1)", name: "Bot \($0+1)", controller: .bot) },
+            seed: seed, variant: variant, ruleset: Ruleset(winCompleteSets: goal)
         ))
         var state = initial
         var log = GameLog(initial: initial)
-        while !Engine.isGameOver(state).done && log.actions.count < 100 {
+        while !Engine.isGameOver(state).done && log.actions.count < 1024 {
             let actor = Engine.nextPrompt(state).playerId
             let legal = Engine.getLegalActions(state, actor)
             let choice = try XCTUnwrap(Heuristic.choose(state, actorId: actor, legalActions: legal)?.action)
@@ -25,8 +26,60 @@ final class GameReviewRuntimeTests: XCTestCase {
             log.actions.append(Engine.actionAsRecorded(before: state, after: result.state, action: action))
             state = result.state
         }
-        XCTAssertEqual(state.winnerId, "p1")
+        XCTAssertNotNil(state.winnerId)
+        if seats == 2 && goal == 1 && seed == 3446 { XCTAssertEqual(state.winnerId, "p1") }
         return (log, StatsBuilder.matchRecord(state, mode: .practice, surface: .local))
+    }
+
+    @MainActor
+    func testNativeMultiseatGamesSurviveTheReviewBoundary() async throws {
+        // Do not infer cross-language compatibility from a two-seat, one-set
+        // example alone. Decode a complete standard match of each variant.
+        for (seats, variant) in [(3, GameVariant.classic), (5, .no_mercy)] {
+            let (log, source) = try complete(seats: seats, variant: variant, goal: 3)
+            let session = GameReviewSession(log: log, source: source)
+            defer { session.close() }
+            let list = try await session.review()
+            XCTAssertEqual(list.status, .ready, "\(seats)-seat \(variant) match")
+            XCTAssertFalse(list.decisions.isEmpty)
+            let result = try await session.preview(index: log.actions.count)
+            XCTAssertEqual(result.position?.terminal, true)
+            XCTAssertEqual(result.position?.before.simulations, 0)
+            XCTAssertEqual(result.position?.before.percent, source.viewerWon == true ? 100 : 0)
+            XCTAssertNil(result.summary?.accuracy)
+        }
+    }
+
+    /// Reproducible end-to-end timings, opt-in to avoid running simulations
+    /// in normal CI. Captures queueing, serialization, JS and decoding.
+    @MainActor
+    func testReviewLatencyWhenRequested() async throws {
+        guard ProcessInfo.processInfo.environment["DEAL_REVIEW_BENCHMARK"] == "1" else { return }
+        for (seats, variant, goal) in [(2, GameVariant.classic, 1), (2, .classic, 3), (5, .no_mercy, 3)] {
+            let (log, source) = try complete(seats: seats, variant: variant, goal: goal)
+            let start = ContinuousClock.now
+            let session = GameReviewSession(log: log, source: source)
+            defer { session.close() }
+            let list = try await session.review()
+            XCTAssertEqual(list.status, .ready)
+            print("Review \(variant) \(seats)p \(goal) sets · open \(ContinuousClock.now - start)")
+            let decisions = list.decisions
+            guard let first = decisions.first else { XCTFail("Missing decisions"); return }
+            for index in goal == 1 ? [27] : [first.index, decisions[decisions.count / 2].index] {
+                let begin = ContinuousClock.now
+                let preview = try await session.preview(index: index)
+                let reviewed = ContinuousClock.now
+                let full = try await session.review(index: index)
+                let repeated = ContinuousClock.now
+                let warm = try await session.review(index: index)
+                let end = ContinuousClock.now
+                XCTAssertEqual(preview.status, .ready)
+                XCTAssertNotNil(full.detail)
+                XCTAssertEqual(preview.position, full.position)
+                XCTAssertEqual(warm, full)
+                print("Review position \(index) · preview \(reviewed - begin) · detail \(repeated - reviewed) · cached \(end - repeated) · n \(full.position?.before.simulations ?? 0) · censored \(full.position?.before.censored ?? 0)")
+            }
+        }
     }
 
     @MainActor
@@ -43,6 +96,8 @@ final class GameReviewRuntimeTests: XCTestCase {
         let payment = try await session.review(index: 27)
         XCTAssertEqual(payment.position?.index, 27)
         XCTAssertEqual(payment.detail?.index, 27)
+        let estimate = try XCTUnwrap(payment.detail?.after)
+        XCTAssertTrue((0...estimate.simulations).contains(try XCTUnwrap(estimate.wins)))
         XCTAssertEqual(payment, session.cached(index: 27))
         XCTAssertNil(session.cached(index: 26))
         let decision = try XCTUnwrap(log.practiceDecisions(in: log.positions(), source: source).first { $0.id == 27 })

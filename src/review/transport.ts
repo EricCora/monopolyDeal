@@ -110,10 +110,15 @@ function label(text: string) {
 type Estimate = NonNullable<ReviewResult['position']>['before'];
 
 function estimate(value: Estimate) {
-  return keys(value, ['percent', 'low', 'high', 'simulations', 'censored'])
+  return keys(value, ['percent', 'low', 'high', 'simulations', 'censored', 'wins'])
     && inRange(value.low, 0, 100) && inRange(value.high, value.low, 100)
     && (value.percent === null || inRange(value.percent, value.low, value.high))
-    && inRange(value.simulations, 0, 100000) && inRange(value.censored, 0, value.simulations);
+    && inRange(value.simulations, 0, 100000) && inRange(value.censored, 0, value.simulations)
+    && (value.wins === undefined || (value.censored === 0 && value.simulations >= 16
+      && value.percent !== null && inRange(value.wins, 0, value.simulations)))
+    && (value.simulations === 0
+      ? (value.percent === 0 || value.percent === 100) && value.low === value.percent && value.high === value.percent
+      : value.percent === null || value.censored < value.simulations);
 }
 
 function validSummary(summary: ReviewSummary, last: number) {

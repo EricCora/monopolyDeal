@@ -93,6 +93,9 @@ describe('finished review transport', () => {
     const position = valid.position!;
     for (const before of [
       { ...withheld, percent: 65 },
+      { ...withheld, wins: 3 },
+      { percent: 99, low: 90, high: 100, simulations: 48, censored: 0, wins: 49 },
+      { percent: 100, low: 100, high: 100, simulations: 0, censored: 0, wins: 0 },
       { percent: 41, low: 41, high: 41, simulations: 0, censored: 0 },
       { percent: 100, low: 95, high: 100, simulations: 0, censored: 0 },
     ]) expect(same({ ...position, before }).status).toBe('unavailable');
