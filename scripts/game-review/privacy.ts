@@ -1,11 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
+import { getNextPrompt } from '../../src/engine';
+import { actionAsRecorded } from '../../src/engine/drawPick';
+import { withoutDraw } from '../../src/gameReview/choices';
 import { reviewGame, type ReviewOptions } from '../../src/gameReview';
 import { inspectReplay, type Prompt } from '../../src/gameReview/replay';
 import { chooseVisible } from '../../src/gameReview/policy';
 import { actorView } from '../../src/gameReview/visibility';
-import { requireCondition } from './metrics';
-import { privacyCases } from './recordings';
-import { grid } from './synthetic';
+import { randomStream, requireCondition } from './metrics';
+import { privacyCases, recording, reviewCase } from './recordings';
+import { advance, cellId, followUp, grid, play } from './synthetic';
 
 // Equality of every deterministic input to evaluate(), including each sampled
 // continuation world, is stronger (and cheaper) than equality of rounded grades.
@@ -62,4 +65,62 @@ export function privacy(pairs = 100, options: ReviewOptions = {}) {
     cells.push(stats);
   }
   return cells;
+}
+
+// Named historical draws let an intact recording retain its full prefix even
+// after we reverse the shuffled deck. At a later decision, force the same
+// choice *without* the future draw annotations, then generate a new suffix.
+// Check an actual bot at a main prompt as well as the reviewing player.
+export function laterPrivacy(pairs = 8) {
+  return grid.map(cell => {
+    const stats = { ...cell, paired: 0, rejected: 0, futureDrawChanged: 0, differentWinner: 0, botChecks: 0 };
+    for (let i = 0; i < pairs + 12 && stats.paired < pairs; i++) {
+      const fixture = reviewCase(cell, 'control', 300 + i);
+      if (typeof fixture === 'string') { stats.rejected++; continue; }
+      const { request, viewer } = fixture;
+      const { log, index } = request;
+      const initial = structuredClone(log.initial);
+      initial.drawPile.reverse();
+      let state = initial;
+      const actions = log.actions.slice(0, index);
+      let checkedBot = false;
+      for (const action of actions) {
+        const prompt = getNextPrompt(state);
+        if (!checkedBot && prompt.kind === 'main' && prompt.playerId !== state.players[viewer].id
+          && state.drawPile.length && state.players[viewer].hand.length) {
+          const other = structuredClone(state);
+          const hidden = other.players[viewer].hand;
+          [hidden[0], other.drawPile[0]] = [other.drawPile[0], hidden[0]];
+          const x = actorView(state, prompt.playerId);
+          const y = actorView(other, prompt.playerId);
+          requireCondition(isDeepStrictEqual(x, y), 'Bot observation included private information');
+          for (const policy of ['standard', 'pressure'] as const) {
+            const a = chooseVisible(x, prompt.playerId, policy, 0.12);
+            const b = chooseVisible(y, prompt.playerId, policy, 0.12);
+            requireCondition(a && isDeepStrictEqual(a, b), 'Bot choice changed under hidden perturbation');
+          }
+          checkedBot = true;
+        }
+        state = advance(state, action);
+      }
+      const old = log.actions[index!];
+      const forced = withoutDraw(old);
+      const next = advance(state, forced);
+      const updated = actionAsRecorded(state, next, forced);
+      actions.push(updated);
+      const random = randomStream(12000000 + cellId(cell) * 10000 + i);
+      const future = play(next, viewer, 'symmetric', random, followUp, actions);
+      if (!checkedBot || !future.state.winnerId) { stats.rejected++; continue; }
+      const twin = recording(initial, actions, future.state, index!);
+      const a = inspectReplay(request)?.prompt;
+      const b = inspectReplay(twin)?.prompt;
+      requireCondition(a && b && identicalPrompts(a, b, 48), 'Later forecast input leaked hidden information');
+      stats.botChecks += 2;
+      if (!isDeepStrictEqual(old, updated)) stats.futureDrawChanged++;
+      if (request.source.winnerId !== twin.source.winnerId) stats.differentWinner++;
+      stats.paired++;
+    }
+    requireCondition(stats.paired === pairs, 'Insufficient later controls');
+    return stats;
+  });
 }

@@ -2,9 +2,11 @@
 // a replay or emit an error containing identifiers, commands or random inputs.
 import { allocation } from './allocation';
 import { benchmark, design, smoke } from './benchmark';
+import { matches } from './matches';
 import { exactComparisons, toyGames } from './oracle';
-import { privacy } from './privacy';
+import { laterPrivacy, privacy } from './privacy';
 import { pilotDesign, release } from './release';
+import { sensitivity } from './sensitivity';
 import { tactics } from './tactics';
 
 function run(args: string[]) {
@@ -14,8 +16,10 @@ function run(args: string[]) {
       case '--benchmark': return benchmark(design);
       case '--allocation': return [allocation('classic'), allocation('no_mercy')];
       case '--exact': return { games: toyGames(), grid: [16, 24, 48].map(n => ({ n, trials: exactComparisons(n) })) };
-      case '--privacy': return privacy();
+      case '--privacy': return { openings: privacy(), later: laterPrivacy() };
       case '--tactics': return tactics();
+      case '--sensitivity': return sensitivity();
+      case '--matches': return matches();
       case '--pilot': return release(pilotDesign);
       case '--release': return release();
     }

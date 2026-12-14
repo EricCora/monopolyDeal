@@ -49,6 +49,8 @@ node --import tsx/esm scripts/game-review/evaluate.ts --allocation
 node --import tsx/esm scripts/game-review/evaluate.ts --pilot
 node --import tsx/esm scripts/game-review/evaluate.ts --privacy
 node --import tsx/esm scripts/game-review/evaluate.ts --tactics
+node --import tsx/esm scripts/game-review/evaluate.ts --sensitivity
+node --import tsx/esm scripts/game-review/evaluate.ts --matches
 node --import tsx/esm scripts/game-review/evaluate.ts --release
 ```
 
@@ -95,3 +97,124 @@ Apply the calibration criteria above per cell, **not** to the pooled score. Rele
 - **Withhold**: fewer than 200 scored, under 90% coverage, ECE above 10 points, any populated bin off by more than 20 points, or a simultaneous *lower* loss bound above zero on either metric. Suppress authoritative odds and aggregate accuracy. Public proofs and paired comparisons require separate evidence; a failed integrity check overrides all tiers. A zero likelihood is a fatal scoring failure, not clipped or omitted.
 
 These rules apply to the tested configuration. A new method cannot inherit a prior result without verification. Pilot output is deliberately ungraded.
+
+## Independent integrity checks on the release candidate
+
+The forecasting study was frozen at `fe65a56` and run against review candidate `1bb8c2a` using Node 22.23.4 on Apple M1. A single low-priority process ran at a time, with a separate lease for each cell. Primary scores use the actual `reviewGame` entry point with `maxAlternatives: 0`; calls for detail use the default settings. Eligible cases are not tuned or re-dealt.
+
+The follow-up controls use `246340e` against `35e0d5c`. The latter tightens award eligibility, distinguishes multi-pile choices and adds disclosure metadata. It does not change the pre-decision forecast algorithm, budgets, deals or primary scoring rules. The primary experiment measures fixed-work forecasts, not how often the UI decorates a choice.
+
+### Unseen allocations
+
+The pilot identified substantial catalog-position bias. Reusing the same 24 permutation streams at every opening gave an opponent at least one Wild in **56.11%** of Classic samples against a conditional hypergeometric expectation of **42.91%**. No Mercy: **54.34%** observed vs **40.01%** expected. Different visible hands had too much in common; this was not a precise statement about any individual hand.
+
+The fixed sampler separates its streams by visible position, not by the true hidden cards. For 500 synthetic seven-card openings per variant × 24 worlds, the first opponent’s five cards now include a Wild in **42.01% / 40.64%** of Classic / No Mercy worlds, against the same **42.91% / 40.01%** expectations. Across every tested category the largest absolute mean error is **0.98 / 0.65 percentage points**. This aggregate check does not establish a perfect posterior over all legal histories. Recycled discards also get fresh forecast randomness, shared across decisions, rather than replaying a deterministic future that a player could not know.
+
+### Decisions, sensitivity and power
+
+The shipping comparison uses fixed paired bets on bounded outcome differences (or a direct binomial interval with one known outcome), not the independent reference's Hoeffding proposal. A single unresolved sample in either policy prevents a definite label for that comparison. With two ordinary simulated branches, the following table integrates every possible gain/loss/tie count. These are exact probabilities for **one** alternative, budgeting for two candidates, two policies and both tails. Both policies give identical outcomes in this particular power calculation. Different policies can reduce support.
+
+| Independent worlds | Worst false direction under four tested nulls | Power at +10 pp | Power at +30 pp | Power at +60 pp | Lowest interval coverage in eight scenarios |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 0.054% | 0.28% | 6.22% | 58.48% | 99.95% |
+| 48 | 0.028% | 0.44% | 25.76% | 98.51% | 99.97% |
+
+The four nulls use equal gain/loss probabilities of 0, .05, .25 and .50. The three power columns use (gain, loss) of (.25, .15), (.40, .10) and (.65, .05), respectively. The eighth case is a sure gain. These are simulated-decision **direction** tests, not probabilities of a Blunder or Brilliant award. A small true advantage will often go undetected: **uncertain does not mean equal**.
+
+The shipped direction rule differs from the conservative proposal above: it requires a simultaneous lower bound strictly above zero in both policies, not a fixed +5-point margin or agreement to within 15 points. It can support an improvement's *direction* even when its *size* is unstable. Example from `policy.test.ts`: 24 paired worlds, no wins on the recorded option, 24 alternative wins under Standard and 12 under Pressure. The smoothed deltas are +96 and +48 points; the interval shown spans **+7 to +100**, not just the range for Standard. At replay index zero, the stronger match-wide Pressure lower bound is −11, so the large displayed difference alone does not earn a Blunder. If the two policies demonstrate opposite directions, there is no supported improvement.
+
+For awards, the per-decision allocation is proportional to `64 / ((64+i)(65+i))`. The weights telescope to 1 over all nonnegative replay indices, so choosing a dramatic moment from a match does not silently buy another 5% false-alarm budget. Awards require a robust 10-point margin after this additional correction. The stricter award and aggregate-score filter also rejects any disagreement over 15 points between the two displayed policy deltas or fewer than 24 worlds per simulated branch. A public immediate result needs no samples. A Brilliant additionally requires all legal options covered, no payment shortcut and a different choice from Standard. This protection concerns Monte Carlo noise under the model, not model misspecification.
+
+### Selected tactical positive control
+
+A short, deliberately selected Classic three-player, one-set example gives the probability calculation an independent check. The viewer holds three Railroads on the table, chooses one of exactly two legal $6 rent targets and has no counter in hand. Seat 3 holds the fourth Railroad and only $5 of total assets. If Seat 3 cannot counter, payment transfers the Railroad and ends the game immediately. With five unknown cards in that hand, three counters among 81 unseen cards and no further constraints, the chance of holding none under the uniform model is
+
+```text
+C(78,5) / C(81,5) = 0.8239568683
+```
+
+This is a lower bound for winning on that line, not the exact probability of eventually winning after a counter. The ordinary game reducer independently confirmed a single response and compulsory, winning payment on all 40 of the 48 sampled worlds without a counter. The other eight worlds held one or more counters. The reviewer's 40/48 wins vs 9/48 on the alternative are consistent with that explanation. This example was found by searching for a striking move and **does not** estimate how frequently such a move occurs, or improve the calibration score.
+
+## What passed and what did not
+
+**Classic two-player at the tested default settings is the only conditional tier.** The other seven configurations are illustrative; none hit the withhold thresholds. No collapse across cells, retuned calibration curve or retry of borderline cells. Custom rules and Hard were not tested on this grid and cannot inherit a better tier. The table qualifies model presentation on these tests, not a claim that a person's ability or every phase of a game has been calibrated.
+
+- Out of 2,048 attempts, **53 games ended before the designated decision**. All other 1,995 qualified and were scored: 1,992 sampled forecasts and three exact immediate outcomes for the Standard choice. No uncompleted recorded outcomes, rejected logs or censored primary worlds. On the 1,992 simulated forecasts alone, Brier was .1760 vs .2132 for equal seats, and log loss .5302 vs .6165.
+- Across the scored games, the model beat both reference predictors on both pooled losses. Against the public board: Brier Δ −.0161 (95% paired interval −.0234 to −.0089), log Δ −.0368 (−.0564 to −.0167). A constant equal-seat forecast still had **lower pooled calibration error** (2.13 points vs the review's 3.87). It cannot distinguish strong from weak positions in the same seat count. Calibration and predictive skill are different.
+- Classic three-player and No Mercy four-player met calibration targets but did not establish either loss gain after correction. Classic five-player beat both losses but missed the populated-bin tolerance by 1.36 points. In Classic four-player, the 20–40% bin averaged 29.2% yet won 47.9% over 48 games. In No Mercy two-player the public-board predictor had lower losses than review. Other failed criteria appear in the tables below.
+- **Do not generalize pre-decision results to post-move calibration.** All 125 detailed baselines matched the preview, but the smaller recorded-action sample had binary Brier .1974 vs .2124 for equal seats (Δ −.0150; 95% interval −.0489 to +.0207), log loss .6199 vs .6142 (Δ +.0057; −.1021 to +.1267), ECE 6.30 points. Neither loss gain was established. Of 250 early-turn alternatives, 231 were uncertain and 19 sensitive; none merited a definite direction or award. Paired comparisons ask a different question from absolute prediction and should never be promoted to counterfactual ground truth.
+- Median and p95 Node odds latency were 177/317 ms; details 1,061/2,018 ms. The latter misses the proposed p95 target. The detail subset is too small to establish per-cell tails or separate warm/cold performance. Pointwise forecast intervals averaged **32.3 points wide** before model uncertainty. This argues for surfacing ranges, raw counts and abstentions rather than fine-grained ratings.
+
+## Held-out results on the actual review path
+
+All 2,048 attempts use the same frozen policy. “Equal” predicts 1 / seat count. “Board” is the independent public-table baseline. Each loss is the binary viewer-win loss; **lower is better**. Δ and intervals are review minus equal, negative favors review. The pooled row is descriptive only, never the disclosure rule.
+
+| Cell | Eligible | Scored | Coverage | ECE (pp) | Max gap¹ (pp) | Tier |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic 2 | 255 | 255 | 100.0% | 4.60 | 8.25 | conditional |
+| Classic 3 | 255 | 255 | 100.0% | 4.76 | 8.22 | illustrative |
+| Classic 4 | 251 | 251 | 100.0% | 9.96 | 18.75 | illustrative |
+| Classic 5 | 235 | 235 | 100.0% | 3.19 | 11.36 | illustrative |
+| No Mercy 2 | 256 | 256 | 100.0% | 7.49 | 8.02 | illustrative |
+| No Mercy 3 | 256 | 256 | 100.0% | 7.55 | 11.45 | illustrative |
+| No Mercy 4 | 252 | 252 | 100.0% | 4.04 | 3.46 | illustrative |
+| No Mercy 5 | 235 | 235 | 100.0% | 5.47 | 5.26 | illustrative |
+| Pooled | 1995 | 1995 | 100.0% | 3.87 | 7.66 | — |
+
+¹ Maximum absolute predicted minus observed gap for a bin with at least 30 deals. ECE includes sparse bins too.
+
+| Cell | Brier: review / equal / board | Δ Brier (interval) | Log: review / equal / board | Δ log (interval) |
+| --- | ---: | ---: | ---: | ---: |
+| Classic 2 | 0.1982 / 0.2500 / 0.2182 | -0.0518 (-0.0884, -0.0128) | 0.5828 / 0.6931 / 0.6240 | -0.1103 (-0.2030, -0.0061) |
+| Classic 3 | 0.2046 / 0.2379 / 0.2114 | -0.0333 (-0.0703, +0.0056) | 0.6001 / 0.6691 / 0.6103 | -0.0690 (-0.1642, +0.0342) |
+| Classic 4 | 0.1772 / 0.2239 / 0.2116 | -0.0466 (-0.0827, -0.0109) | 0.5532 / 0.6422 / 0.6191 | -0.0890 (-0.1993, +0.0401) |
+| Classic 5 | 0.1042 / 0.1600 / 0.1358 | -0.0558 (-0.0886, -0.0265) | 0.3298 / 0.5004 / 0.4262 | -0.1706 (-0.2511, -0.0917) |
+| No Mercy 2 | 0.2389 / 0.2500 / 0.2332 | -0.0111 (-0.0406, +0.0201) | 0.6728 / 0.6931 / 0.6580 | -0.0203 (-0.0868, +0.0508) |
+| No Mercy 3 | 0.2016 / 0.2205 / 0.2017 | -0.0189 (-0.0547, +0.0176) | 0.5991 / 0.6329 / 0.5911 | -0.0338 (-0.1237, +0.0615) |
+| No Mercy 4 | 0.1337 / 0.1617 / 0.1476 | -0.0280 (-0.0604, +0.0042) | 0.4197 / 0.5057 / 0.4654 | -0.0860 (-0.1685, +0.0016) |
+| No Mercy 5 | 0.1381 / 0.2009 / 0.1685 | -0.0627 (-0.1094, -0.0158) | 0.4540 / 0.5948 / 0.5200 | -0.1408 (-0.2731, +0.0020) |
+| Pooled | 0.1757 / 0.2138 / 0.1918 | -0.0381 (-0.0466, -0.0296) | 0.5294 / 0.6180 / 0.5662 | -0.0886 (-0.1116, -0.0638) |
+
+#### Reliability by displayed forecast
+
+Each bin lists **n: mean forecast → observed win percentage [95% Wilson interval on observed wins]**. Bins include their lower edge. An empty bin is not zero. Wilson intervals are descriptive and not simultaneous; high-probability bins often have very few games.
+
+| Cell | 0–<20 | 20–<40 | 40–<60 | 60–<80 | 80–100 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Classic 2 | 41: 11.0→9.8 [3.9, 22.5] | 57: 30.4→38.6 [27.1, 51.6] | 65: 49.6→53.8 [41.9, 65.4] | 52: 70.8→67.3 [53.8, 78.5] | 40: 89.8→85.0 [70.9, 92.9] |
+| Classic 3 | 88: 11.1→19.3 [12.4, 28.8] | 76: 29.0→32.9 [23.4, 44.1] | 53: 50.8→50.9 [37.9, 63.9] | 22: 69.6→68.2 [47.3, 83.6] | 16: 90.8→81.2 [57.0, 93.4] |
+| Classic 4 | 151: 8.1→15.2 [10.4, 21.8] | 48: 29.2→47.9 [34.5, 61.7] | 28: 47.7→60.7 [42.4, 76.4] | 18: 68.0→72.2 [49.1, 87.5] | 6: 96.2→83.3 [43.6, 97.0] |
+| Classic 5 | 163: 7.6→6.7 [3.8, 11.7] | 45: 28.6→40.0 [27.0, 54.5] | 13: 47.7→46.2 [23.2, 70.9] | 8: 70.2→75.0 [40.9, 92.9] | 6: 93.3→100.0 [61.0, 100.0] |
+| No Mercy 2 | 14: 15.4→28.6 [11.7, 54.6] | 76: 29.6→36.8 [26.9, 48.1] | 105: 49.9→41.9 [32.9, 51.5] | 53: 67.5→62.3 [48.8, 74.1] | 8: 83.5→75.0 [40.9, 92.9] |
+| No Mercy 3 | 89: 12.1→23.6 [16.0, 33.4] | 93: 28.4→25.8 [18.0, 35.5] | 37: 48.6→40.5 [26.3, 56.5] | 25: 68.4→56.0 [37.1, 73.3] | 12: 88.7→83.3 [55.2, 95.3] |
+| No Mercy 4 | 137: 8.6→5.1 [2.5, 10.2] | 62: 28.2→27.4 [17.9, 39.6] | 33: 49.5→48.5 [32.5, 64.8] | 14: 66.9→42.9 [21.4, 67.4] | 6: 87.5→66.7 [30.0, 90.3] |
+| No Mercy 5 | 152: 7.2→12.5 [8.2, 18.7] | 38: 30.1→28.9 [17.0, 44.8] | 15: 51.5→66.7 [41.7, 84.8] | 13: 69.5→69.2 [42.4, 87.3] | 17: 94.8→82.4 [59.0, 93.8] |
+| Pooled | 835: 8.9→12.7 [10.6, 15.1] | 495: 29.1→33.9 [29.9, 38.2] | 349: 49.6→48.7 [43.5, 53.9] | 205: 68.9→63.9 [57.1, 70.2] | 111: 90.5→82.9 [74.8, 88.8] |
+
+#### Coverage, work and elapsed time
+
+Unresolved/attempted counts below are Standard worlds (not independent deals). The early-turn detail subset has at most 16 requests per cell; its tail latency is descriptive, not a device SLA. Milliseconds include validating the completed recording. These are synchronous, uncached Node timings, not screen responsiveness or iPhone measurements.
+
+| Cell | Prompt | Recorded | Alternatives | Mean 95% width (pp) | Odds n: p50/95/99 | Detail n: p50/95/99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic 2 | 0/6216 | 0/384 | 0/768 | 35.9 | 255: 118/152/174 | 16: 699/944/944 |
+| Classic 3 | 0/6288 | 0/384 | 0/768 | 34.5 | 255: 164/214/236 | 16: 978/1312/1312 |
+| Classic 4 | 0/6480 | 0/408 | 0/816 | 29.1 | 251: 202/280/331 | 16: 1210/2118/2118 |
+| Classic 5 | 0/6336 | 0/384 | 0/768 | 26.3 | 235: 229/373/436 | 14: 1478/2330/2330 |
+| No Mercy 2 | 0/6168 | 0/384 | 0/768 | 40.1 | 256: 139/173/187 | 16: 820/939/939 |
+| No Mercy 3 | 0/6336 | 0/384 | 0/768 | 34.9 | 256: 186/257/383 | 16: 983/1383/1383 |
+| No Mercy 4 | 0/6480 | 0/408 | 0/816 | 30.6 | 252: 226/349/434 | 16: 1325/2932/2932 |
+| No Mercy 5 | 0/6312 | 0/408 | 0/816 | 26.1 | 235: 241/361/485 | 15: 1447/2244/2244 |
+| Pooled | 0/50616 | 0/3144 | 0/6288 | 32.3 | 1995: 177/317/396 | 125: 1061/2018/2330 |
+
+## Follow-up controls
+
+### Would it notice a missed win?
+
+Of 110 synthetic control attempts, 48 supported paired recordings where the same player could visibly win immediately by placing a property or moving a Wild, or pass the turn. The review identified the immediate win as an exact 100% outcome with **zero simulation draws** in all 48. Passing did not change any forecast made before the choice. All 48 alternative lists contained the winning choice, 39 supported it as an improvement and 20 passed the stronger Blunder threshold. **36 of 48** players who passed still won the recorded game. Missing an immediate win is not necessarily a large expected loss, and an eventual win does not vindicate the decision.
+
+| Case (six each) | Classic 2 | Classic 3 | Classic 4 | Classic 5 | No Mercy 2 | No Mercy 3 | No Mercy 4 | No Mercy 5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Supported improvement | 3 | 6 | 6 | 4 | 5 | 5 | 6 | 4 |
+| Pass earns Blunder | 0 | 4 | 2 | 3 | 2 | 4 | 3 | 2 |
+| Passed but still won | 5 | 6 | 5 | 4 | 5 | 3 | 5 | 3 |
