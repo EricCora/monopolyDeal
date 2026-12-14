@@ -42,9 +42,9 @@ describe('Information-set review', () => {
     expect(preview.detail).toBeUndefined();
     expect(preview.position).toEqual(original.position);
     expect(counterfactual.position).toEqual(original.position);
-    expect(original.detail?.after).toMatchObject({ simulations: 48, percent: 99 });
+    expect(original.detail?.after).toMatchObject({ simulations: 48, percent: 97 });
     expect(original.detail?.alternatives.find(alt => alt.label.includes('Utility')))
-      .toMatchObject({ status: 'worse', estimate: loss, delta: -99, high: -89 });
+      .toMatchObject({ status: 'worse', estimate: loss, delta: -97, high: -85 });
     expect(counterfactual.detail).toMatchObject({ after: loss, award: 'blunder' });
     expect(counterfactual.detail?.alternatives[0].low).toBeGreaterThan(80);
     expect(summarizeReview(counterfactual.decisions, [counterfactual.detail!]))

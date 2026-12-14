@@ -1,6 +1,7 @@
 import type { Alternative, Estimate } from './types';
 
-export type Outcome = 0 | 1 | null;
+export type Terminal = 0 | 1;
+export type Outcome = Terminal | null;
 
 const MIN_WORLDS = 16;
 const FAMILY_ERROR = 0.05;
@@ -37,7 +38,12 @@ function displayedRate(wins: number, n: number): number {
   return Math.max(1, Math.min(99, Math.round(100 * (wins + 0.5) / (n + 1))));
 }
 
-export function estimate(outcomes: Outcome[], comparisons = 1): Estimate {
+/** An exact outcome requires a public terminal proof, never a sample threshold. */
+export function estimate(outcomes: Outcome[], comparisons = 1, terminal?: Terminal): Estimate {
+  if (terminal !== undefined) {
+    const percent = 100 * terminal;
+    return { percent, low: percent, high: percent, simulations: 0, censored: 0 };
+  }
   const n = outcomes.length;
   const wins = outcomes.filter(value => value === 1).length;
   const censored = outcomes.filter(value => value == null).length;
@@ -112,11 +118,30 @@ export function pairedRange(played: Outcome[], other: Outcome[], comparisons: nu
 export interface Trials {
   standard: Outcome[];
   pressure: Outcome[];
+  terminal?: Terminal;
+}
+
+/**
+ * With one deterministic branch the difference is a shift/reflection of a
+ * single binomial rate. Invert it directly, with the same family allocation
+ * that the paired comparison would have received. Two proofs require no MC.
+ */
+export function comparisonRange(played: Trials, other: Trials, policy: 'standard' | 'pressure', comparisons: number) {
+  if (played.terminal === undefined && other.terminal === undefined) {
+    return pairedRange(played[policy], other[policy], comparisons);
+  }
+  const a = estimate(played[policy], 2 * comparisons, played.terminal);
+  const b = estimate(other[policy], 2 * comparisons, other.terminal);
+  return {
+    delta: a.percent === null || b.percent === null ? null : b.percent - a.percent,
+    low: b.low - a.high,
+    high: b.high - a.low,
+  };
 }
 
 export function compare(label: string, played: Trials, other: Trials, comparisons: number): Alternative {
-  const a = pairedRange(played.standard, other.standard, comparisons);
-  const b = pairedRange(played.pressure, other.pressure, comparisons);
+  const a = comparisonRange(played, other, 'standard', comparisons);
+  const b = comparisonRange(played, other, 'pressure', comparisons);
   const low = Math.min(a.low, b.low);
   const high = Math.max(a.high, b.high);
   const status = a.delta == null || b.delta == null ? 'insufficient'
@@ -125,5 +150,5 @@ export function compare(label: string, played: Trials, other: Trials, comparison
     : (a.delta * b.delta < 0 && Math.abs(a.delta - b.delta) >= 10)
       || (a.low > 0) !== (b.low > 0) || (a.high < 0) !== (b.high < 0) ? 'sensitive'
     : 'uncertain';
-  return { label, estimate: estimate(other.standard, comparisons), delta: status === 'insufficient' ? null : a.delta, low, high, status };
+  return { label, estimate: estimate(other.standard, comparisons, other.terminal), delta: status === 'insufficient' ? null : a.delta, low, high, status };
 }

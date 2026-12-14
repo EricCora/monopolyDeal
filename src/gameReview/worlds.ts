@@ -1,6 +1,6 @@
 import { shuffle, type GameState } from '../engine';
 import { ACTION, ANY, MONEY, PROPERTY, category, type Knowledge } from './knowledge';
-import { stream } from './random';
+import { mix, stream } from './random';
 import { unknownCards } from './visibility';
 
 interface Assignment {
@@ -73,12 +73,34 @@ function allocator(pool: Pool, variant: 'classic' | 'no_mercy') {
   };
 }
 
+/**
+ * Domain-separate the deterministic samples across different visible deals.
+ * Reusing the same shuffle permutations for adjacent catalog subsets biases
+ * entire categories over many openings at a small per-prompt sample size.
+ * Hash only public counters and the catalog-ordered multiset complement of
+ * known cards. Never names, seat IDs, physical copy numbers, actual hidden
+ * allocations, replay outcomes, candidate actions, options or timestamps.
+ */
+export function visibleDomain(view: GameState, viewer: string, unseen = unknownCards(view, viewer)): number {
+  let key = view.variant === 'no_mercy' ? 2 : 1;
+  for (const n of [view.turnCount, view.turn.playsUsed, view.drawPile.length, ...view.players.map(p => p.hand.length)]) {
+    key = mix(key ^ n);
+  }
+  for (const id of unseen) {
+    for (let i = 0; i < id.length && id[i] !== '#'; i++) key = Math.imul(key ^ id.charCodeAt(i), 0x01000193);
+    key = Math.imul(key ^ 255, 0x01000193);
+  }
+  return mix(key);
+}
+
 export type WorldSampler = (world: number) => GameState | undefined;
 
 /** Compile once per prompt. Both alternatives and both policies receive the same synthetic deal. */
 export function worldSampler(view: GameState, knowledge: Knowledge): WorldSampler {
   if (!knowledge.supported) throw new Error('Unsupported prior information');
-  const unseen = new Set(unknownCards(view, knowledge.viewer));
+  const complement = unknownCards(view, knowledge.viewer);
+  const domain = visibleDomain(view, knowledge.viewer, complement);
+  const unseen = new Set(complement);
   const pools: Pool[] = Array.from({ length: knowledge.pool + 1 }, () => ({ cards: [], slots: [] }));
   const known = view.players.map((): string[] => []);
   const rents = view.players.map(player => knowledge.rents.get(player.id)?.map(set => new Set(set)) ?? []);
@@ -103,7 +125,7 @@ export function worldSampler(view: GameState, knowledge: Knowledge): WorldSample
   });
 
   return world => {
-    const random = stream(world, 0);
+    const random = stream(world, domain);
     // Classic Double Rent has a disjunctive constraint. Bounded rejection is uniform
     // conditional on success. Failed samples are censored, never silently dropped.
     for (let attempt = 0; attempt < 64; attempt++) {
