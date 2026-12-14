@@ -2,7 +2,7 @@ import type { ReviewResult } from '../gameReview/types';
 import type { GameReplayLog } from '../persistence/replays';
 import type { MatchRecordV1 } from '../stats/types';
 
-export const MAX_ACTIONS = 512;
+export const MAX_ACTIONS = 1024;
 export const MAX_REQUEST_BYTES = 256 * 1024;
 const MAX_RESULT_BYTES = 128 * 1024;
 
@@ -61,6 +61,10 @@ function eligible({ version, log, source }: Recording) {
     || (source.mode !== 'practice' && source.mode !== 'hot_seat')
     || !source.winnerId || typeof source.viewerWon !== 'boolean'
     || !Array.isArray(log?.actions) || !inRange(log.actions.length, 1, MAX_ACTIONS)) return false;
+  if (!source.id || ('id' in log && log.id !== source.id)
+    || ('mode' in log && log.mode != null && log.mode !== source.mode)
+    || ('endedAt' in log && log.endedAt !== source.endedAt)
+    || ('turnBased' in log && log.turnBased)) return false;
   const state = log.initial;
   if (state?.version !== 1 || state.deckVersion !== 'v1' || state.createdAt !== source.startedAt
     || !Number.isFinite(source.endedAt) || source.endedAt < source.startedAt
@@ -78,8 +82,9 @@ function eligible({ version, log, source }: Recording) {
 
 export function encodeRecording(log: GameReplayLog, source: MatchRecordV1): string | undefined {
   try {
+    if (!eligible({ version: 1, log, source })) return;
     const input: Recording = { version: 1, log: { initial: log.initial, actions: log.actions }, source };
-    if (!eligible(input) || !bounded(input)) return;
+    if (!bounded(input)) return;
     const json = JSON.stringify(input);
     if (fits(json, MAX_REQUEST_BYTES)) return json;
   } catch { /* Broken or cyclic recordings are unavailable. */ }
