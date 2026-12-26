@@ -9,7 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  quality:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [static, test-1, test-2, test-3]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,4 +28,14 @@ jobs:
       - name: Check the change
         env:
           CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node scripts/verify/preflight.mjs --ci
+        run: node scripts/verify/preflight.mjs --ci "${{ matrix.lane }}"
+
+  quality:
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all checks
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: test "$RESULT" = success
