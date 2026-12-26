@@ -209,8 +209,7 @@ small {
 }
 
 /* Surfaces */
-.glass-panel,
-.glass-card {
+.glass-panel {
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
