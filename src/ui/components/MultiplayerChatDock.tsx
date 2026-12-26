@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { reactionEmoji } from '../reactions';
 import type {
   MultiplayerActivityFeedItem,
   MultiplayerChatMessage,
@@ -122,7 +123,7 @@ function ChatPanel({
               className={`chat-activity-chip kind-${entry.kind} ${entry.kind === 'reaction' ? 'is-reaction' : ''}`}
             >
               {entry.kind === 'reaction' ? (
-                <span className="chat-activity-emoji" aria-hidden="true">{reactionEmoji(entry.reaction)}</span>
+                <span className="chat-activity-emoji" aria-hidden="true">{reactionEmoji(entry.reaction, '•')}</span>
               ) : null}
               <span>{entry.message}</span>
             </div>
@@ -217,14 +218,6 @@ function ChatPanel({
       </p>
     </div>
   );
-}
-
-function reactionEmoji(reaction: MultiplayerReaction | undefined): string {
-  if (reaction === 'nice') return '👏';
-  if (reaction === 'wow') return '😮';
-  if (reaction === 'gg') return '🏁';
-  if (reaction === 'oops') return '😅';
-  return '•';
 }
 
 export function MultiplayerChatDock({

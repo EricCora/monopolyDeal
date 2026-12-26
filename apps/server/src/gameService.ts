@@ -2,7 +2,8 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { chooseHeuristicAction } from '../../../src/ai/heuristic.ts';
 import { randomBotName } from '../../../src/ai/botNames.ts';
 import { chooseMonteCarloAction } from '../../../src/ai/rollout.ts';
-import { actionRevealedDeckCards, appendTurnSnapshot } from '../../../src/engine/undoPolicy.ts';
+import { actionRevealedDeckCards, appendTurnSnapshot, isReversibleActionType, shouldRetainTurnSnapshots } from '../../../src/engine/undoPolicy.ts';
+import { normalizeActionForComparison } from '../../../src/engine/actionComparison.ts';
 import { actionAsRecorded } from '../../../src/engine/drawPick.ts';
 import { recordMatchAction } from '../../../src/stats/matchActions.ts';
 import {
@@ -93,7 +94,6 @@ export function resolveReconnectWindowMs(configuredGraceMs?: string): number {
   return RECONNECT_WINDOW_V1_DEFAULT_MS;
 }
 
-type ReversibleActionType = 'draw_cards' | 'play_to_bank' | 'play_property' | 'play_action' | 'move_wild' | 'repay_debt';
 
 interface RoomParticipant {
   /** Sits at the table from the start. It's always connected and ready, and nobody holds its token. */
@@ -492,13 +492,7 @@ function applyDisconnectPauseState(room: MultiplayerRoom, disconnectedSeatId: Pl
   room.pausedReason = hostSeatDisconnected ? 'host_disconnect' : 'player_disconnect';
 }
 
-function resolveDisconnectPauseStateAfterReconnect(room: MultiplayerRoom): void {
-  if (room.roomRuntimeState !== 'paused_disconnect' && room.roomRuntimeState !== 'paused_host_disconnect') return;
-  if (hasDisconnectedSeatAwaitingReconnect(room)) return;
-  restorePauseStateAfterDisconnect(room);
-}
-
-function resolveDisconnectPauseStateAfterTimeout(room: MultiplayerRoom): void {
+function resolveDisconnectPauseState(room: MultiplayerRoom): void {
   if (room.roomRuntimeState !== 'paused_disconnect' && room.roomRuntimeState !== 'paused_host_disconnect') return;
   if (hasDisconnectedSeatAwaitingReconnect(room)) return;
   restorePauseStateAfterDisconnect(room);
@@ -701,7 +695,7 @@ export function markSeatTimedOutIfExpired(
       // resume or leave it deliberately.
       if (room.disconnectPauseRestore?.paused) {
         retireTimedOutPlayerFromGame(room, player.id);
-        resolveDisconnectPauseStateAfterTimeout(room);
+        resolveDisconnectPauseState(room);
       } else {
         endMatchAfterLastOpponentTimeout(room, player.id);
       }
@@ -716,10 +710,10 @@ export function markSeatTimedOutIfExpired(
           appendActivity(room, 'host', `${nextHost.name} is now host.`, { playerId: nextHost.id });
         }
       }
-      resolveDisconnectPauseStateAfterTimeout(room);
+      resolveDisconnectPauseState(room);
     }
   } else if (room.status === 'finished') {
-    resolveDisconnectPauseStateAfterTimeout(room);
+    resolveDisconnectPauseState(room);
   }
   incrementRevision(room);
   incrementEventId(room);
@@ -795,24 +789,6 @@ function roomPlayerSummary(room: MultiplayerRoom): MultiplayerPlayerSummary[] {
     ready: entry.ready,
     ...botSummary(room, entry),
   }))];
-}
-
-function canonicalizeCardIds(cardIds: string[]): string[] {
-  return [...cardIds].sort((left, right) => left.localeCompare(right));
-}
-
-function normalizeActionForComparison(action: Action): Action {
-  // A chosen draw (god mode) is checked by the engine, so legality ignores which cards it names.
-  if ((action.type === 'draw_cards' || action.type === 'play_action') && action.pick !== undefined) {
-    const { pick: _pick, ...rest } = action;
-    void _pick;
-    return rest;
-  }
-  if (action.type !== 'pay_request') return action;
-  return {
-    ...action,
-    cards: canonicalizeCardIds(action.cards),
-  };
 }
 
 function maskForViewer(state: GameState, viewerId: PlayerId, revealDrawPile = false): GameState {
@@ -966,28 +942,6 @@ function nextAvailableLobbyPlayerId(room: MultiplayerRoom): PlayerId {
     if (!taken.has(candidate)) return candidate;
   }
   throw new Error('room_full');
-}
-
-function isReversibleActionType(actionType: Action['type']): actionType is ReversibleActionType {
-  return actionType === 'draw_cards'
-    || actionType === 'play_to_bank'
-    || actionType === 'play_property'
-    || actionType === 'play_action'
-    || actionType === 'move_wild'
-    || actionType === 'repay_debt';
-}
-
-function shouldRetainTurnSnapshots(nextState: GameState, nextPromptPlayerId: string): boolean {
-  if (isGameOver(nextState).done) return false;
-  if (nextState.turn.phase !== 'action' && !(nextState.variant === 'no_mercy' && nextState.turn.phase === 'debt')) return false;
-  if (nextState.players[nextState.currentPlayerIndex]?.id !== nextPromptPlayerId) return false;
-  if (!nextState.pending) return true;
-  return nextState.pending.kind === 'rent'
-    || nextState.pending.kind === 'sly_deal'
-    || nextState.pending.kind === 'forced_deal'
-    || nextState.pending.kind === 'deal_breaker'
-    || nextState.pending.kind === 'debt_card'
-    || nextState.pending.kind === 'no_mercy';
 }
 
 function actionDedupeKey(playerId: PlayerId, actionId: string, action: Action): string {
@@ -1561,7 +1515,7 @@ export function reconnectRoom(room: MultiplayerRoom, playerId: PlayerId, session
   } else if (room.status === 'lobby' && previousHostId !== room.hostPlayerId) {
     appendActivity(room, 'host', `${playerDisplayName(room, room.hostPlayerId)} is now host.`, { playerId: room.hostPlayerId });
   }
-  resolveDisconnectPauseStateAfterReconnect(room);
+  resolveDisconnectPauseState(room);
   if (!wasConnected && room.options?.botFill && room.status === 'active') {
     if (botPlayed) appendActivity(room, 'connection', `${player.name} took their seat back from the bot.`, { playerId: player.id });
     room.revision += 1;

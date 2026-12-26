@@ -1250,11 +1250,11 @@ extension Engine {
         return next
     }
 
-    /// The moves a turn's player can take back. Mirrors `isReversibleActionType` in `apps/server/src/gameService.ts`.
+    /// The moves a turn's player can take back. Mirrors `isReversibleActionType` in `src/engine/undoPolicy.ts`.
     public static let reversibleActionTypes: Set<ActionType> = [.draw_cards, .play_to_bank, .play_property, .play_action, .move_wild, .repay_debt]
 
     /// Whether the turn's undo history survives this state. It doesn't once another player
-    /// has to answer, or the turn is over. Mirrors `shouldRetainTurnSnapshots` in `src/App.tsx`.
+    /// has to answer, or the turn is over. Mirrors `shouldRetainTurnSnapshots` in `src/engine/undoPolicy.ts`.
     public static func shouldRetainTurnSnapshots(_ state: GameState, promptPlayerId: PlayerId) -> Bool {
         if isGameOver(state).done { return false }
         guard state.turn.phase == .action || (state.variant == .no_mercy && state.turn.phase == .debt) else { return false }

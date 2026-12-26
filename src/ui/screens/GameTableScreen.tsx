@@ -1,4 +1,5 @@
 import { ChristmasScene } from '../christmas/ChristmasScene';
+import { reactionEmoji } from '../reactions';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { formatPropertyColor, getCardDefinition, getCardDisplayName, getSetSize, type GameVariant, type PropertyColor } from '../../cards/catalog';
 import { pendingRequestBanner } from './pendingRequestBanner';
@@ -242,14 +243,6 @@ interface TableGhostCard {
   dy: number;
   delayMs: number;
   kind: 'draw' | 'bank' | 'property' | 'discard' | 'wild';
-}
-
-function reactionEmoji(reaction: string | undefined): string {
-  if (reaction === 'nice') return '👏';
-  if (reaction === 'wow') return '😮';
-  if (reaction === 'gg') return '🏁';
-  if (reaction === 'oops') return '😅';
-  return '💬';
 }
 
 function stealModeLabel(mode: TableStealAlert['mode']): string {

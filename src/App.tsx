@@ -17,7 +17,8 @@ import {
   type PlayerConfig,
   type PlayerController,
 } from './engine';
-import { actionRevealedDeckCards, appendTurnSnapshot } from './engine/undoPolicy';
+import { actionRevealedDeckCards, appendTurnSnapshot, isReversibleActionType, shouldRetainTurnSnapshots } from './engine/undoPolicy';
+import { normalizeActionForComparison } from './engine/actionComparison';
 import {
   clearLifetimeStats,
   clearMatchHistory,
@@ -189,7 +190,6 @@ type TableActionHint =
     }
   | null;
 
-type ReversibleActionType = 'draw_cards' | 'play_to_bank' | 'play_property' | 'play_action' | 'move_wild' | 'repay_debt';
 
 function initialSetup(): SetupViewModel {
   return {
@@ -237,40 +237,8 @@ function canonicalizePaymentCards(cardIds: string[], variant: GameVariant = 'cla
   });
 }
 
-function normalizeActionForComparison(action: Action): Action {
-  // A god mode pick names cards for the engine to check; it isn't part of which move this is.
-  if ((action.type === 'draw_cards' || action.type === 'play_action') && action.pick !== undefined) {
-    const { pick: _pick, ...rest } = action;
-    void _pick;
-    return rest;
-  }
-  if (action.type !== 'pay_request') return action;
-  return {
-    ...action,
-    cards: [...action.cards].sort((left, right) => left.localeCompare(right)),
-  };
-}
-
 function actionsEqualForLegality(left: Action, right: Action): boolean {
   return JSON.stringify(normalizeActionForComparison(left)) === JSON.stringify(normalizeActionForComparison(right));
-}
-
-function isReversibleActionType(actionType: Action['type']): actionType is ReversibleActionType {
-  return actionType === 'draw_cards'
-    || actionType === 'play_to_bank'
-    || actionType === 'play_property'
-    || actionType === 'play_action'
-    || actionType === 'move_wild'
-    || actionType === 'repay_debt';
-}
-
-function shouldRetainTurnSnapshots(nextState: GameState, nextPromptPlayerId: string): boolean {
-  if (isGameOver(nextState).done) return false;
-  if (nextState.turn.phase !== 'action' && !(nextState.variant === 'no_mercy' && nextState.turn.phase === 'debt')) return false;
-  if (nextState.players[nextState.currentPlayerIndex]?.id !== nextPromptPlayerId) return false;
-  if (!nextState.pending) return true;
-  return nextState.pending.kind === 'rent' || nextState.pending.kind === 'sly_deal' || nextState.pending.kind === 'forced_deal' || nextState.pending.kind === 'deal_breaker'
-    || nextState.pending.kind === 'debt_card' || nextState.pending.kind === 'no_mercy';
 }
 
 function formatDuration(seconds: number): string {
