@@ -317,7 +317,6 @@ Validation:
 - AI decision helpers: `src/ai/heuristic.ts`, `src/ai/rollout.ts`, `src/ai/explain.ts`
 - Multiplayer screen + client: `src/ui/screens/MultiplayerScreen.tsx`, `src/network/multiplayerClient.ts`
 - Multiplayer server entry: `apps/server/src/index.ts`
-- Legacy LAN fallback: `src/ui/screens/LanPlayScreen.tsx`, `src/network/lanClient.ts`
 - Tests: `src/test/engine.test.ts`, `src/test/app.test.tsx`, `src/test/card-ui.test.tsx`
 - Set rules and pile rejoining: `consolidatePropertySets` in `src/engine/core.ts`, tested in `src/test/set-rules.test.ts`
 - Auto-Select and bot decisions: `suggestPayment` in `src/engine/core.ts`, `src/ai/heuristic.ts`, tested in `src/test/auto-decisions.test.ts`

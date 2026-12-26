@@ -32,7 +32,6 @@ export const PROPERTY_COLORS = Object.keys(PROPERTY_SET_SIZES) as PropertyColor[
 export function gameVariant(state: Pick<GameState, 'variant'>): GameVariant {
   return state.variant === 'no_mercy' ? 'no_mercy' : 'classic';
 }
-export const getGameVariant = gameVariant;
 
 /** Normalize persisted v1 snapshots. Missing variant fields are legacy Classic. */
 export function normalizeGameState(input: GameState): GameState {
@@ -289,12 +288,6 @@ export function normalizePropertySets(player: PlayerState, variant: GameVariant 
       for (const entry of set.entries) entry.setId = set.setId;
     }
   }
-}
-
-export function getPropertySetEntries(player: PlayerState, color: PropertyColor, setId?: string, variant: GameVariant = 'classic'): PropertyCardPlacement[] {
-  const sets = propertySets(player, color, variant);
-  if (setId) return sets.find((set) => set.setId === setId)?.entries ?? [];
-  return sets[0]?.entries ?? [];
 }
 
 export function findPropertySetIdByCard(

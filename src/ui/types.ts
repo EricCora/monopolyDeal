@@ -1,4 +1,4 @@
-import type { Action, BotDifficulty, GameVariant, LegalAction, PlayerController } from '../engine';
+import type { Action, BotDifficulty, GameVariant, PlayerController } from '../engine';
 
 export interface SetupViewModel {
   variant?: GameVariant;
@@ -18,28 +18,6 @@ export interface SetupViewModel {
   /** How long a Speed turn lasts: 30, 45 or 60. */
   speedSeconds?: number;
   bestOf?: 1 | 3;
-}
-
-export interface ActionRailEntry {
-  id: string;
-  label: string;
-  detail?: string;
-  action: Action;
-}
-
-export interface TurnBadgeView {
-  label: string;
-  value: string;
-}
-
-export interface ZoneSummaryView {
-  label: string;
-  value: string;
-}
-
-export interface LegalActionDetailView {
-  action: LegalAction;
-  detailText: string | null;
 }
 
 export interface RiskyActionConfirmation {

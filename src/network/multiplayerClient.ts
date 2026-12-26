@@ -52,8 +52,6 @@ export interface MultiplayerLanOriginsResponse {
   origins: string[];
 }
 
-export const MULTIPLAYER_REACTION_OPTIONS: MultiplayerReaction[] = ['nice', 'wow', 'gg', 'oops'];
-
 const SOCKET_ACK_TIMEOUT_MS = 3_500;
 const SOCKET_CONNECT_TIMEOUT_MS = 3_500;
 export const SOCKET_PROBE_COOLDOWN_MS = 12_000;

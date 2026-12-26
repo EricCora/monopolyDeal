@@ -42,16 +42,6 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
-.glass-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px;
-  border-radius: 18px;
-  text-align: left;
-}
-
 .postgame-action-row {
   display: flex;
   gap: 10px;
@@ -438,18 +428,6 @@
   display: none;
 }
 
-.settings-top-actions {
-  position: absolute;
-  top: max(var(--safe-top), 18px);
-  left: max(var(--safe-left), 18px);
-  z-index: 1;
-}
-
-.settings-top-actions button {
-  min-height: 34px;
-  border-radius: 99px;
-}
-
 .settings-section {
   display: grid;
   gap: 6px;
@@ -782,100 +760,11 @@
   color: var(--soft-65);
 }
 
-.stats-replay {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-}
-
-.stats-replay small {
-  display: block;
-  font-size: 0.72rem;
-  font-weight: 400;
-  color: var(--soft-65);
-}
-
 .postgame-series {
   text-align: center;
 }
 
 /* Game log */
-.events-panel {
-  width: 100%;
-  padding: 0;
-  gap: 10px;
-}
-
-.events-head h3 {
-  font-size: 0.92rem;
-  font-weight: 700;
-}
-
-.events-head p,
-.events-kicker {
-  font-size: 0.75rem;
-  color: var(--soft-65);
-}
-
-.events-filters {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.events-filter {
-  flex: none;
-  min-height: 32px;
-  padding: 0 12px;
-  border-radius: 99px;
-  font-size: 0.78rem;
-}
-
-.events-filter.is-active {
-  background: var(--gold);
-  color: var(--ink);
-}
-
-.event-group {
-  display: grid;
-  gap: 6px;
-}
-
-.event-group h4 {
-  font-size: 0.72rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  color: var(--soft-65);
-}
-
-.event-list {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.event-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--hairline);
-  font-size: 0.86rem;
-}
-
-.event-badge {
-  font-weight: 700;
-  color: var(--gold);
-}
-
-.events-actions button {
-  width: 100%;
-}
 
 /* Rules */
 .rules-drawer-overlay,
