@@ -35,6 +35,21 @@ async function setup(start: boolean) {
 }
 
 describe('turn-by-turn rooms skip saves that change nothing', () => {
+  it.each([
+    ['preset', { presetId: 'fast' }],
+    ['variant', { variant: 'no_mercy' }],
+  ])('saves a changed %s once and acknowledges the repeated selection', async (operation, selection) => {
+    const { store, code, host, guest } = await setup(false);
+    const before = store.saves;
+    const request = post(`/${code}/${operation}`, { ...host, ...selection });
+    expect((await handleTurnRoomRequest(request, store)).status).toBe(200);
+    expect(store.saves).toBe(before + 1);
+    expect((await handleTurnRoomRequest(request, store)).status).toBe(200);
+    expect(store.saves).toBe(before + 1);
+    expect((await handleTurnRoomRequest(post(`/${code}/${operation}`, { ...guest, ...selection }), store)).status).toBe(400);
+    expect(store.saves).toBe(before + 1);
+  });
+
   it('closing the app mid-match answers ok without writing', async () => {
     const { store, code, guest } = await setup(true);
     const before = store.saves;

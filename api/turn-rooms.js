@@ -5134,13 +5134,16 @@ async function handleTurnRoomRequest(request, store, notifier2) {
         case "preset": {
           const presetId = optionalTrimmedString(body.presetId);
           if (!presetId) throw new Error("invalid_payload");
+          const previousPreset = room.presetId;
           setRoomPreset(room, playerId, sessionToken, presetId, expectedRevision);
-          return null;
+          return room.presetId === previousPreset ? NO_CHANGE : null;
         }
-        case "variant":
+        case "variant": {
           if (!isValidGameVariant(body.variant)) throw new Error("invalid_payload");
+          const previousVariant = room.variant;
           setRoomVariant(room, playerId, sessionToken, body.variant, expectedRevision);
-          return null;
+          return room.variant === previousVariant ? NO_CHANGE : null;
+        }
         case "options":
           setRoomOptions(room, playerId, sessionToken, {
             ...body.botFill !== void 0 ? { botFill: body.botFill === true } : {},
