@@ -59,12 +59,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const cwd = process.cwd();
     const scope = ciPreflight(cwd, process.env.CI_BASE);
     console.log('CI preflight: ' + scope);
+    const lane = process.argv[3];
+    if (lane && !['static', 'test-1', 'test-2', 'test-3'].includes(lane)) throw Error('Invalid CI lane');
+    if (scope !== 'quality' && lane && lane !== 'static') process.exit(0);
     const npm = args => {
       const result = spawnSync('npm', args, { stdio: 'inherit' });
       if (result.status !== 0) process.exit(result.status ?? 1);
     };
     if (scope !== 'docs') npm(['ci']);
-    npm(preflightCommand(scope, cwd, process.env.CI_BASE));
-    if (scope === 'quality') npm(['run', 'replay:verify']);
+    const command = preflightCommand(scope, cwd, process.env.CI_BASE);
+    if (scope === 'quality' && lane) command.push('--', lane);
+    npm(command);
+    if (scope === 'quality' && (!lane || lane === 'static')) npm(['run', 'replay:verify']);
   } else throw Error('Expected --docs or --ci');
 }
