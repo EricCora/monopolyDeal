@@ -56,7 +56,6 @@ final class TableUI {
     var showRules = false
     var showSettings = false
     var showSaves = false
-    var showMenu = false
     var showDiscards = false
     /// The card another player just played, shown large for a moment.
     var spotlight: PlaySpotlight?
