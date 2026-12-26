@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import type { AchievementId, DailyChallengeV1, GrowthMetricsV1, LifetimeStatsV1, MatchRecordV1 } from '../../stats';
 import { loadPracticeResults, type StoredReplay } from '../../persistence/replays';
-import { replayPositions } from '../../replay/positions';
+import { finalReplayPosition } from '../../replay/positions';
 import { Icon, type IconName } from '../components/icons';
 import { RecentEvents } from '../components/RecentEvents';
 import { Sheet } from './GameTableScreen';
@@ -41,10 +41,7 @@ function MatchDetail({ match, replay, onWatch, onReview, onClose }: {
   onClose: () => void;
 }) {
   const practice = loadPracticeResults().find((entry) => entry.matchId === match.id);
-  const final = useMemo(() => {
-    const positions = replayPositions(replay);
-    return positions[positions.length - 1];
-  }, [replay]);
+  const final = useMemo(() => finalReplayPosition(replay), [replay]);
   return (
     <Sheet label="Match details" title={match.winnerName ? `${match.winnerName} won` : 'No winner'} tall onClose={onClose}>
       <p className="menu-note">{match.players.join(', ')} · {match.turnCount} turns</p>
