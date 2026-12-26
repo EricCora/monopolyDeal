@@ -39,7 +39,6 @@ There's no active handoff. Start from `AGENTS.md` and `docs/PARALLEL_WORK.md`, a
   - Adds live room event subscription (`/events`) with polling fallback behavior.
   - Adds LAN invite-origin discovery helper (`/api/multiplayer/dev/lan-origins`) used to copy shareable links when host is on localhost.
   - In local dev, Vite proxies `/api/multiplayer` to `http://localhost:8787` so LAN clients can use same-origin API calls from the UI host URL.
-  - Legacy LAN wrappers remain for development fallback.
 - `apps/server/`
   - Multiplayer API server with room lifecycle, reconnect windows, timeout retirement, host migration, gameplay revision guards, turn snapshots, checkpoints, and atomic debounced snapshot persistence.
   - Room state now includes additive session metadata for `presetId`, ready-gated `canStart`, and ready-gated `canRematch`.
