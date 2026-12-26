@@ -192,10 +192,11 @@ describe('hard bot and Wilds', () => {
   let found: ReturnType<typeof findWildMovePosition> | undefined;
   const wildMovePosition = () => (found ??= findWildMovePosition());
 
+  // This one pays for the shared search through seeded games, which can pass 5 seconds on a busy machine.
   it('may reposition a Wild early in a turn', () => {
     const { state, actor, legal } = wildMovePosition();
     expect(chooseMonteCarloAction(state, actor, legal, options)?.action.type).toBe('move_wild');
-  });
+  }, 30_000);
 
   it('stops moving Wilds after two moves in a turn, so a game cannot freeze', () => {
     const { state, actor, legal } = wildMovePosition();
