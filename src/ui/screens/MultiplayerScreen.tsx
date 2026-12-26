@@ -1,4 +1,5 @@
 import { TurnTimerSlider } from '../components/TurnTimerSlider';
+import { reactionEmoji } from '../reactions';
 import type { BotChange } from '../../network/roomFeatures';
 import { TurnOrderCard } from './TurnOrderCard';
 import { Icon } from '../components/icons';
@@ -245,14 +246,6 @@ function playerConnectionLabel(connected: boolean, lastSeenAt: number): string {
   if (secondsAgo < 60) return `Disconnected (${secondsAgo}s ago)`;
   const minutesAgo = Math.floor(secondsAgo / 60);
   return `Disconnected (${minutesAgo}m ago)`;
-}
-
-function reactionEmoji(reaction: string | undefined): string {
-  if (reaction === 'nice') return '👏';
-  if (reaction === 'wow') return '😮';
-  if (reaction === 'gg') return '🏁';
-  if (reaction === 'oops') return '😅';
-  return '💬';
 }
 
 function recoveryReasonText(reason: 'room_not_found' | 'reconnect_expired'): string {

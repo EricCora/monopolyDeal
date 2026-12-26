@@ -3,31 +3,43 @@ import { applyAction, isGameOver, PROPERTY_COLORS, type GameState } from '../eng
 import type { GameReplayLog } from '../persistence/replays';
 
 /** Rebuilds each position of a finished game. A move that won't apply ends the replay there. */
-export function replayPositions(log: GameReplayLog): GameState[] {
-  const positions: GameState[] = [];
+function walkReplay(log: GameReplayLog, visit?: (position: GameState) => void): GameState | undefined {
+  let last: GameState | undefined;
   let state = log.initial;
   try {
     if (!state.players[state.currentPlayerIndex] || state.players.length < 2 || state.players.length > 5
       || new Set(state.players.map((p) => p.id)).size !== state.players.length
-      || !state.turn || !Array.isArray(state.history) || !Array.isArray(log.actions)) return positions;
+      || !state.turn || !Array.isArray(state.history) || !Array.isArray(log.actions)) return last;
     const known = (card: string) => getCardDefinition(card, state.variant);
     [...state.drawPile, ...state.discardPile].forEach(known);
     for (const player of state.players) {
       [...player.hand, ...player.bank].forEach(known);
       for (const color of PROPERTY_COLORS) player.properties[color].forEach(({ cardId }) => known(cardId));
     }
-    positions.push(state);
+    last = state;
+    visit?.(state);
     for (const action of log.actions) {
       const result = applyAction(state, action);
       if (result.error) break;
       state = result.state;
-      positions.push(state);
+      last = state;
+      visit?.(state);
     }
   } catch {
     // Malformed locally stored data: never hand an unsafe position to the table.
-    return positions;
+    return last;
   }
+  return last;
+}
+
+export function replayPositions(log: GameReplayLog): GameState[] {
+  const positions: GameState[] = [];
+  walkReplay(log, (state) => positions.push(state));
   return positions;
+}
+
+export function finalReplayPosition(log: GameReplayLog): GameState | undefined {
+  return walkReplay(log);
 }
 
 /** The recorded draw step for the sole human's turn in a complete local replay. */

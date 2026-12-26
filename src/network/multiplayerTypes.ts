@@ -169,16 +169,6 @@ export interface MultiplayerResumeRoomResponse {
   reconnectDeadlineMs?: number;
 }
 
-export interface MultiplayerActionPayload {
-  roomCode: string;
-  playerId: string;
-  sessionToken: string;
-  action: Action;
-  expectedRevision?: number;
-  clientStateVersion?: number;
-  actionId?: string;
-}
-
 export type MultiplayerActionRejectedReason =
   | 'stale_state'
   | 'not_your_turn'

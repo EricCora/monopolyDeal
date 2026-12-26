@@ -9,6 +9,7 @@ import {
   type PlayerId,
 } from '../engine';
 import { drawCountForAction } from '../engine/drawPick';
+import { rngFromSeed } from '../engine/core';
 import { chooseHeuristicAction, MAX_WILD_MOVES_PER_TURN, propertyPlacementScore, rankHeuristicActions, wildMovesThisTurn, type ScoredAction } from './heuristic';
 
 interface RolloutOptions {
@@ -17,15 +18,6 @@ interface RolloutOptions {
   seed?: number;
   /** Stops simulating after this long and decides on what it has. */
   timeBudgetMs?: number;
-}
-
-function makeRand(seed: number): () => number {
-  let value = seed % 2147483647;
-  if (value <= 0) value += 2147483646;
-  return () => {
-    value = (value * 16807) % 2147483647;
-    return (value - 1) / 2147483646;
-  };
 }
 
 function evaluateState(state: GameState, playerId: PlayerId): number {
@@ -157,7 +149,7 @@ export function chooseMonteCarloAction(
   const outOfTime = () => options.timeBudgetMs != null && Date.now() - startedAt > options.timeBudgetMs;
   const simulations = options.simulations ?? 16;
   const depth = options.depth ?? 10;
-  const rand = makeRand(options.seed ?? state.turnCount + state.history.length + 17);
+  const rand = rngFromSeed(options.seed ?? state.turnCount + state.history.length + 17);
 
   let best: RolloutDecision | null = null;
   const openingDraw = openingPassGo(state, actorId, legalActions);

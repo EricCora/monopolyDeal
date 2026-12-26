@@ -3077,14 +3077,6 @@ function actionAsRecorded(before, after, action) {
 }
 
 // src/ai/rollout.ts
-function makeRand(seed) {
-  let value = seed % 2147483647;
-  if (value <= 0) value += 2147483646;
-  return () => {
-    value = value * 16807 % 2147483647;
-    return (value - 1) / 2147483646;
-  };
-}
 function evaluateState(state, playerId) {
   const me = state.players.find((player) => player.id === playerId);
   if (!me) return -999;
@@ -3170,7 +3162,7 @@ function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   const outOfTime = () => options.timeBudgetMs != null && Date.now() - startedAt > options.timeBudgetMs;
   const simulations = options.simulations ?? 16;
   const depth = options.depth ?? 10;
-  const rand = makeRand(options.seed ?? state.turnCount + state.history.length + 17);
+  const rand = rngFromSeed(options.seed ?? state.turnCount + state.history.length + 17);
   let best = null;
   const openingDraw = openingPassGo(state, actorId, legalActions);
   let openingDrawDecision = null;
@@ -3232,6 +3224,30 @@ function appendTurnSnapshot(snapshots, snapshot) {
   const next = [...snapshots, snapshot];
   if (next.length > MAX_TURN_SNAPSHOTS) next.splice(1, 1);
   return next;
+}
+function isReversibleActionType(actionType) {
+  return actionType === "draw_cards" || actionType === "play_to_bank" || actionType === "play_property" || actionType === "play_action" || actionType === "move_wild" || actionType === "repay_debt";
+}
+function shouldRetainTurnSnapshots(nextState, nextPromptPlayerId) {
+  if (isGameOver(nextState).done) return false;
+  if (nextState.turn.phase !== "action" && !(nextState.variant === "no_mercy" && nextState.turn.phase === "debt")) return false;
+  if (nextState.players[nextState.currentPlayerIndex]?.id !== nextPromptPlayerId) return false;
+  if (!nextState.pending) return true;
+  return nextState.pending.kind === "rent" || nextState.pending.kind === "sly_deal" || nextState.pending.kind === "forced_deal" || nextState.pending.kind === "deal_breaker" || nextState.pending.kind === "debt_card" || nextState.pending.kind === "no_mercy";
+}
+
+// src/engine/actionComparison.ts
+function normalizeActionForComparison(action) {
+  if ((action.type === "draw_cards" || action.type === "play_action") && action.pick !== void 0) {
+    const { pick: _pick, ...rest } = action;
+    void _pick;
+    return rest;
+  }
+  if (action.type !== "pay_request") return action;
+  return {
+    ...action,
+    cards: [...action.cards].sort((left, right) => left.localeCompare(right))
+  };
 }
 
 // src/stats/matchActions.ts
@@ -3539,12 +3555,7 @@ function applyDisconnectPauseState(room, disconnectedSeatId) {
   room.roomRuntimeState = hostSeatDisconnected ? "paused_host_disconnect" : "paused_disconnect";
   room.pausedReason = hostSeatDisconnected ? "host_disconnect" : "player_disconnect";
 }
-function resolveDisconnectPauseStateAfterReconnect(room) {
-  if (room.roomRuntimeState !== "paused_disconnect" && room.roomRuntimeState !== "paused_host_disconnect") return;
-  if (hasDisconnectedSeatAwaitingReconnect(room)) return;
-  restorePauseStateAfterDisconnect(room);
-}
-function resolveDisconnectPauseStateAfterTimeout(room) {
+function resolveDisconnectPauseState(room) {
   if (room.roomRuntimeState !== "paused_disconnect" && room.roomRuntimeState !== "paused_host_disconnect") return;
   if (hasDisconnectedSeatAwaitingReconnect(room)) return;
   restorePauseStateAfterDisconnect(room);
@@ -3696,7 +3707,7 @@ function markSeatTimedOutIfExpired(room, seatId, now2 = nowMs()) {
     if (gamePlayerCount <= 2) {
       if (room.disconnectPauseRestore?.paused) {
         retireTimedOutPlayerFromGame(room, player.id);
-        resolveDisconnectPauseStateAfterTimeout(room);
+        resolveDisconnectPauseState(room);
       } else {
         endMatchAfterLastOpponentTimeout(room, player.id);
       }
@@ -3709,10 +3720,10 @@ function markSeatTimedOutIfExpired(room, seatId, now2 = nowMs()) {
           appendActivity(room, "host", `${nextHost.name} is now host.`, { playerId: nextHost.id });
         }
       }
-      resolveDisconnectPauseStateAfterTimeout(room);
+      resolveDisconnectPauseState(room);
     }
   } else if (room.status === "finished") {
-    resolveDisconnectPauseStateAfterTimeout(room);
+    resolveDisconnectPauseState(room);
   }
   incrementRevision(room);
   incrementEventId(room);
@@ -3781,21 +3792,6 @@ function roomPlayerSummary(room) {
     ready: entry.ready,
     ...botSummary(room, entry)
   }))];
-}
-function canonicalizeCardIds(cardIds) {
-  return [...cardIds].sort((left, right) => left.localeCompare(right));
-}
-function normalizeActionForComparison(action) {
-  if ((action.type === "draw_cards" || action.type === "play_action") && action.pick !== void 0) {
-    const { pick: _pick, ...rest } = action;
-    void _pick;
-    return rest;
-  }
-  if (action.type !== "pay_request") return action;
-  return {
-    ...action,
-    cards: canonicalizeCardIds(action.cards)
-  };
 }
 function maskForViewer(state, viewerId, revealDrawPile = false) {
   const clone = structuredClone(state);
@@ -3911,16 +3907,6 @@ function nextAvailableLobbyPlayerId(room) {
     if (!taken.has(candidate)) return candidate;
   }
   throw new Error("room_full");
-}
-function isReversibleActionType(actionType) {
-  return actionType === "draw_cards" || actionType === "play_to_bank" || actionType === "play_property" || actionType === "play_action" || actionType === "move_wild" || actionType === "repay_debt";
-}
-function shouldRetainTurnSnapshots(nextState, nextPromptPlayerId) {
-  if (isGameOver(nextState).done) return false;
-  if (nextState.turn.phase !== "action" && !(nextState.variant === "no_mercy" && nextState.turn.phase === "debt")) return false;
-  if (nextState.players[nextState.currentPlayerIndex]?.id !== nextPromptPlayerId) return false;
-  if (!nextState.pending) return true;
-  return nextState.pending.kind === "rent" || nextState.pending.kind === "sly_deal" || nextState.pending.kind === "forced_deal" || nextState.pending.kind === "deal_breaker" || nextState.pending.kind === "debt_card" || nextState.pending.kind === "no_mercy";
 }
 function actionDedupeKey(playerId, actionId, action) {
   return JSON.stringify([playerId, actionId, normalizeActionForComparison(action)]);
@@ -4344,7 +4330,7 @@ function reconnectRoom(room, playerId, sessionToken, expectedRevision) {
   } else if (room.status === "lobby" && previousHostId !== room.hostPlayerId) {
     appendActivity(room, "host", `${playerDisplayName(room, room.hostPlayerId)} is now host.`, { playerId: room.hostPlayerId });
   }
-  resolveDisconnectPauseStateAfterReconnect(room);
+  resolveDisconnectPauseState(room);
   if (!wasConnected && room.options?.botFill && room.status === "active") {
     if (botPlayed) appendActivity(room, "connection", `${player.name} took their seat back from the bot.`, { playerId: player.id });
     room.revision += 1;
@@ -5134,13 +5120,16 @@ async function handleTurnRoomRequest(request, store, notifier2) {
         case "preset": {
           const presetId = optionalTrimmedString(body.presetId);
           if (!presetId) throw new Error("invalid_payload");
+          const previousPreset = room.presetId;
           setRoomPreset(room, playerId, sessionToken, presetId, expectedRevision);
-          return null;
+          return room.presetId === previousPreset ? NO_CHANGE : null;
         }
-        case "variant":
+        case "variant": {
           if (!isValidGameVariant(body.variant)) throw new Error("invalid_payload");
+          const previousVariant = room.variant;
           setRoomVariant(room, playerId, sessionToken, body.variant, expectedRevision);
-          return null;
+          return room.variant === previousVariant ? NO_CHANGE : null;
+        }
         case "options":
           setRoomOptions(room, playerId, sessionToken, {
             ...body.botFill !== void 0 ? { botFill: body.botFill === true } : {},

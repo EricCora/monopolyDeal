@@ -283,7 +283,6 @@ Game state and stats are stored in browser `localStorage` under versioned keys:
 - Native iOS app with the same features (`apps/ios/`), plus nearby play between iPhones with no internet
 - Private invite-link multiplayer (`/join/:roomCode`)
 - Installable PWA for iPhone and other modern mobile browsers
-- Legacy LAN scaffold is retained in the repo for development fallback but is not the primary user flow
 
 ### Multiplayer Match Controls
 

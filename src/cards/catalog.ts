@@ -267,7 +267,6 @@ export function getCardCatalog(variant: GameVariant = 'classic'): CardCatalog {
   return variant === 'no_mercy' ? NO_MERCY_CATALOG : CLASSIC_CATALOG;
 }
 
-export const getCatalogForVariant = getCardCatalog;
 export const getDeckDefinitions = (variant: GameVariant = 'classic'): CardDefinition[] => getCardCatalog(variant).definitions;
 
 export function getCardDefinition(instanceId: string, variant: GameVariant = 'classic'): CardDefinition {
@@ -279,7 +278,6 @@ export function getCardDefinition(instanceId: string, variant: GameVariant = 'cl
   return card;
 }
 
-export const getCardDefinitionForVariant = getCardDefinition;
 
 export function isEveryColorWild(cardId: string, variant: GameVariant = 'classic'): boolean {
   const card = getCardDefinition(cardId, variant);

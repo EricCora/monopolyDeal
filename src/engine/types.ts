@@ -1,7 +1,6 @@
 import type { GameVariant, PropertyColor } from '../cards/catalog';
 
 export type PlayerId = string;
-export type ZoneType = 'hand' | 'bank' | 'property';
 export type PlayerController = 'human' | 'bot';
 export type BotDifficulty = 'easy' | 'hard';
 

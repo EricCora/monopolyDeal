@@ -306,59 +306,6 @@ struct HandFan: View {
     }
 }
 
-// MARK: Player board
-
-/// The viewer's Bank and property sets. Complete sets get a gold outline.
-struct PlayerBoard: View {
-    var player: PlayerState
-    var session: any TableSession
-    var actions: TableActions
-    var cardWidth: CGFloat
-    var space: Namespace.ID
-
-    var body: some View {
-        let lanes = BoardLane.lanes(for: player, variant: session.variant)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(player.name)
-                    .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(.white)
-                Spacer()
-                SetCountBadge(count: Engine.countCompleteSets(player, session.variant), needed: session.game.map { Engine.ruleset($0).winCompleteSets } ?? 3)
-                if session.variant == .no_mercy { DebtBadge(player: player) }
-            }
-            ScrollView(.vertical, showsIndicators: false) {
-                TableFlow(spacing: 10) {
-                    BankStack(cards: player.bank, variant: session.variant, cardWidth: cardWidth, space: space) {
-                        actions.ui.showBank = true
-                    }
-                    ForEach(lanes, id: \.id) { lane in
-                        SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, space: space) { cardId in
-                            actions.tapBoardCard(cardId, in: lane.color)
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .overlay {
-                if lanes.isEmpty && player.bank.isEmpty {
-                    Text("Your Bank and properties go here.")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.white)
-                        .allowsHitTesting(false)
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .padding(10)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .glassPanel(cornerRadius: 18)
-    }
-}
-
 struct BoardLane: Identifiable, Hashable {
     var id: String { "\(color.rawValue)-\(setId)" }
     var color: PropertyColor
@@ -430,46 +377,6 @@ struct SetLane: View {
             view.matchedGeometryEffect(id: entry.cardId, in: space)
         } else {
             view
-        }
-    }
-}
-
-/// Lays piles out in rows, so the table fills its space before anything needs scrolling.
-struct TableFlow: Layout {
-    var spacing: CGFloat
-
-    private func rows(_ subviews: Subviews, width: CGFloat) -> [[(index: Int, size: CGSize)]] {
-        var rows: [[(index: Int, size: CGSize)]] = [[]]
-        var used: CGFloat = 0
-        for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
-            if !rows[rows.count - 1].isEmpty && used + spacing + size.width > width {
-                rows.append([])
-                used = 0
-            }
-            used += (rows[rows.count - 1].isEmpty ? 0 : spacing) + size.width
-            rows[rows.count - 1].append((index, size))
-        }
-        return rows
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let rows = rows(subviews, width: width)
-        let height = rows.reduce(0) { $0 + ($1.map(\.size.height).max() ?? 0) } + spacing * CGFloat(max(rows.count - 1, 0))
-        let widest = rows.map { row in row.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(max(row.count - 1, 0)) }.max() ?? 0
-        return CGSize(width: proposal.width ?? widest, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(subviews, width: bounds.width) {
-            var x = bounds.minX
-            for item in row {
-                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(item.size))
-                x += item.size.width + spacing
-            }
-            y += (row.map(\.size.height).max() ?? 0) + spacing
         }
     }
 }
@@ -574,58 +481,7 @@ struct DebtBadge: View {
 
 // MARK: Opponents
 
-/// A compact summary for each other player. Tap one to see their whole board.
-struct OpponentColumn: View {
-    var session: any TableSession
-    var ui: TableUI
-    var wide: Bool
-
-    /// Taller phones have room to show each opponent's cards on the table.
-    var showsBoards = true
-
-    private var opponents: [PlayerState] { session.game?.players.filter { $0.id != session.viewerId } ?? [] }
-
-    var body: some View {
-        if wide {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 8) {
-                    ForEach(opponents, id: \.id) { summary($0, showBoard: true) }
-                }
-            }
-        } else if opponents.count <= 2 {
-            VStack(spacing: 8) {
-                ForEach(opponents, id: \.id) { summary($0, showBoard: showsBoards).frame(maxWidth: .infinity) }
-            }
-        } else if showsBoards {
-            // Room for everyone at once, so the player who's up is never scrolled away.
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-                ForEach(opponents, id: \.id) { summary($0, showBoard: false) }
-            }
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(opponents, id: \.id) { summary($0, showBoard: false).frame(width: 178) }
-                }
-            }
-        }
-    }
-
-    private func summary(_ player: PlayerState, showBoard: Bool) -> some View {
-        OpponentSummary(
-            player: player,
-            showBoard: showBoard,
-            variant: session.variant,
-            isPrompted: session.prompt?.playerId == player.id,
-            isCurrent: session.game.map { $0.players[$0.currentPlayerIndex].id == player.id } ?? false,
-            needed: session.game.map { Engine.ruleset($0).winCompleteSets } ?? 3,
-            connection: (session as? OnlineMatch)?.view?.players.first { $0.id == player.id },
-            botPlaying: session.botSeatIds.contains(player.id)
-        ) {
-            ui.inspectedOpponent = player.id
-        }
-    }
-}
-
+/// A compact summary for another player. Tap it to see their whole board.
 struct OpponentSummary: View {
     var player: PlayerState
     var showBoard = false
