@@ -1,3 +1,7 @@
+/// <reference types="node" />
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App';
@@ -97,6 +101,18 @@ describe('The guided first game', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Load/ }));
     expect(screen.getByRole('button', { name: 'Draw cards' })).toBeVisible();
     expect(screen.queryByRole('complementary', { name: 'First game tip' })).not.toBeInTheDocument();
+  });
+
+  it('gives a tip its own strip of the screen, and takes it back', () => {
+    const space = () => document.documentElement.style.getPropertyValue('--first-game-tip-space');
+    render(<App />);
+    fireEvent.click(offer()!);
+    expect(space()).toMatch(/px$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop tips' }));
+    expect(space()).toBe('');
+    // The table starts below that strip instead of lying under the tip.
+    const css = readFileSync(resolve(process.cwd(), 'src/walkthrough/firstGame.css'), 'utf8');
+    expect(css).toMatch(/\.game-table-screen\s*\{\s*top:\s*var\(--first-game-tip-space, 0px\);/);
   });
 
   it('only speaks to the player, about their own moment', () => {
