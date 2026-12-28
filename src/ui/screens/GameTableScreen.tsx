@@ -19,6 +19,7 @@ import { playRestriction } from '../../engine/playRestriction';
 import { getRentAmount } from '../../engine/core';
 import { CENTRE, PILE_GAP, VIEWER_AREA, VIEWER_PILL, pileGrid, tableFrame, tableSeats, type Point } from '../table/seatLayout';
 import { CardFlights } from '../components/CardFlights';
+import { cardPlaces } from '../table/cardPlaces';
 import { TableScoreboard } from '../table/TableScoreboard';
 import { releaseExperience } from '../releaseExperience';
 import { noticeBottom } from '../table/noticePlacement';
@@ -1701,7 +1702,7 @@ export function GameTableScreen({
         </section>
       ) : null}
 
-      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled crossFade={reducedMotion} duration={flightDuration}>
+      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled crossFade={reducedMotion} duration={flightDuration} places={cardPlaces(game)}>
         <button
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}

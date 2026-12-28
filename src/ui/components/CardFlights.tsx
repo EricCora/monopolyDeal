@@ -7,6 +7,9 @@ interface CardFlightsProps {
   duration?: number;
   /** Reduced motion: cards fade in where they land instead of travelling. */
   crossFade?: boolean;
+  /** Each card's pile and owner (`cardPlaces`). Given these, a card only travels when its
+   * place changed, however far the layout moved it. */
+  places?: Record<string, string>;
   className?: string;
   children: ReactNode;
 }
@@ -18,6 +21,8 @@ interface Measured {
   zone: string | null;
   owner: string | null;
   face: HTMLElement | null;
+  /** A bank, deed or chip standing in for a card it doesn't draw. */
+  marker: boolean;
 }
 
 type Snapshot = Map<string, Measured> | null;
@@ -38,15 +43,20 @@ const FLIGHT_MS = 420;
 const MAX_FLIGHTS = 28;
 const EASING = 'cubic-bezier(0.2, 0.85, 0.25, 1)';
 const CROSS_FADE_MS = 150;
+// A marker covers its whole bank, deed or chip; the card landing there stays this size.
+const MARKED_CARD_WIDTH = 44;
 const PAYMENT_STAGGER_MS = 80;
 
 function measure(element: HTMLElement): Measured | null {
   const rect = element.getBoundingClientRect();
   if (rect.width === 0) return null;
+  const marker = element.classList.contains('flip-mark');
+  const width = element.offsetWidth || rect.width;
   return {
     x: rect.left + rect.width / 2,
     y: rect.top + rect.height / 2,
-    width: element.offsetWidth || rect.width,
+    width: marker ? Math.min(width, MARKED_CARD_WIDTH) : width,
+    marker,
     zone: element.dataset.flipZone ?? null,
     owner: element.closest<HTMLElement>('[data-flip-origin]')?.dataset.flipOrigin ?? null,
     face: element.querySelector<HTMLElement>('.card-view'),
@@ -76,7 +86,7 @@ export class CardFlights extends Component<CardFlightsProps> {
 
   private inFlight = new Map<string, Animation>();
 
-  componentDidUpdate(_previous: CardFlightsProps, _state: unknown, snapshot: Snapshot) {
+  componentDidUpdate(previous: CardFlightsProps, _state: unknown, snapshot: Snapshot) {
     if (!snapshot || !this.root.current) return;
     const flights: Flight[] = [];
     this.root.current.querySelectorAll<HTMLElement>('[data-flip-id]').forEach((element) => {
@@ -84,6 +94,7 @@ export class CardFlights extends Component<CardFlightsProps> {
       if (!now) return;
       const id = element.dataset.flipId as string;
       const before = snapshot.get(id);
+      if (this.props.places && previous.places?.[id] === this.props.places[id]) return;
       if (before && before.zone === 'hand' && now.zone === 'hand') return;
       let from: Pick<Measured, 'x' | 'y' | 'width' | 'owner'>;
       if (before) from = before;
@@ -113,7 +124,7 @@ export class CardFlights extends Component<CardFlightsProps> {
     if (!layer || typeof face.animate !== 'function') return;
     // A card that moves again replaces its copy, so there's never a second one.
     this.inFlight.get(id)?.cancel();
-    const marker = !to.face;
+    const marker = to.marker || !to.face;
     const width = marker ? Math.min(from.width, to.width) : to.width;
     const copy = face.cloneNode(true) as HTMLElement;
     copy.removeAttribute('id');
