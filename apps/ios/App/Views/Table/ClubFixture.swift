@@ -114,7 +114,7 @@ enum ClubFixture {
             apply(Engine.getLegalActions(game, "p\(seat + 1)").first { $0.action.useJustSayNo == true }!.action)
         }
         // "attacker": the bot blocks your card. "deep": you block the bot, and it blocks back.
-        if youAttack { sayNo(target) }
+        if parts.last == "attacker" { sayNo(target) }
         if parts.last == "deep" { sayNo(target); sayNo(attacker) }
         return (game, GameLog(initial: game))
     }
