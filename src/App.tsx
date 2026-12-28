@@ -1972,12 +1972,14 @@ function App() {
         setForcedDealSelection(null);
         return;
       }
+      // The choice is where the taken card goes, whichever side was tapped last.
+      const takeCardId = matches[0].action.type === 'forced_deal_pick' ? matches[0].action.takeCardId : cardId;
       setChooser({
-        cardId,
-        cardLabel: getCardDefinition(cardId, mode === 'multiplayer' ? multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic' : game?.variant ?? 'classic').name,
+        cardId: takeCardId,
+        cardLabel: getCardDefinition(takeCardId, mode === 'multiplayer' ? multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic' : game?.variant ?? 'classic').name,
         variants: matches.map((item, index) => ({
           id: `selection-${index}-${actionVariantId(item.action)}`,
-          label: item.label,
+          label: item.action.type === 'forced_deal_pick' ? `Put in ${formatPropertyColor(item.action.destinationColor)}` : item.label,
           action: item.action,
         })),
       });
