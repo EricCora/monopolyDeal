@@ -290,9 +290,11 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
     private func deeds(_ player: PlayerState) -> some View {
         let mine = player.id == viewer.id
         let stats = score(player)
+        // Six or more sets stack You over the Bank, leaving the sets more width.
+        let identity = stats.lanes.count >= 6 ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
         return HStack(spacing: 5) {
             if mine {
-                HStack(spacing: 8) {
+                identity {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 3) {
                             Text("You").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(palette.accent)
@@ -323,31 +325,16 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 }
                 .accessibilityIdentifier("circuit.back")
             }
-            GeometryReader { geo in
-                let count = CGFloat(max(1, stats.lanes.count))
-                let cardWidth = min(80, max(48, (geo.size.width + 5) / count - 5))
-                ScrollView(.horizontal) {
-                    HStack(spacing: 5) {
-                        ForEach(stats.lanes) { lane in
-                            deed(lane, player: player, width: cardWidth)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .accessibilityIdentifier("circuit.deeds")
-                .overlay {
-                    if stats.lanes.isEmpty {
-                        Text(mine ? "Your properties go here" : "No properties yet")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(palette.secondary)
-                    }
-                }
-            }.frame(height: 64)
+            OwnSetsRail(items: stats.lanes,
+                        emptyText: mine ? "Your properties go here" : "No properties yet",
+                        emptyColor: palette.secondary) { lane, width, compact in
+                deed(lane, player: player, width: width, compact: compact)
+            }
         }
         .buttonStyle(.plain).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.75)
     }
 
-    private func deed(_ lane: TableScoreboard.Score.Lane, player: PlayerState, width: CGFloat) -> some View {
+    private func deed(_ lane: TableScoreboard.Score.Lane, player: PlayerState, width: CGFloat, compact: Bool) -> some View {
         let color = lane.board.color
         var individual = player
         individual.properties[color] = lane.board.entries
@@ -358,13 +345,15 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         } label: {
             VStack(spacing: 0) {
                 Text(color.label).font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundStyle(color.onTint).frame(maxWidth: .infinity, minHeight: 21).background(color.tint)
+                    .foregroundStyle(color.onTint).frame(maxWidth: .infinity, minHeight: compact ? 19 : 21).background(color.tint)
                 HStack(spacing: 2) {
+                    // The rent is never shortened; the progress beside it gives way.
                     Text("$\(rent)").font(.system(size: 17, weight: .heavy, design: .rounded))
+                        .fixedSize().layoutPriority(1)
                     Spacer(minLength: 0)
                     Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
-                }.padding(.horizontal, 5).frame(height: 28)
+                }.padding(.horizontal, 4).frame(height: compact ? 27 : 28)
             }
             .frame(width: width).background(cream).clipShape(RoundedRectangle(cornerRadius: 5))
             .shadow(color: ink.opacity(0.55), radius: 0, y: 1)
