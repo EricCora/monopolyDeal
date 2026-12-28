@@ -3500,3 +3500,8 @@
     padding-top: 4px;
   }
 }
+
+/* The only way back out of a rent play. */
+button[aria-label='Cancel rent'] {
+  min-height: 44px;
+}
