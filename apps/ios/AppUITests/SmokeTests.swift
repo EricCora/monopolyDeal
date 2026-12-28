@@ -626,6 +626,35 @@ final class GameplayUITests: XCTestCase {
         shot("replay-log")
     }
 
+    /// Every response window says who did what: blocked, or exactly what you stand to lose.
+    func testResponsePromptsSayWhoBlockedWhatAndWhatIsAtStake() throws {
+        let cases = [
+            ("rent-attacker", "House Bot blocked your Rent Red/Yellow", "You won't collect $2."),
+            ("rent-target", "House Bot played Rent Red/Yellow", "pay $2 unless you stop it."),
+            ("sly-attacker", "House Bot blocked your Sly Deal", "You won't take a property."),
+            ("sly-target", "House Bot played Sly Deal", "Takes one of your properties: Light Blue ×2 or Pink."),
+            ("forced-attacker", "House Bot blocked your Forced Deal", "Nothing gets swapped."),
+            ("forced-target", "House Bot played Forced Deal", "Swaps your Pink for their Utility."),
+            ("breaker-attacker", "House Bot blocked your Deal Breaker", "You won't take a set."),
+            ("breaker-target", "House Bot played Deal Breaker", "Takes your complete Brown set."),
+            ("sly-deep", "House Bot countered your Just Say No", "Takes one of your properties: Light Blue ×2 or Pink."),
+        ]
+        for (name, heading, detail) in cases {
+            app.terminate()
+            app.launchArguments = [
+                "-seed", "11", "-clubTablePreview", "-counterCase", name, "-botDelayMs", "60",
+                "-storeDirectory", "uitest-\(UUID().uuidString)",
+            ]
+            app.launch()
+            XCTAssertTrue(app.buttons["counter.allow"].waitForExistence(timeout: 20), name)
+            let words = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", heading, detail)).firstMatch
+            XCTAssertTrue(words.waitForExistence(timeout: 5), "\(name): expected \(heading). \(detail)")
+            sleep(1)
+            shot("counter-\(name)")
+        }
+    }
+
     private func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name

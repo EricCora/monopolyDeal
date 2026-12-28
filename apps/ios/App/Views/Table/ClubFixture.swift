@@ -54,7 +54,58 @@ enum ClubFixture {
         return (game, GameLog(initial: game))
     }
 
+    // Two-player response windows, reached through the engine's own moves.
+    private static var counterCase: String? { UserDefaults.standard.string(forKey: "counterCase") }
+
+    private static func counterWindow(_ name: String) -> (GameState, GameLog) {
+        let parts = name.split(separator: "-").map(String.init)
+        let youAttack = parts.last == "attacker"
+        let seats = [PlayerConfig(id: "p1", name: "You", controller: .human), PlayerConfig(id: "p2", name: "House Bot", controller: .bot)]
+        var game = Engine.createGame(GameConfig(players: seats, seed: 11))
+        game.turnCount = 5
+        game.turn = .actionWindow
+        game.currentPlayerIndex = youAttack ? 0 : 1
+        func put(_ index: Int, _ color: PropertyColor, _ ids: [String]) {
+            game.players[index].properties[color] = ids.map { PropertyCardPlacement(cardId: $0, assignedColor: color) }
+        }
+        let card: String
+        switch parts[0] {
+        case "rent": card = "rent_red_yellow#1"
+        case "forced": card = "forced_deal#1"
+        case "breaker": card = "deal_breaker#1"
+        default: card = "sly_deal#1"
+        }
+        let attacker = youAttack ? 0 : 1, target = 1 - attacker
+        put(attacker, parts[0] == "rent" ? .red : .utility, [parts[0] == "rent" ? "red_1#1" : "utility_1#1"])
+        if parts[0] == "breaker" {
+            put(target, .brown, ["brown_1#1", "brown_1#2"])
+        } else {
+            put(target, .pink, ["pink_1#1"])
+            if parts[0] == "sly" { put(target, .light_blue, ["light_blue_1#1", "light_blue_1#2"]) }
+        }
+        game.players[attacker].hand = [card, "just_say_no#2"]
+        game.players[target].hand = ["just_say_no#1", "money_1#1"]
+        func apply(_ action: Action) {
+            let result = Engine.applyPresentedAction(game, action)
+            precondition(result.error == nil, "Counter fixture: rejected move in \(name)")
+            game = result.state
+        }
+        var play = Action(.play_action, playerId: "p\(attacker + 1)")
+        play.cardId = card
+        play.targetPlayerId = "p\(target + 1)"
+        if parts[0] == "rent" { play.targetPlayerId = nil; play.color = .red }
+        apply(play)
+        func sayNo(_ seat: Int) {
+            apply(Engine.getLegalActions(game, "p\(seat + 1)").first { $0.action.useJustSayNo == true }!.action)
+        }
+        // "attacker": the bot blocks your card. "deep": you block the bot, and it blocks back.
+        if youAttack { sayNo(target) }
+        if parts.last == "deep" { sayNo(target); sayNo(attacker) }
+        return (game, GameLog(initial: game))
+    }
+
     static func replay() -> (GameState, GameLog) {
+        if let name = counterCase { return counterWindow(name) }
         if let seats = slySeats { return slyDeal(players: seats) }
         // Five-seat Classic. Replay legal picks from the web seed-11 trace, not a manufactured board.
         let names = ["You", "Riley", "Morgan", "Avery", "Jordan"]
