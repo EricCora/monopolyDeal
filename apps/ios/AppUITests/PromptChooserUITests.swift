@@ -17,6 +17,7 @@ final class PromptChooserUITests: XCTestCase {
             "-storeDirectory", "uitest-\(UUID().uuidString)",
         ]
         app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
     }
 
     private func shot(_ name: String) {
@@ -44,8 +45,9 @@ final class PromptChooserUITests: XCTestCase {
         let card = app.buttons["hand.0"]
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         card.tap()
-        let color = app.buttons["chooser.0"]
-        if color.waitForExistence(timeout: 3) { color.tap() }
+        let charge = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Charge Red rent")).firstMatch
+        XCTAssertTrue(charge.waitForExistence(timeout: 8))
+        charge.tap()
         let cancel = app.buttons["action.cancelRent"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 8))
         XCTAssertTrue(cancel.isHittable)
@@ -72,8 +74,11 @@ final class PromptChooserUITests: XCTestCase {
         let auto = app.buttons["payment.auto"]
         XCTAssertTrue(auto.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["counter.allow"].exists)
+        sleep(1) // The payment panel is still sliding in when its button appears.
         auto.tap()
-        app.buttons["payment.submit"].tap()
+        let submit = app.buttons["payment.submit"]
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
         let confirm = app.buttons["confirm.play"]
         if confirm.waitForExistence(timeout: 2) { confirm.tap() }
         app.buttons["table.status"].firstMatch.tap()
