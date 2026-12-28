@@ -16,6 +16,8 @@ public struct PlaySpotlightCue: Equatable, Sendable {
 }
 
 /// Decides whether a state transition should announce a played action card and who played it.
+/// Attributes from events, pending action payloads, and the acting seat — never from the discard
+/// pile alone. Discards never announce a play in either Classic or No Mercy.
 /// Mirrors `src/ui/table/spotlight.ts`.
 public enum PlaySpotlightResolver {
     public static func resolve(
@@ -27,11 +29,16 @@ public enum PlaySpotlightResolver {
         guard let before,
               before.createdAt == after.createdAt,
               !Engine.isGameOver(after).done,
-              after.history.count > before.history.count else {
+              after.history.count >= before.history.count else {
             return nil
         }
 
         let newEvents = Array(after.history.dropFirst(before.history.count))
+        let hasNewDiscardCard = after.discardPile.count > before.discardPile.count
+        guard !newEvents.isEmpty || hasNewDiscardCard else {
+            return nil
+        }
+
         let variant = after.resolvedVariant
 
         // Check for a Just Say No play in the new events first (can come from a non-current player).
@@ -47,21 +54,37 @@ public enum PlaySpotlightResolver {
             return PlaySpotlightCue(cardId: jsnCard, playerId: actorId, playerName: name, isJustSayNo: true)
         }
 
-        // Only real "action" events announce a play. Discards never announce.
-        guard let actionEvent = newEvents.last(where: { $0.type == "action" }),
-              let actorId = actor(from: actionEvent, in: after.players) else {
+        // Discards never announce a play, regardless of card kind or variant.
+        let actionEvent = newEvents.last(where: { $0.type == "action" || $0.type == "go_again" })
+        if actionEvent == nil && newEvents.contains(where: { $0.type == "discard" }) {
             return nil
         }
+
+        guard let cardId = newActionCard(before: before, after: after, variant: variant) else {
+            return nil
+        }
+
+        let pendingSource = pendingActionSource(in: after.pending, cardId: cardId)
+        let isRealPlay = actionEvent != nil
+            || pendingSource != nil
+            || newEvents.contains(where: { $0.type == "heist" })
+
+        guard isRealPlay else {
+            return nil
+        }
+
+        let actingSeat = beforeActingSeat(before: before, after: after)
+        let actorId = actionEvent.flatMap { actor(from: $0, in: after.players) }
+            ?? pendingSource?.playerId
+            ?? actionEvent.flatMap { namePrefixActor(from: $0, in: after.players, preferredSeat: actingSeat) }
+            ?? actingSeat
+        guard let actorId else { return nil }
 
         // Do not spotlight the viewer's own non-counter action play.
         guard actorId != viewerId else { return nil }
 
         // A card awaiting the viewer's own counter response already appears large in front of them.
         if case .counter(let request) = after.pending, request.awaitingPlayerId == viewerId {
-            return nil
-        }
-
-        guard let cardId = newActionCard(before: before, after: after, variant: variant) else {
             return nil
         }
 
@@ -90,6 +113,34 @@ public enum PlaySpotlightResolver {
         return nil
     }
 
+    private static func pendingActionSource(in pending: PendingInteraction?, cardId: String) -> (playerId: PlayerId, cardId: String)? {
+        guard let pending else { return nil }
+        switch pending {
+        case .counter(let req) where req.actionCardId == cardId:
+            return (req.sourcePlayerId, req.actionCardId)
+        case .payment(let req) where req.actionCardId == cardId:
+            return (req.sourcePlayerId, req.actionCardId)
+        case .rent(let req) where req.actionCardId == cardId:
+            return (req.sourcePlayerId, req.actionCardId)
+        case .slyDeal(let req) where req.actionCardId == cardId:
+            return (req.sourcePlayerId, req.actionCardId)
+        case .forcedDeal(let req) where req.actionCardId == cardId:
+            return (req.sourcePlayerId, req.actionCardId)
+        case .dealBreaker(let req) where req.actionCardId == cardId:
+            return (req.sourcePlayerId, req.actionCardId)
+        case .noMercy(let req) where req.actionCardId == cardId:
+            return (req.sourcePlayerId, req.actionCardId)
+        default:
+            return nil
+        }
+    }
+
+    private static func beforeActingSeat(before: GameState, after: GameState) -> PlayerId? {
+        guard before.players.indices.contains(before.currentPlayerIndex) else { return nil }
+        let id = before.players[before.currentPlayerIndex].id
+        return after.players.contains(where: { $0.id == id }) ? id : nil
+    }
+
     private static func actor(from event: GameEvent, in players: [PlayerState]) -> PlayerId? {
         if let id = event.details?.playerId, players.contains(where: { $0.id == id }) {
             return id
@@ -97,12 +148,19 @@ public enum PlaySpotlightResolver {
         if let id = event.details?.sourcePlayerId, players.contains(where: { $0.id == id }) {
             return id
         }
-        // Match longest player name prefix followed by " played " to avoid substring collisions.
-        let sorted = players.sorted { $0.name.count > $1.name.count }
-        for player in sorted where event.message.hasPrefix("\(player.name) played") {
-            return player.id
-        }
         return nil
+    }
+
+    private static func namePrefixActor(from event: GameEvent, in players: [PlayerState], preferredSeat: PlayerId? = nil) -> PlayerId? {
+        let sorted = players.sorted { $0.name.count > $1.name.count }
+        guard let matchedName = sorted.first(where: {
+            event.message.hasPrefix("\($0.name) played") || event.message.hasPrefix("\($0.name) gets another turn")
+        })?.name else { return nil }
+        let matches = players.filter { $0.name == matchedName }
+        if matches.count > 1, let preferredSeat, matches.contains(where: { $0.id == preferredSeat }) {
+            return preferredSeat
+        }
+        return matches.first?.id
     }
 
     private static func newActionCard(before: GameState, after: GameState, variant: GameVariant) -> String? {
@@ -113,8 +171,6 @@ public enum PlaySpotlightResolver {
         }) {
             return match
         }
-        // Fallback when discard pile count didn't grow (e.g., reshuffle), checking top card only
-        // when we already know an action event occurred.
         if let top = after.discardPile.last, top != before.discardPile.last,
            let def = Catalog.lookup(top, variant), def.kind == .action, def.actionKind != .just_say_no {
             return top
