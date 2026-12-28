@@ -48,7 +48,7 @@ describe('the results screen', () => {
   it('says You take the series', () => {
     const game = { ...duel(), winnerId: 'p1' };
     const { container } = results(game, { series: { bestOf: 3, wins: { p1: 2 }, gameNumber: 2, winnerId: 'p1' } });
-    expect(container.querySelector('.postgame-series')).toHaveTextContent('You take the series: You 2, House Bot 0');
+    expect(container.querySelector('.postgame-series')).toHaveTextContent('You take the series: House Bot 0, You 2');
   });
 });
 
