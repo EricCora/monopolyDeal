@@ -400,10 +400,8 @@ private struct CounterPanel: View {
         session.legalActions.first { $0.action.type == .counter_response && $0.action.useJustSayNo != true }
     }
 
-    private var heading: String {
-        let isCounter = !request.chain.isEmpty
-        let source = session.playerName(isCounter ? request.chain.last?.playerId : request.sourcePlayerId)
-        return isCounter ? "\(source) said Just Say No" : "\(source) played on you"
+    private var copy: CounterCopy? {
+        session.game.map { PromptCopy.counter(request, game: $0, viewerId: session.viewerId ?? request.awaitingPlayerId) }
     }
 
     /// In landscape the card is docked beside the decision. Keep the buttons outside the
@@ -420,8 +418,12 @@ private struct CounterPanel: View {
                     HStack(alignment: .center, spacing: 12) {
                         card(width: cardWidth)
                         VStack(spacing: 8) {
-                            ScrollView { explanation.frame(maxWidth: .infinity) }
-                                .frame(maxHeight: 76)
+                            // Scrolls only when large text can't fit, so the stake is never cut off.
+                            ViewThatFits(in: .vertical) {
+                                explanation
+                                ScrollView { explanation.frame(maxWidth: .infinity) }
+                            }
+                            .frame(maxHeight: max(76, geometry.size.height - 170))
                             responseButtons
                         }
                     }
@@ -453,10 +455,10 @@ private struct CounterPanel: View {
 
     private var explanation: some View {
         VStack(spacing: 4) {
-            Text(heading)
+            Text(copy?.heading ?? "")
                 .font(.title3.weight(.heavy))
                 .foregroundStyle(.white)
-            Text(detail)
+            Text(copy?.detail ?? "")
                 .font(.subheadline)
                 .foregroundStyle(SoftWhite(0.82))
         }
@@ -486,17 +488,6 @@ private struct CounterPanel: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("counter.allow")
             }
-        }
-    }
-
-    private var detail: String {
-        switch request.effect {
-        case .payment(let payment): return displayText("\(payment.reason): pay $\(payment.amount) unless you stop it.")
-        case .slyDeal: return "They'll take one of your properties."
-        case .forcedDeal: return "They'll swap a property with you."
-        case .dealBreaker: return "They'll take a complete set."
-        case .noMercy(let effect): return "\(Engine.cardLabel(effect.actionCardId, session.variant)) will affect you."
-        case .rent: return "They'll choose who pays rent."
         }
     }
 }

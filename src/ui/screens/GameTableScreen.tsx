@@ -44,6 +44,7 @@ import { pickNewReaction } from '../table/newReaction';
 import type { PostGameSummary } from '../../stats';
 import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
+import { lossLine } from '../table/promptCopy';
 import { doubleRentBreakdown, isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
 import '../table/rentFlow.css';
 import { PrivateHandoff } from '../table/PrivateHandoff';
@@ -1100,7 +1101,7 @@ export function GameTableScreen({
     if (!isViewersPrompt) {
       const thinking = game.players.find((player) => player.id === prompt.playerId && player.controller === 'bot');
       if (thinking) return `${thinking.name} is thinking…`;
-      if (latestEvent && viewer && !rentResult) return readable(latestEvent.message);
+      if (latestEvent && viewer && !rentResult) return lossLine(game, latestEvent, viewerId) ?? readable(latestEvent.message);
       return `Waiting for ${shieldPlayerName}.`;
     }
     if (prompt.kind === 'draw') return landscape ? 'Draw to start' : 'Draw to start your turn.';
@@ -1116,7 +1117,9 @@ export function GameTableScreen({
     }
     if (prompt.kind === 'debt') return landscape ? 'Repay your debt' : 'Repay your debt: tap a card from your hand.';
     if (landscape && prompt.kind === 'payment') return 'Choose payment';
-    if (landscape && prompt.kind === 'response') return 'Respond to the attack';
+    if (landscape && prompt.kind === 'response') {
+      return game.pending?.kind === 'counter' && game.pending.payload.sourcePlayerId === viewerId ? 'Answer the block' : 'Respond to the attack';
+    }
     // Engine prompts start with the player's name, which reads oddly on your own screen.
     const prefix = `${shieldPlayerName}: `;
     const text = prompt.text.startsWith(prefix) ? prompt.text.slice(prefix.length) : prompt.text;
@@ -1128,8 +1131,8 @@ export function GameTableScreen({
   const armedRentMultiplier = isViewersPrompt && prompt.kind === 'main' && game.turn.doubleRentMultiplier > 1 ? game.turn.doubleRentMultiplier : null;
   const latestEventLine = rentResult ? { text: rentResult, againstYou: false } : !rentContext && !over.done && (isViewersPrompt || botThinking) && latestEvent
     ? {
-        text: readable(latestEvent.message),
-        againstYou: latestEvent.details?.kind === 'property_steal' && latestEvent.details.targetPlayerId === viewerId,
+        text: lossLine(game, latestEvent, viewerId) ?? readable(latestEvent.message),
+        againstYou: lossLine(game, latestEvent, viewerId) !== null,
       }
     : null;
 

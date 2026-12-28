@@ -3,10 +3,10 @@ import { isCompletePropertySet, propertySets } from '../../engine/core';
 import type { Action, CounterRequest, GameState, LegalAction, PaymentRequest, PlayerState, TurnPrompt } from '../../engine/types';
 import { ActionLabelText } from '../components/ActionLabelText';
 import { CardView } from '../components/CardView';
-import { cardSummary } from '../cards';
 import { Icon } from '../components/icons';
 import { boardLanes, PROPERTY_COLORS } from './boardModel';
 import { bankByValueDescending } from './paymentOrder';
+import { counterCopy } from './promptCopy';
 
 export interface PanelChoice {
   id: string;
@@ -186,27 +186,15 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
   );
 }
 
-function counterDetail(request: CounterRequest, variant: GameVariant): string {
-  const { effect } = request;
-  switch (effect.kind) {
-    case 'payment': return readable(`${effect.payload.reason}: pay $${effect.payload.amount} unless you stop it.`);
-    case 'sly_deal': return "They'll take one of your properties.";
-    case 'forced_deal': return "They'll swap a property with you.";
-    case 'deal_breaker': return "They'll take a complete set.";
-    case 'no_mercy': return cardSummary(getCardDefinition(effect.payload.actionCardId, variant));
-    case 'rent': return "They'll choose who pays rent.";
-    default: return '';
-  }
-}
-
 function CounterPanel(props: PromptPanelProps & { request: CounterRequest; variant: GameVariant }) {
   const { game, request, variant, legalActions, disabled, onRunAction } = props;
   const justSayNo = legalActions.find((item) => item.action.type === 'counter_response' && item.action.useJustSayNo);
   const allow = legalActions.find((item) => item.action.type === 'counter_response' && !item.action.useJustSayNo);
   const last = request.chain[request.chain.length - 1];
-  const attack = getCardDefinition(request.actionCardId, variant).name;
-  const heading = last ? `Just Say No · ${attack}` : attack;
-  const playedBy = last ? `${nameOf(game, last.playerId)} played Just Say No.` : `Played by ${nameOf(game, request.sourcePlayerId)}.`;
+  const copy = counterCopy(game, request, props.viewer.id);
+  // Before any counter the card names itself; after one, say what the counter did.
+  const heading = last ? copy.heading : getCardDefinition(request.actionCardId, variant).name;
+  const playedBy = last ? '' : `Played by ${nameOf(game, request.sourcePlayerId)}. `;
   return (
     <>
       <div className="counter-card">
@@ -215,7 +203,7 @@ function CounterPanel(props: PromptPanelProps & { request: CounterRequest; varia
       <div className="counter-sheet glass-panel">
         <div className="counter-summary">
           <h4>{heading}</h4>
-          <p>{playedBy} {counterDetail(request, variant)}</p>
+          <p>{playedBy}{copy.detail}</p>
         </div>
         <div className="panel-button-row">
           {justSayNo ? (

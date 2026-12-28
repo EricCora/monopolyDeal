@@ -685,8 +685,13 @@ struct TableView: View {
     private var latestEventText: (text: String, againstYou: Bool)? {
         if let rentResult { return (rentResult, false) }
         guard rentContext == nil, (session.isViewersPrompt || session.thinkingPlayerId != nil), let event = session.game?.history.last else { return nil }
-        let againstYou = event.details?.kind == "property_steal" && event.details?.targetPlayerId == session.viewerId
-        return (displayText(event.message), againstYou)
+        if let loss = lossLine(event) { return (loss, true) }
+        return (displayText(event.message), false)
+    }
+
+    /// Names what a steal cost the viewer, in place of the engine's card-swap line.
+    private func lossLine(_ event: GameEvent) -> String? {
+        session.game.flatMap { PromptCopy.lossLine($0, event: event, viewerId: session.viewerId) }
     }
 
     private var statusIcon: String {
@@ -723,7 +728,9 @@ struct TableView: View {
             if remaining <= 0 { return "End your turn" }
             return "\(remaining) \(remaining == 1 ? "play" : "plays") left"
         case .payment: return "Choose payment"
-        case .response: return "Respond to action"
+        case .response:
+            if case .counter(let request) = game.pending, request.sourcePlayerId == session.viewerId { return "Answer the block" }
+            return "Respond to action"
         case .debt: return "Choose debt repayment"
         case .discard: return "Discard to end turn"
         default: return statusText
@@ -742,7 +749,7 @@ struct TableView: View {
             return "\(session.playerName(thinking)) is thinking…"
         }
         if !session.isViewersPrompt {
-            if rentResult == nil, let last = game.history.last, session.viewerId != nil { return displayText(last.message) }
+            if rentResult == nil, let last = game.history.last, session.viewerId != nil { return lossLine(last) ?? displayText(last.message) }
             return "Waiting for \(session.playerName(prompt.playerId))."
         }
         switch prompt.kind {
