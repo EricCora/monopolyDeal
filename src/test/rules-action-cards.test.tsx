@@ -28,3 +28,22 @@ describe.each(variants)('Rules for %s action cards', (variant, key, heading) => 
     }
   });
 });
+
+describe('Rules that are easy to get wrong', () => {
+  const text = (key: 'classic' | 'noMercy', name: string) => guide[key].find((entry) => entry.name === name)!.text;
+
+  it('says a Forced Debt repayment uses one of the debtor’s 3 plays', () => {
+    expect(text('noMercy', 'Forced Debt')).toMatch(/uses one of their 3 plays/);
+  });
+
+  it.each([
+    ['classic', 'Rent (two colors)'],
+    ['classic', 'Rent (Any Color)'],
+    ['noMercy', 'Rent (two colors)'],
+    ['noMercy', 'Rent (Any Color)'],
+    ['noMercy', 'Double Rent'],
+  ] as const)('says %s %s cannot charge a color held only by anywhere-Wilds', (key, name) => {
+    // Each game has its own name for the Wild that goes anywhere.
+    expect(text(key, name)).toMatch(new RegExp(`only ${key === 'classic' ? 'any' : 'Every'}-color Wilds can't be charged`));
+  });
+});

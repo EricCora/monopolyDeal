@@ -43,6 +43,36 @@ final class WalkthroughUITests: XCTestCase {
         XCTAssertFalse(app.buttons["walkthrough.start"].exists)
     }
 
+    func testAnOrdinaryGameEndsTheOfferEvenAfterItsSaveIsDeleted() {
+        launch(["-firstGameOffer", "YES"])
+        XCTAssertTrue(app.buttons["walkthrough.start"].waitForExistence(timeout: 20))
+        let practice = app.buttons["home.practice"]
+        for _ in 0..<3 where !practice.isHittable { app.swipeUp() }
+        practice.tap()
+        app.buttons["Classic, Easy"].firstMatch.tap()
+        let draw = app.buttons["action.draw"]
+        XCTAssertTrue(draw.waitForExistence(timeout: 10))
+        waitForPhoneTableToTurn(app)
+        // A move makes the app autosave.
+        draw.tap()
+        XCTAssertTrue(app.buttons["action.pass"].waitForExistence(timeout: 5))
+        sleep(1)
+
+        app.terminate()
+        app.launch()
+        let saved = app.buttons["home.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 20))
+        for _ in 0..<3 where !saved.isHittable { app.swipeUp() }
+        saved.tap()
+        app.buttons["saves.inProgress.more"].tap()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["saves.undo"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(practice.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["home.continue"].exists)
+        XCTAssertFalse(app.buttons["walkthrough.start"].exists, "The offer came back to someone who has played")
+    }
+
     func testRulesExplainActionCardsAndReopenTheWalkthrough() {
         launch(["-firstGameOffer", "YES"])
         let later = app.buttons["walkthrough.dismiss"]

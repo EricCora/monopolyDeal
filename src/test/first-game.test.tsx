@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App';
 import { createGame, getNextPrompt } from '../engine';
-import { saveActiveGame } from '../persistence/storage';
+import { saveRecoveryEntry } from '../persistence/multiplayerRecovery';
+import { clearActiveGame, saveActiveGame, upsertSavedGameSlot } from '../persistence/storage';
 import { FIRST_GAME_TIPS, firstGameTip, shouldOfferFirstGame } from '../walkthrough/firstGame';
 
 const offer = () => screen.queryByRole('button', { name: 'Guided first game' });
@@ -52,6 +53,50 @@ describe('The guided first game', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
     fireEvent.click(screen.getByRole('button', { name: 'Play a guided first game' }));
     expect(screen.getByText(FIRST_GAME_TIPS.draw)).toBeVisible();
+  });
+
+  it('is gone for good once any game has opened, even with that game deleted', () => {
+    const first = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Practice vs Bots' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Classic, Easy' }));
+    first.unmount();
+    clearActiveGame();
+    render(<App />);
+    expect(offer()).not.toBeInTheDocument();
+  });
+
+  it('is gone for good once a save has been seen, even with that save deleted', () => {
+    saveActiveGame(createGame({ seed: 1, players: [{ id: 'p1', name: 'You' }, { id: 'p2', name: 'Bot', controller: 'bot' }] }));
+    const first = render(<App />);
+    first.unmount();
+    clearActiveGame();
+    render(<App />);
+    expect(offer()).not.toBeInTheDocument();
+  });
+
+  it('is not offered to someone who has been in an online room', () => {
+    saveRecoveryEntry({
+      roomCode: 'ABCD', playerName: 'Sam', seatId: 'p1', resumeToken: 'token',
+      recoveryState: 'resumable', lastKnownStatus: 'finished', lastSeenAt: Date.now(), userExited: true,
+    });
+    render(<App />);
+    expect(offer()).not.toBeInTheDocument();
+  });
+
+  it('keeps its tips out of another game loaded from the table', () => {
+    upsertSavedGameSlot({
+      name: 'Older game',
+      gameState: createGame({ seed: 2, players: [{ id: 'p1', name: 'You' }, { id: 'p2', name: 'Bot', controller: 'bot' }] }),
+      matchMode: 'practice',
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play a guided first game' }));
+    expect(screen.getByText(FIRST_GAME_TIPS.draw)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Game' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Load/ }));
+    expect(screen.getByRole('button', { name: 'Draw cards' })).toBeVisible();
+    expect(screen.queryByRole('complementary', { name: 'First game tip' })).not.toBeInTheDocument();
   });
 
   it('only speaks to the player, about their own moment', () => {

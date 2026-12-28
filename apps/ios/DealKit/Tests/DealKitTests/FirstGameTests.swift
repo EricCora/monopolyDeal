@@ -14,6 +14,10 @@ final class FirstGameTests: XCTestCase {
         XCTAssertFalse(offer(finished: 1))
     }
 
+    func testAStoredOnlineRoomCountsAsHavingPlayed() {
+        XCTAssertFalse(FirstGameTip.shouldOffer(offered: false, activeGame: false, savedGames: 0, finishedGames: 0, hasRoom: true))
+    }
+
     func testTipsSpeakOnlyToThePlayerAboutTheirOwnMoment() {
         let game = Engine.createGame(GameConfig(players: [
             PlayerConfig(id: "p1", name: "You"), PlayerConfig(id: "p2", name: "Bot", controller: .bot),
