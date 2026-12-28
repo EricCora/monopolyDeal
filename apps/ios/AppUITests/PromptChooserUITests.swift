@@ -6,7 +6,6 @@ final class PromptChooserUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .landscapeLeft
     }
 
     private func launch(_ name: String) {
@@ -14,11 +13,9 @@ final class PromptChooserUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = [
             "-seed", "11", "-clubTablePreview", "-counterCase", name, "-botDelayMs", "60",
-            "-landscapeTable", "YES", // Phones stay upright without it.
             "-storeDirectory", "uitest-\(UUID().uuidString)",
         ]
         app.launch()
-        XCUIDevice.shared.orientation = .landscapeLeft
     }
 
     private func shot(_ name: String) {
