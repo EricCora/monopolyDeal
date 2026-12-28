@@ -283,8 +283,9 @@ struct TableView: View {
                     title: turnTitle, status: compactStatusText, formula: armedRentLabel ?? rentBreakdown,
                     event: latestEventText?.text, chooser: useCircuitDock ? ui.chooser : nil,
                     action: drawAction ?? passAction, endTurnLabel: endTurnLabel, extras: extras,
-                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach
+                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach, glow: cardFeedback
                 ) { menuButton } hand: { width in hand(cardWidth: width, landscape: true) }
+                .tableTestFrame()
                 .onAppear(perform: noteTurnedSideways)
             } else {
                 landscapeTable.onAppear(perform: noteTurnedSideways)
@@ -464,7 +465,7 @@ struct TableView: View {
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
+                .contentTransition(.identity)
         }
     }
 
@@ -659,7 +660,7 @@ struct TableView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.leading)
-                        .contentTransition(.opacity)
+                        .contentTransition(.identity)
                     if let rentBreakdown { RentModifierLine(breakdown: rentBreakdown).accessibilityHidden(responseInFront) }
                     else if let armedRentLabel { Text(armedRentLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
                     if let dailyGoalLabel { Text(dailyGoalLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
@@ -667,6 +668,7 @@ struct TableView: View {
                         Text(latest.text)
                             .font(.caption.weight(latest.againstYou ? .bold : .regular))
                             .foregroundStyle(rentResult != nil ? Palette.gold : latest.againstYou ? Color(hex: 0xFF9A9E) : .white.opacity(0.62))
+                            .contentTransition(.identity)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -738,9 +740,15 @@ struct TableView: View {
             if case .counter(let request) = game.pending, request.sourcePlayerId == session.viewerId { return "Answer the block" }
             return "Respond to action"
         case .debt: return "Choose debt repayment"
-        case .discard: return "Discard to end turn"
+        case .discard: return discardStatus(compact: true)
         default: return statusText
         }
+    }
+
+    private func discardStatus(compact: Bool) -> String {
+        guard let game = session.game else { return "" }
+        let over = (session.viewer?.hand.count ?? 0) - Engine.ruleset(game).maxHandAtEndTurn
+        return TurnCopy.discardStatus(toDiscard: over, endingTurn: game.turn.endingTurn == true, compact: compact)
     }
 
     private var statusText: String {
@@ -764,8 +772,7 @@ struct TableView: View {
             let remaining = Engine.ruleset(game).maxPlaysPerTurn - game.turn.playsUsed
             return remaining > 0 ? "Play up to \(remaining) more card\(remaining == 1 ? "" : "s"), or end your turn." : "No plays left. End your turn."
         case .discard:
-            let over = (session.viewer?.hand.count ?? 0) - Engine.ruleset(game).maxHandAtEndTurn
-            return "Discard \(over) card\(over == 1 ? "" : "s") to end your turn."
+            return discardStatus(compact: false)
         case .debt:
             return "Repay your debt: tap a card from your hand."
         default:
@@ -1002,9 +1009,10 @@ struct TableView: View {
                 }
                 if !responseInFront, ReleaseExperience.cardFeedback, let cue = cardFeedback {
                     CardFeedbackBadge(cue: cue)
-                        // The overlay is centered in the top 70% of the screen. Keep
-                        // set completion above the cards, not over the set just made.
-                        .offset(y: landscape && cue.kind == .complete ? min(0, 34 - height * 0.35) : 0)
+                        // Sideways, a set's badge sits just below the header: clear of
+                        // the timer and plays left above, and of the glowing tile below.
+                        .padding(.top, landscape && cue.kind == .complete && extras != nil ? 49 : 0)
+                        .frame(maxHeight: .infinity, alignment: landscape && cue.kind == .complete ? .top : .center)
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
                         .task(id: cue.id) {
@@ -1045,22 +1053,11 @@ struct TableView: View {
     @ViewBuilder
     private var toast: some View {
         if let notice = ui.notice {
-            Label(notice, systemImage: "info.circle.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .dealGlass(tint: Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .padding(.bottom, 200)
-                .padding(.horizontal, 20)
-                .transition(.opacity)
-                .onTapGesture { ui.notice = nil }
-                .task(id: notice) {
-                    AccessibilityNotification.Announcement(notice).post()
-                    try? await Task.sleep(for: .seconds(3.5))
-                    ui.notice = nil
-                }
-                .accessibilityIdentifier("table.notice")
+            // The sideways circuit table anchors its own notice to the hand.
+            if !(isLandscape(tableSize) && circuitPlay) {
+                TableNotice(notice: notice, ui: ui)
+                    .padding(.bottom, 200)
+            }
         } else if session.prompt?.kind != .payment, let message = session.errorMessage {
             Text(message)
                 .font(.subheadline.weight(.semibold))

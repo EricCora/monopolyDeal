@@ -190,6 +190,8 @@ enum ClubFixture {
 
     static func replay() -> (GameState, GameLog) {
         if let name = chooserCase { return chooser(name) }
+
+        if let name = TableLaneFixture.name { return TableLaneFixture.make(name) }
         if let name = spotlightCase { return spotlightScenario(name) }
         if let name = counterCase { return counterWindow(name) }
         if let seats = slySeats { return slyDeal(players: seats) }

@@ -68,6 +68,8 @@ struct HandFan: View {
     var ui: TableUI
     var cardWidth: CGFloat
     var space: Namespace.ID
+    /// Set on the circuit table, which flies cards itself.
+    @Environment(\.cardTravel) private var travel
 
     var animatesDeal = true
     /// Keep the arc bounded in the shorter landscape layout.
@@ -92,6 +94,7 @@ struct HandFan: View {
     private static let moveTolerance: CGFloat = 12
     private static let focusScale: CGFloat = 1.5
 
+    private var shakes: Bool { !reduceMotion && !app.preferences.reducedEffects }
     private var allCards: [String] { session.viewer?.hand ?? [] }
     private var cards: [String] { dealtCount.map { Array(allCards.prefix($0)) } ?? allCards }
     private var sideMargin: CGFloat { isFanned ? 6 : 17 }
@@ -296,10 +299,22 @@ struct HandFan: View {
                     + (isFocused ? -18 : (isFanned ? -6 : restingDrop))
             )
             .modifier(ShakeEffect(animatableData: ui.shakeCardId == cardId ? ui.shakeToken : 0))
+            // The token changes outside any animation, so the shake brings its own.
+            .animation(ui.shakeCardId == cardId && shakes ? .linear(duration: 0.3) : nil, value: ui.shakeToken)
+            .overlay {
+                if ui.shakeCardId == cardId && ui.notice != nil && !shakes {
+                    RoundedRectangle(cornerRadius: cardWidth * 0.09, style: .continuous)
+                        .strokeBorder(Palette.gold, lineWidth: 3)
+                }
+            }
+            // Waits, out of sight with its outlines, for the travelling copy (an Undo).
+            .opacity(travel?.hides(cardId, in: session.game) == true ? 0.001 : 1)
+            .travelSpot("card:\(cardId)", in: travel)
             .zIndex(isFocused ? 200 : (isDragging || selected ? 100 : Double(index)))
             .transition(.asymmetric(
-                insertion: .offset(x: 120, y: -360).combined(with: .scale(scale: 0.4)).combined(with: .opacity),
-                removal: .opacity
+                insertion: travel?.hides(cardId, in: session.game) == true
+                    ? .identity : .offset(x: 120, y: -360).combined(with: .scale(scale: 0.4)).combined(with: .opacity),
+                removal: travel == nil ? .opacity : .identity
             ))
             .animation(.snappy(duration: 0.28), value: selected)
             .accessibilityElement(children: .combine)

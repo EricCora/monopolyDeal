@@ -8,6 +8,9 @@ struct CardFeedbackCue: Identifiable {
     var kind: Kind
     var title: String
     var detail: String
+    /// The set that was just completed, so its tile can glow.
+    var ownerId: PlayerId?
+    var color: PropertyColor?
 
     struct Stamp: Equatable {
         var createdAt: Double
@@ -45,7 +48,7 @@ struct CardFeedbackCue: Identifiable {
             }
             if let color = stolenColor(in: receiver), stolenColor(in: giver) != nil,
                stolenColor(in: giverAfter) == nil, stolenColor(in: receiverBefore) == nil {
-                return CardFeedbackCue(id: id, kind: .transfer, title: "\(color.label) set stolen", detail: "\(giver.name) → \(receiver.name)")
+                return CardFeedbackCue(id: id, kind: .transfer, title: "\(color.label) set stolen", detail: "\(giver.name) → \(receiver.name)", ownerId: receiver.id, color: color)
             }
         }
         let needed = Engine.ruleset(after).winCompleteSets
@@ -61,7 +64,8 @@ struct CardFeedbackCue: Identifiable {
             guard now.count > old.count, let color = now.first(where: { !old.contains($0) }) else { continue }
             return CardFeedbackCue(
                 id: id, kind: .complete, title: "\(color.label) set complete",
-                detail: "\(player.name) · \(now.count) of \(needed) sets"
+                detail: "\(player.name) · \(now.count) of \(needed) sets",
+                ownerId: player.id, color: color
             )
         }
         return nil

@@ -3500,3 +3500,22 @@
     padding-top: 4px;
   }
 }
+
+/* One nudge when the last play is spent. */
+.action-bar .primary-button.is-end-turn-ready { animation: end-turn-ready 440ms ease-out 1; }
+@keyframes end-turn-ready { 50% { scale: 1.04; } }
+@media (prefers-reduced-motion: reduce) {
+  .action-bar .primary-button.is-end-turn-ready { animation: none; }
+}
+
+/* A refused card is outlined instead of shaken when motion is reduced. */
+.hand-fan-card-inner.is-blocked { outline: 3px solid var(--caution, #f8dc93); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .hand-fan-card-inner.is-shaking { outline: 3px solid var(--caution, #f8dc93); outline-offset: 2px; }
+}
+.table-notice { animation: notice-in 200ms ease-out; }
+@keyframes notice-in { from { opacity: 0; } }
+
+/* Small table controls reach 44 px. */
+.sheet-close { width: 44px; height: 44px; }
+.table-menu button { min-height: 44px; }

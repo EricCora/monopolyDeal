@@ -19,8 +19,11 @@ import { playRestriction } from '../../engine/playRestriction';
 import { getRentAmount } from '../../engine/core';
 import { CENTRE, PILE_GAP, VIEWER_AREA, VIEWER_PILL, pileGrid, tableFrame, tableSeats, type Point } from '../table/seatLayout';
 import { CardFlights } from '../components/CardFlights';
+import { cardPlaces } from '../table/cardPlaces';
 import { TableScoreboard } from '../table/TableScoreboard';
 import { releaseExperience } from '../releaseExperience';
+import { noticeBottom } from '../table/noticePlacement';
+import { dockHeadline, headerDiscardText } from '../table/turnCopy';
 import { resolveCardFeedback, type CardFeedback } from '../table/cardFeedback';
 import { resolveSpotlight } from '../table/spotlight';
 import '../table/cardFeedback.css';
@@ -1107,7 +1110,7 @@ export function GameTableScreen({
     }
     if (prompt.kind === 'discard') {
       const count = Math.max((viewer?.hand.length ?? 0) - maxHandAtEndTurn, 0);
-      return `Discard ${count} card${count === 1 ? '' : 's'} before you can finish.`;
+      return headerDiscardText({ toDiscard: count, endingTurn: Boolean(game.turn.endingTurn) }, landscape);
     }
     if (prompt.kind === 'debt') return landscape ? 'Repay your debt' : 'Repay your debt: tap a card from your hand.';
     if (landscape && prompt.kind === 'payment') return 'Choose payment';
@@ -1138,6 +1141,9 @@ export function GameTableScreen({
   const drawAction = isViewersPrompt ? legalActions.find((item) => item.action.type === 'draw_cards') : undefined;
   const passAction = isViewersPrompt ? legalActions.find((item) => item.action.type === 'pass_turn') : undefined;
   const handOverLimit = Math.max((viewer?.hand.length ?? 0) - maxHandAtEndTurn, 0);
+  const needsHeadline = isViewersPrompt && (prompt.kind === 'main' || prompt.kind === 'discard')
+    ? dockHeadline({ playsLeft: playsRemaining, toDiscard: prompt.kind === 'discard' ? handOverLimit : 0, endingTurn: Boolean(game.turn.endingTurn) })
+    : null;
   const showUndo = turnSnapshotsCount > 0 && isViewersPrompt && (prompt.kind === 'main' || prompt.kind === 'discard' || prompt.kind === 'draw');
 
   const closeInspectors = () => {
@@ -1700,7 +1706,7 @@ export function GameTableScreen({
         </section>
       ) : null}
 
-      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled={!reducedMotion} duration={flightDuration}>
+      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled crossFade={reducedMotion} duration={flightDuration} places={cardPlaces(game)}>
         <button
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}
@@ -1739,7 +1745,7 @@ export function GameTableScreen({
               {club && <div className="club-turn-copy">
                 <small>{dailyGoalText ?? turnSubtitle}</small>
                 <strong>{armedRentMultiplier ? `Next rent ×${armedRentMultiplier}`
-                  : drawAction ? 'Your draw' : passAction && playsRemaining > 0 ? 'Choose a card' : statusText}</strong>
+                  : drawAction ? 'Your draw' : needsHeadline ?? (passAction ? 'Choose a card' : statusText)}</strong>
                 {rentModifierText && <span>{rentModifierText}</span>}
               </div>}
               {replayBar ? (landscape ? null : replayBar(() => setLogOpen(true))) : (<>
@@ -1759,7 +1765,7 @@ export function GameTableScreen({
               ) : passAction ? (
                 <button
                   type="button"
-                  className={`primary-button ${playsRemaining === 0 ? 'is-accent' : 'is-quiet'}`}
+                  className={`primary-button ${playsRemaining === 0 ? 'is-accent' : 'is-quiet'}${playsRemaining === 0 && !reducedMotion ? ' is-end-turn-ready' : ''}`}
                   aria-label={passAction.label}
                   onClick={() => onRunAction(passAction.action, passAction)}
                   disabled={inputBlocked}
@@ -1849,7 +1855,8 @@ export function GameTableScreen({
       ) : null}
 
       {notice ? (
-        <button type="button" className="table-notice glass-panel" onClick={() => setNotice(null)} role="status">
+        <button type="button" className="table-notice glass-panel" onClick={() => setNotice(null)} role="status"
+          style={{ bottom: noticeBottom(document.querySelector('.game-table-screen .hand-fan')?.getBoundingClientRect(), window.innerHeight) }}>
           <Icon name="info" /> {notice}
         </button>
       ) : null}
