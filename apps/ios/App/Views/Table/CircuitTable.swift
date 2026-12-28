@@ -386,7 +386,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             .shadow(color: cream, radius: 0, y: 2)
             .shadow(color: ink.opacity(0.28), radius: 1, y: 4)
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.gold, lineWidth: 3).opacity(glowing ? 1 : 0))
-            .shadow(color: Palette.gold.opacity(glowing ? 0.95 : 0), radius: 7)
+            .shadow(color: Palette.gold.opacity(glowing ? 0.95 : 0), radius: 4)
         }
         .accessibilityValue(glowing ? "Just completed" : "")
         .rentSourceOutline(TableRentFlow.pending(game.pending)?.isSource(player, lane.board, session.variant) == true)
