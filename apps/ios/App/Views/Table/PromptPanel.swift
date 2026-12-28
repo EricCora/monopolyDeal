@@ -796,9 +796,12 @@ struct CancelRentButton: View {
     var session: any TableSession
 
     var body: some View {
-        Button("Cancel") { session.undo() }
-            .font(.headline.weight(.semibold))
-            .frame(minWidth: 88, minHeight: 44)
+        // Sized inside the label: a frame around the button leaves what can be tapped as small as before.
+        Button { session.undo() } label: {
+            Text("Cancel")
+                .font(.headline.weight(.semibold))
+                .frame(minWidth: 64, minHeight: 32)
+        }
             .buttonStyle(.glass)
             .accessibilityLabel("Cancel rent")
             .accessibilityIdentifier("action.cancelRent")
