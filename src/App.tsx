@@ -319,6 +319,7 @@ function App() {
   const clockRef = useRef<LocalClock | null>(null);
   const clockCarryRef = useRef<{ playerId: string; remainingMs: number } | null>(null);
   const [dealing, setDealing] = useState(false);
+  const [dealtGameId, setDealtGameId] = useState<number | null>(null);
   const [newUnlocks, setNewUnlocks] = useState<string[]>([]);
   const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; source?: MatchRecordV1; resumeIndex?: number; review?: boolean } | null>(null);
   const replayLogRef = useRef<GameReplayLog | null>(null);
@@ -1256,6 +1257,7 @@ function App() {
     setSavedSlots(loadSavedGames().slots);
     setLocalMatchMode(matchMode);
     if (target.fresh && nextGame === target.gameState) {
+      setDealtGameId(nextGame.createdAt);
       setUiPreferences(prev => ({ ...prev, gamePaused: false, pausedGameId: null }));
       setRecentAchievementUnlocks([]);
       setNewUnlocks([]);
@@ -1834,7 +1836,7 @@ function App() {
   const clockStopped = isPaused || dealing || screen !== 'game';
 
   // A new game's clock waits for the opening deal to land.
-  const dealingGameId = game && game.history.length === 0 ? game.createdAt : null;
+  const dealingGameId = game && game.history.length === 0 && game.createdAt === dealtGameId ? game.createdAt : null;
   const openingCards = game?.players[0]?.hand.length ?? 0;
   useEffect(() => {
     if (dealingGameId == null || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;

@@ -129,11 +129,11 @@ export function switchGame(target: GameTarget, discard = false) {
     throw new Error('changed_slot');
   }
   let insert: SavedGameSlotV1 | null = null;
-  if (!discard && !target.resume && current && worthKeeping(current.gameState)
-    && !slots.some(slot => slot.id !== exchangeId && sameState(slot.gameState, current.gameState))) {
+  if (!discard && !target.resume && current && worthKeeping(current.gameState)) {
     if (!exchangeId && slots.length >= MAX_SAVED_GAME_SLOTS) return null;
     const now = Date.now();
-    insert = {
+    const saved = slots.some(slot => slot.id !== exchangeId && sameState(slot.gameState, current.gameState));
+    insert = saved ? null : {
       id: exchangeId ?? 'switch-' + now, name: autoSlotName(current.gameState), createdAt: now, updatedAt: now,
       gameState: current.gameState, matchMode: current.matchMode,
       match: loadLocalMatch(current.gameState.createdAt), log: loadActiveReplay(current.gameState), parked: true,

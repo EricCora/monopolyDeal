@@ -9,7 +9,7 @@ public enum FirstGameTip: String, CaseIterable, Sendable {
         case .draw: "Start every turn by drawing 2 cards. Three full sets of different colors win."
         case .play: "You have 3 plays. Tap a card to see its choices: bank it as money, lay it as property, or use it."
         case .end: "End your turn when you are done. Unused plays are lost, and you keep at most 7 cards."
-        case .charged: "A rival played on you. Read what is at stake. Just Say No stops it; otherwise you choose what to give."
+        case .charged: "A rival played on you. Read what is at stake. Just Say No stops it. If you owe money, you choose what to pay with."
         }
     }
 

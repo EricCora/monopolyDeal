@@ -925,7 +925,11 @@ final class GameplayUITests: XCTestCase {
 /// On iPhone the table turns sideways just after it opens. A tap sent while it turns lands
 /// where the button was, so wait for the landscape table before touching anything.
 func waitForPhoneTableToTurn(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-    guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+    guard UIDevice.current.userInterfaceIdiom == .phone else {
+        // The iPad table doesn't turn, but it still has to appear.
+        _ = app.descendants(matching: .any)["table.hand"].waitForExistence(timeout: 10)
+        return
+    }
     let opponents = app.descendants(matching: .any)["table.opponents"]
     XCTAssertTrue(opponents.waitForExistence(timeout: 10), "The iPhone table should turn sideways", file: file, line: line)
     let draw = app.buttons["action.draw"]

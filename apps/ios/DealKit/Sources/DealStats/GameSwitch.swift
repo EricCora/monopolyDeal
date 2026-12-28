@@ -24,11 +24,11 @@ extension DealStore {
         if let slot, !slots.contains(slot) { throw CocoaError(.fileReadUnknown) }
         let now = floor(Date.now.timeIntervalSince1970 * 1000)
         var insert: SavedSlot?
-        if !discard, let current = loadActiveGame(), worthKeeping(current.gameState),
-           !slots.contains(where: { $0.id != slot?.id && $0.gameState == current.gameState }) {
+        if !discard, let current = loadActiveGame(), worthKeeping(current.gameState) {
             guard slot != nil || slots.count < Self.maxSavedSlots else { throw SaveError.slotsFull }
             let state = current.gameState
-            insert = SavedSlot(id: slot?.id ?? UUID().uuidString, name: name(state), createdAt: now,
+            let saved = slots.contains { $0.id != slot?.id && $0.gameState == state }
+            insert = saved ? nil : SavedSlot(id: slot?.id ?? UUID().uuidString, name: name(state), createdAt: now,
                                updatedAt: now, gameState: state, matchMode: current.matchMode,
                                log: activeReplay(for: state), options: matchOptions(for: state), parked: true)
         }

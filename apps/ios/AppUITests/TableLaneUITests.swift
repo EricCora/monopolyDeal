@@ -13,7 +13,6 @@ final class TableLaneUITests: XCTestCase {
     override func tearDown() { app.terminate() }
 
     private func open(_ tableCase: String, _ extra: [String] = []) throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         app.terminate()
         app.launchArguments = [
             "-seed", "11", "-clubTablePreview", "-tableCase", tableCase, "-botDelayMs", "400",
@@ -46,6 +45,7 @@ final class TableLaneUITests: XCTestCase {
     private let smallPhone = ["-tableFrame", "750x382"]
 
     func testEveryOwnSetStaysReadableOnAnIPhoneOf874By402Points() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         for (colors, players, extra) in [(6, 2, []), (8, 5, []), (10, 2, []), (10, 5, large)] {
             let name = "sets-\(colors)-\(players)"
@@ -71,6 +71,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testAShorterTableScrollsOneRowOfSets() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try open("sets-10-2", ["-tableFrame", "750x340"])
         shot("own-sets-short-start")
         let all = deeds.allElementsBoundByIndex
@@ -85,6 +86,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testTheDockCountsPlaysAndCardsStillToDiscard() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try open("noplays")
         shot("dock-no-plays")
         XCTAssertTrue(app.staticTexts["No plays left"].firstMatch.exists)
@@ -109,6 +111,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testABlockedCardsMessageSitsBesideTheHand() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try open("noplays")
         element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         let notice = element("table.notice")
@@ -120,6 +123,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testCompletingASetLightsItsTileAndLeavesTheHeaderClear() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try open("complete")
         element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         XCTAssertTrue(element("table.cardFeedback").waitForExistence(timeout: 4))
@@ -144,6 +148,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testSmallTableControlsAreAtLeast44Points() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try open("sets-6-2")
         deeds.firstMatch.tap()
         let back = app.buttons["Back to table"]
@@ -153,6 +158,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testAPlayedCardTravelsAndUndoBringsItBack() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         // Slowed so the copy can be measured on its way.
         try open("lastplay", ["-travelSeconds", "8"])
         let travelling = element("table.travel")
@@ -179,6 +185,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testAPaymentFliesEachCard() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try open("collect", ["-travelSeconds", "4"])
         element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         // The first choice banks the card; the charge is the second.
@@ -218,6 +225,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testRapidPlaysUndoAndBackgroundingMidFlightLoseNoCard() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try open("rapid", ["-travelSeconds", "4"])
         // Two plays while the first is still in the air.
         tapCard(0)
@@ -250,6 +258,7 @@ final class TableLaneUITests: XCTestCase {
     }
 
     func testRealSpeedAndReducedEffectsTravelLeaveEveryCardInPlace() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         for reduced in ["NO", "YES"] {
             try open("rapid", ["-reducedEffects", reduced])
             Thread.sleep(forTimeInterval: 1)
