@@ -80,6 +80,15 @@ final class RivalSetsTests: XCTestCase {
         XCTAssertEqual(marks(game, ["wild_brown_light_blue#1"]), ["wild_brown_light_blue#1"])
     }
 
+    func testStillWorksOnAnOnlineTableWhereHandsAreHidden() {
+        for variant in [GameVariant.classic, .no_mercy] {
+            var game = owing([.brown: ["brown_1#1"]], [.brown: ["brown_1#2"]], variant: variant)
+            for seat in game.players.indices { game.players[seat].hand = game.players[seat].hand.map { _ in "__hidden__" } }
+            game.drawPile = game.drawPile.map { _ in "__hidden__" }
+            XCTAssertEqual(marks(game, ["brown_1#2"]), ["brown_1#2"])
+        }
+    }
+
     func testWorksUnderNoMercy() {
         let game = owing([.brown: ["brown_1#1"]], [.brown: ["brown_1#2"]], variant: .no_mercy)
         XCTAssertEqual(marks(game, ["money_1#1", "brown_1#2"]), ["brown_1#2"])

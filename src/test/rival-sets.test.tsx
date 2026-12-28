@@ -70,6 +70,13 @@ describe('what a payment would hand the rival', () => {
     expect(marks(game, ['wild_brown_light_blue#1'])).toEqual(['wild_brown_light_blue#1']);
   });
 
+  it.each(['classic', 'no_mercy'] as const)('still works on an online %s table, where hands are hidden', (variant) => {
+    const game = owing({ brown: ['brown_1#1'] }, { brown: ['brown_1#2'] }, variant);
+    game.players.forEach((player) => { player.hand = player.hand.map(() => '__hidden__'); });
+    game.drawPile = game.drawPile.map(() => '__hidden__');
+    expect(marks(game, ['brown_1#2'])).toEqual(['brown_1#2']);
+  });
+
   it('works under No Mercy, debt and all', () => {
     const game = owing({ brown: ['brown_1#1'] }, { brown: ['brown_1#2'] }, 'no_mercy');
     expect(marks(game, ['money_1#1', 'brown_1#2'])).toEqual(['brown_1#2']);
