@@ -655,6 +655,54 @@ final class GameplayUITests: XCTestCase {
         }
     }
 
+    func testSpotlightAttributionAndSizing() throws {
+        func open(_ scenario: String, reduced: Bool = false) {
+            app.terminate()
+            app.launchArguments = [
+                "-seed", "11", "-clubTablePreview", "-spotlightCase", scenario,
+                "-botDelayMs", "5000", "-reducedEffects", reduced ? "YES" : "NO",
+                "-storeDirectory", "uitest-\(UUID().uuidString)",
+            ]
+            app.launch()
+            waitForPhoneTableToTurn(app)
+        }
+
+        for scenario in ["human-discard", "bot-discard"] {
+            open(scenario)
+            if scenario == "human-discard" {
+                let card = app.descendants(matching: .any)["hand.7"]
+                XCTAssertTrue(card.waitForExistence(timeout: 15))
+                card.tap()
+                let discard = app.buttons["chooser.0"]
+                XCTAssertTrue(discard.waitForExistence(timeout: 5))
+                discard.tap()
+            }
+            let pile = app.buttons.matching(NSPredicate(format: "identifier == 'table.discards' AND label CONTAINS '1 card'")).firstMatch
+            XCTAssertTrue(pile.waitForExistence(timeout: 10), scenario)
+            shot("spotlight-\(scenario)")
+            XCTAssertFalse(app.descendants(matching: .any)["table.spotlight"].exists, scenario)
+        }
+
+        for reduced in [false, true] {
+            open("bot-play", reduced: reduced)
+            let header = app.buttons["table.status"].frame
+            let hand = app.descendants(matching: .any)["table.hand"].frame
+            let spotlight = app.descendants(matching: .any)["table.spotlight"]
+            XCTAssertTrue(spotlight.waitForExistence(timeout: 10), "Bot Pass Go should announce")
+            let snapshot = try spotlight.snapshot()
+            shot(reduced ? "spotlight-bot-play-reduced" : "spotlight-bot-play")
+            XCTAssertTrue(snapshot.label.contains("Ada played"), snapshot.label)
+            XCTAssertGreaterThanOrEqual(snapshot.frame.minY, header.maxY - 2)
+            XCTAssertLessThanOrEqual(snapshot.frame.maxY, hand.minY + 2)
+            if reduced {
+                XCTAssertLessThanOrEqual(snapshot.frame.height, 60)
+                XCTAssertTrue(snapshot.label.contains("Pass Go"))
+            } else {
+                XCTAssertGreaterThan(snapshot.frame.height, 60)
+            }
+        }
+    }
+
     private func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name

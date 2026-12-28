@@ -104,7 +104,35 @@ enum ClubFixture {
         return (game, GameLog(initial: game))
     }
 
+    private static var spotlightCase: String? { UserDefaults.standard.string(forKey: "spotlightCase") }
+
+    private static func spotlightScenario(_ name: String) -> (GameState, GameLog) {
+        let seats = [
+            PlayerConfig(id: "p1", name: "You", controller: .human),
+            PlayerConfig(id: "p2", name: "Ada", controller: .bot),
+        ]
+        var game = Engine.createGame(GameConfig(players: seats, seed: 11))
+        game.turnCount = 5
+        game.turn = .actionWindow
+        game.currentPlayerIndex = name == "human-discard" ? 0 : 1
+        let pool = game.players.flatMap(\.hand) + game.drawPile
+        game.players[1 - game.currentPlayerIndex].hand = ["money_3#1", "money_4#1", "orange_1#1"]
+        if name.hasSuffix("-discard") {
+            game.turn.endingTurn = true
+            // The bot discards its cheapest card. Only Double Rent is worth $1.
+            game.players[game.currentPlayerIndex].hand = [
+                "money_2#1", "money_2#2", "money_2#3", "money_2#4", "money_2#5", "money_3#2", "money_3#3", "double_rent#1"
+            ]
+        } else {
+            game.players[1].hand = ["pass_go#1"]
+        }
+        let held = Set(game.players.flatMap(\.hand))
+        game.drawPile = pool.filter { !held.contains($0) }
+        return (game, GameLog(initial: game))
+    }
+
     static func replay() -> (GameState, GameLog) {
+        if let name = spotlightCase { return spotlightScenario(name) }
         if let name = counterCase { return counterWindow(name) }
         if let seats = slySeats { return slyDeal(players: seats) }
         // Five-seat Classic. Replay legal picks from the web seed-11 trace, not a manufactured board.
