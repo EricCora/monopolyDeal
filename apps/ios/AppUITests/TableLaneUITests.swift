@@ -181,7 +181,8 @@ final class TableLaneUITests: XCTestCase {
     func testAPaymentFliesEachCard() throws {
         try open("collect", ["-travelSeconds", "4"])
         element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
-        let charge = app.buttons["chooser.0"]
+        // The first choice banks the card; the charge is the second.
+        let charge = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Use on'")).firstMatch
         XCTAssertTrue(charge.waitForExistence(timeout: 5))
         charge.tap()
         let travelling = app.descendants(matching: .any).matching(identifier: "table.travel")
