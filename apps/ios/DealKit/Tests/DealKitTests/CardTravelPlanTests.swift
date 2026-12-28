@@ -29,9 +29,9 @@ import Testing
             $0.players[0].hand = ["brown_1#1"]
             $0.players[0].bank = ["money_1#1"]
         }
-        let play = CardTravelPlan.moves(before: before, after: after)
+        let play = CardTravelPlan.moves(before: before, after: after, viewer: "p1")
         #expect(play == [CardMove(cardId: "money_1#1", from: .hand("p1"), to: .bank("p1"))])
-        let undone = CardTravelPlan.moves(before: after, after: before)
+        let undone = CardTravelPlan.moves(before: after, after: before, viewer: "p1")
         #expect(undone == [CardMove(cardId: "money_1#1", from: .bank("p1"), to: .hand("p1"))])
     }
 
@@ -41,28 +41,28 @@ import Testing
             $0.players[0].bank = $0.players[1].bank
             $0.players[1].bank = []
         }
-        let moves = CardTravelPlan.moves(before: before, after: after)
+        let moves = CardTravelPlan.moves(before: before, after: after, viewer: "p1")
         #expect(moves.map(\.delay) == [0, 0.08, 0.16])
         #expect(moves.allSatisfy { $0.from == .bank("p2") && $0.to == .bank("p1") })
     }
 
     @Test func drawsReshufflesAndAnUnchangedStateStayPut() {
         let before = table()
-        #expect(CardTravelPlan.moves(before: before, after: before).isEmpty)
+        #expect(CardTravelPlan.moves(before: before, after: before, viewer: "p1").isEmpty)
         let drawn = next(before) {
             $0.players[0].hand += [$0.drawPile.removeFirst()]
         }
-        #expect(CardTravelPlan.moves(before: before, after: drawn).isEmpty)
+        #expect(CardTravelPlan.moves(before: before, after: drawn, viewer: "p1").isEmpty)
         var newGame = drawn
         newGame.createdAt += 1
-        #expect(CardTravelPlan.moves(before: before, after: newGame).isEmpty)
+        #expect(CardTravelPlan.moves(before: before, after: newGame, viewer: "p1").isEmpty)
     }
 
     @Test func aCardNobodyCouldSeeComesFromItsOwnersHand() {
         var before = table()
         before.players[1].hand = []
         let after = next(before) { $0.players[1].bank.append("money_5#1") }
-        #expect(CardTravelPlan.moves(before: before, after: after)
+        #expect(CardTravelPlan.moves(before: before, after: after, viewer: "p1")
             == [CardMove(cardId: "money_5#1", from: .hand("p2"), to: .bank("p2"))])
     }
 }

@@ -34,7 +34,7 @@ import SwiftUI
         let stamp = CardFeedbackCue.Stamp(game)
         guard stamp != CardFeedbackCue.Stamp(seen) else { return [] }
         if let cache, cache.stamp == stamp { return cache.moves }
-        let moves = CardTravelPlan.moves(before: seen, after: game)
+        let moves = CardTravelPlan.moves(before: seen, after: game, viewer: seen.players[0].id)
         cache = (stamp, moves)
         return moves
     }

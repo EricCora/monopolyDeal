@@ -38,7 +38,7 @@ public enum CardTravelPlan {
     /// A bigger change than this snaps the rest into place.
     public static let limit = 12
 
-    public static func moves(before: GameState, after: GameState) -> [CardMove] {
+    public static func moves(before: GameState, after: GameState, viewer: PlayerId) -> [CardMove] {
         guard before.createdAt == after.createdAt,
               before.updatedAt != after.updatedAt || before.history.count != after.history.count
         else { return [] }
@@ -64,6 +64,17 @@ public enum CardTravelPlan {
             moves.append(move)
         }
         return Array(moves.prefix(limit))
+    }
+
+    /// The name under which the table remembers where a place was laid out. Rivals are
+    /// only ever seen as their seat.
+    public static func spot(_ place: CardPlace, cardId: String, in game: GameState, viewer: PlayerId) -> String {
+        switch place {
+        case .discard: "discard"
+        case .hand(let id): id == viewer ? "card:\(cardId)" : "seat:\(id)"
+        case .bank(let id): id == viewer ? "bank:\(id)" : "seat:\(id)"
+        case .set(let id, let color): id == viewer ? "set:\(id):\(color.rawValue)" : "seat:\(id)"
+        }
     }
 
     private static func places(_ game: GameState) -> [String: CardPlace] {
