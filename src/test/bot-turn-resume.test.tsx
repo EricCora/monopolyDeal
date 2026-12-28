@@ -30,6 +30,24 @@ describe('the bot after a pause', () => {
     vi.useRealTimers();
   });
 
+  it('does not let a human undo an automated speed draw', () => {
+    const start = createGame({ seed: 7, players: [
+      { id: 'p1', name: 'Ann', controller: 'human' },
+      { id: 'p2', name: 'House Bot', controller: 'bot', botDifficulty: 'easy' },
+    ] });
+    saveActiveGame(start, 'practice');
+    localStorage.setItem('monopolyDeal.localMatch.v1', JSON.stringify({
+      gameCreatedAt: start.createdAt, speed: true, speedSeconds: 15,
+    }));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('button', { name: /draw cards/i })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(15000); });
+    expect(screen.getByRole('button', { name: /pass turn/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Undo Last Play')).toBeNull();
+    expect(screen.queryByLabelText('Reset Turn Plays')).toBeNull();
+  });
+
   it('still takes its turn when the game is paused and resumed while it is thinking', () => {
     const start = gameOnBotsTurn();
     saveActiveGame(start, 'practice');

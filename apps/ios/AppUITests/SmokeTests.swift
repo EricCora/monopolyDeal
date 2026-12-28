@@ -66,6 +66,36 @@ final class GameplayUITests: XCTestCase {
         waitForPhoneTableToTurn(app)
     }
 
+    func testUndoTargetAndBotTurn() {
+        app.launchArguments = ["-seed", "11", "-botDelayMs", "3000", "-storeDirectory", "uitest-\(UUID().uuidString)"]
+        app.launch()
+        startPractice("Classic, Easy")
+        let draw = app.buttons["action.draw"]
+        draw.tap()
+        let undo = app.buttons["action.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        let pass = app.buttons["action.pass"]
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "undo-dock"
+        shot.lifetime = .keepAlways
+        add(shot)
+        for button in [undo, app.buttons["action.reset"]] {
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(pass.frame.minY - button.frame.maxY, 10)
+        }
+        undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: 15)).tap()
+        XCTAssertTrue(draw.waitForExistence(timeout: 2))
+        draw.tap()
+        pass.tap()
+        // After the bot draws, its next decision is still three seconds away.
+        sleep(4)
+        for id in ["action.undo", "action.reset", "action.coach"] {
+            XCTAssertFalse(app.buttons[id].exists)
+        }
+    }
+
     /// On the sideways iPhone table the hand runs off the bottom edge, but only the rules
     /// line under each card's name may go, so the names stay readable.
     func testHandCardNamesStayOnScreen() throws {
