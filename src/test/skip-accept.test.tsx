@@ -52,7 +52,7 @@ describe('when Accept is skipped', () => {
 });
 
 const accept = () => screen.queryByRole('button', { name: /^Accept/ });
-const history = () => loadActiveGame()?.history.filter((event) => event.type === 'counter').length;
+const history = () => loadActiveGame()?.gameState.history.filter((event) => event.type === 'counter').length;
 
 describe('the skipped Accept at the table', () => {
   it('shows what happened, then accepts once', () => {
@@ -61,9 +61,10 @@ describe('the skipped Accept at the table', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
     expect(accept()).not.toBeInTheDocument();
-    expect(screen.getByText('House Bot played Sly Deal on you.')).toBeInTheDocument();
+    expect(document.querySelector('.skip-notice')).toHaveTextContent('House Bot played Sly Deal on you.');
     expect(history()).toBe(0);
     act(() => { vi.advanceTimersByTime(900); });
+    act(() => { vi.advanceTimersByTime(250); }); // the autosave
     expect(history()).toBe(1);
     act(() => { vi.advanceTimersByTime(2000); });
     expect(history()).toBe(1);
@@ -73,7 +74,7 @@ describe('the skipped Accept at the table', () => {
     saveActiveGame(attacked({ third: true }), 'practice');
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
-    const reveal = screen.queryByRole('button', { name: /reveal|ready|show/i });
+    const reveal = screen.queryByRole('button', { name: /reveal turn/i });
     if (reveal) fireEvent.click(reveal);
     expect(accept()).toBeInTheDocument();
   });

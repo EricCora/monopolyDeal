@@ -47,6 +47,7 @@ import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
 import { canCancelPick, lossLine, selectionHeadline } from '../table/promptCopy';
 import { latestLine } from '../table/gameLog';
+import { useAutoAccept } from '../table/autoAccept';
 import { cardCount, sayAs, youName } from '../table/wording';
 import { doubleRentBreakdown, isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
 import '../table/rentFlow.css';
@@ -1136,6 +1137,10 @@ export function GameTableScreen({
       }
     : null;
 
+  const skip = useAutoAccept({
+    game, viewerId: viewer?.id, legalActions, onRun: onRunAction,
+    enabled: isViewersPrompt && !inputBlocked && !replayBar && !school,
+  });
   const drawAction = isViewersPrompt ? legalActions.find((item) => item.action.type === 'draw_cards') : undefined;
   const passAction = isViewersPrompt ? legalActions.find((item) => item.action.type === 'pass_turn') : undefined;
   const handOverLimit = Math.max((viewer?.hand.length ?? 0) - maxHandAtEndTurn, 0);
@@ -1826,7 +1831,7 @@ export function GameTableScreen({
       </CardFlights>
 
       {school?.result}
-      {viewer && isViewersPrompt && !isPaused && !replayBar && !rentPayers && !school?.result ? (
+      {viewer && isViewersPrompt && !isPaused && !replayBar && !rentPayers && !school?.result && !skip.skipping ? (
         <PromptPanel
           game={game}
           prompt={prompt}
@@ -1852,6 +1857,8 @@ export function GameTableScreen({
           onCancelPick={canCancelPick(game.pending, turnSnapshotsCount > 0) ? onUndoLastPlay : undefined}
         />
       ) : null}
+
+      {skip.notice ? <p className="table-notice skip-notice glass-panel" role="status"><Icon name="info" /> {skip.notice}</p> : null}
 
       {notice ? (
         <button type="button" className="table-notice glass-panel" onClick={() => setNotice(null)} role="status">
