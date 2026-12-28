@@ -1,4 +1,5 @@
 import { ChristmasScene } from '../christmas/ChristmasScene';
+import { dailyGoalLine } from '../../stats/dailyStatus';
 import { reactionEmoji } from '../reactions';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { formatPropertyColor, getCardDefinition, getCardDisplayName, getSetSize, type GameVariant, type PropertyColor } from '../../cards/catalog';
@@ -801,7 +802,7 @@ export function GameTableScreen({
     }
     return { title: 'Main Step Active', detail: `${activePlayerName} can make ${playsRemaining} more ${playsRemaining === 1 ? 'play' : 'plays'} this turn.`, tone: 'info' };
   }, [disconnectCountdownText, activePlayerName, discardOverLimitCount, game.players, isPaused, mainPhaseExhausted, maxPlaysPerTurn, over.done, pauseReasonText, pendingPayment, playsRemaining, prompt.kind, winnerName]);
-  const dailyGoalText = dailyGoal === undefined ? null : `Daily goal: win by turn ${dailyGoal}`;
+  const dailyGoalText = dailyGoal === undefined ? null : dailyGoalLine(dailyGoal, game.turnCount);
   const matchModeLabel = isRetry ? 'Retry Practice' : isTurnBased ? 'Turn-by-turn' : getMatchModeDefinition(matchMode).tableKicker;
   const leaveLabel = isRetry ? 'Back to Replay' : 'Back to Menu';
   const shieldPlayerName = game.players.find((player) => player.id === prompt.playerId)?.name ?? prompt.playerId;

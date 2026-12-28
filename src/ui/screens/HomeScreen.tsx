@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { GameVariant } from '../../cards/catalog';
 import type { BotDifficulty } from '../../engine/types';
+import { triedToday } from '../../stats/dailyStatus';
 import type { HomePanelModel } from '../../stats/homePanel';
 import { Icon, type IconName } from '../components/icons';
 import { DEFAULT_TABLE_STYLE, getMatchModeDefinition, HOME_PRIMARY_MATCH_MODES, TABLE_STYLE_OPTIONS, type TableStylePreset } from '../experience';
@@ -12,6 +13,7 @@ interface HomeScreenProps {
   error: string | null;
   showDailyChallenge: boolean;
   dailyChallenge: {
+    day?: string;
     targetTurns: number;
     completed: boolean;
     attempts: number;
@@ -107,14 +109,15 @@ export function HomeScreen({
   const completedDailyDetail = dailyChallenge.bestWinTurnCount == null
     ? 'Goal completed today'
     : `Beaten in ${dailyChallenge.bestWinTurnCount} turns`;
+  const tried = triedToday(dailyChallenge);
   const dailyDetail = dailyChallenge.completed
     ? `${completedDailyDetail}.`
-    : `Today's deal: win within ${dailyChallenge.targetTurns} turns.${dailyChallenge.bestWinTurnCount == null ? '' : ` Best win: ${dailyChallenge.bestWinTurnCount} turns.`}`;
+    : `${tried ? 'Tried today. Win' : "Today's deal: win"} within ${dailyChallenge.targetTurns} turns.${dailyChallenge.bestWinTurnCount == null ? '' : ` Best win: ${dailyChallenge.bestWinTurnCount} turns.`}`;
 
   const newGameLabel = 'New Game (Hot Seat): Start Hot Seat';
 
   const panelView = panel ? (
-    <HomePanel panel={panel} onPlayDaily={onStartDailyChallenge} onOpenStats={onOpenStats} singleDailyEntry={homeHierarchy} />
+    <HomePanel panel={panel} onPlayDaily={onStartDailyChallenge} onOpenStats={onOpenStats} singleDailyEntry={homeHierarchy} triedToday={tried} />
   ) : null;
   const primaryPlay = activeGame ? (
     <button type="button" className="home-primary is-resume" onClick={onResumeGame} aria-label={homeHierarchy ? 'Continue game: Resume saved game' : 'Resume Saved Game: Continue Game'}>
@@ -203,8 +206,8 @@ export function HomeScreen({
               <ModeRow
                 icon={dailyChallenge.completed ? 'check' : 'calendar'}
                 title="Daily Challenge"
-                detail={dailyChallenge.completed ? completedDailyDetail : `Win within ${dailyChallenge.targetTurns} turns`}
-                badge={dailyChallenge.completed ? undefined : 'Today'}
+                detail={dailyChallenge.completed ? completedDailyDetail : `${tried ? 'Tried today · win' : 'Win'} within ${dailyChallenge.targetTurns} turns`}
+                badge={dailyChallenge.completed || tried ? undefined : 'Today'}
               />
             </button>
           </div>

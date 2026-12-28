@@ -388,6 +388,13 @@ function App() {
     saveDailyChallenge(next);
   }, [dailyChallenge]);
 
+  // A page left open overnight must not keep yesterday's "Tried today".
+  useEffect(() => {
+    const refresh = () => setDailyChallenge((current) => ensureTodayDailyChallenge(current));
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const query = window.matchMedia('(prefers-reduced-motion: reduce)');

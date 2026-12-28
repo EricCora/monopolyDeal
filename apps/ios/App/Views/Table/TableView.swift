@@ -717,7 +717,7 @@ struct TableView: View {
     private var dailyGoalLabel: String? {
         guard let local = session as? LocalMatch, local.mode == .daily_challenge, let game = local.game else { return nil }
         let challenge = DailyChallenge.current(nil, now: Date(timeIntervalSince1970: game.createdAt / 1000))
-        return "Win by turn \(challenge.targetTurns)"
+        return challenge.goalLine(turn: game.turnCount)
     }
 
     private var compactStatusText: String {

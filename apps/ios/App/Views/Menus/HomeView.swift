@@ -50,6 +50,10 @@ struct HomeView: View {
         }
         .navigationBarHidden(true)
         .onAppear { app.reloadStoredData() }
+        // Home left open past midnight shows the new day.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            app.reloadStoredData()
+        }
         .sheet(isPresented: $showRules) { RulesView() }
     }
 
@@ -112,7 +116,7 @@ struct HomeView: View {
                             .padding(.top, style.circuit.isChristmas ? 35 : 7)
                             .padding(.bottom, style.circuit.isChristmas ? 33 : 0)
                         HStack {
-                            Text("Win within \(turns) turns")
+                            Text("\(app.dailyChallenge.triedToday() ? "Tried today · win" : "Win") within \(turns) turns")
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                                 .foregroundStyle(colors.text)
                             Spacer()
@@ -175,7 +179,8 @@ struct HomeView: View {
             reduceMotion: reduceMotion || app.preferences.reducedEffects,
             playDeal: { app.startDailyChallenge() },
             openStats: { app.path.append(.stats) },
-            dailyAccessibilityValue: polishHome ? dailyDetail : nil
+            dailyAccessibilityValue: polishHome ? dailyDetail : nil,
+            triedToday: app.dailyChallenge.triedToday()
         )
     }
 
@@ -385,10 +390,11 @@ struct HomeView: View {
         } label: {
             HomeRow(
                 title: "Daily Challenge",
-                detail: daily.completed ? daily.bestWinTurnCount.map { "Beaten in \($0) turns" } ?? "Completed today" : "Win within \(daily.targetTurns) turns",
+                detail: daily.completed ? daily.bestWinTurnCount.map { "Beaten in \($0) turns" } ?? "Completed today"
+                    : "\(daily.triedToday() ? "Tried today · win" : "Win") within \(daily.targetTurns) turns",
                 icon: daily.completed ? "checkmark" : "calendar",
                 accent: style.accent,
-                badge: daily.completed ? nil : "Today"
+                badge: daily.completed || daily.triedToday() ? nil : "Today"
             )
         }
         .buttonStyle(HomePressStyle())
@@ -400,6 +406,10 @@ struct HomeView: View {
     private var dailyDetail: String {
         let challenge = app.dailyChallenge
         if challenge.completed { return challenge.bestWinTurnCount.map { "Beaten today in \($0) turns." } ?? "Completed today." }
+        if challenge.triedToday() {
+            let best = challenge.bestWinTurnCount.map { " Best win: \($0)." } ?? ""
+            return "Tried today. Win within \(challenge.targetTurns) turns.\(best)"
+        }
         if let best = challenge.bestWinTurnCount { return "Win within \(challenge.targetTurns) turns. Best win: \(best)." }
         return "Today's deal: win within \(challenge.targetTurns) turns."
     }
