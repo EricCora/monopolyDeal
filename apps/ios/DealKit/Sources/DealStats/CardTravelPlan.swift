@@ -98,7 +98,7 @@ public enum CardTravelPlan {
             all += player.hand.map { ($0, .hand(player.id)) }
             all += player.bank.map { ($0, .bank(player.id)) }
             for color in PropertyColor.allCases {
-                all += (player.properties[color] ?? []).map { ($0.cardId, .set(player.id, color)) }
+                all += player.properties[color].map { ($0.cardId, .set(player.id, color)) }
             }
         }
         all += game.discardPile.map { ($0, .discard) }

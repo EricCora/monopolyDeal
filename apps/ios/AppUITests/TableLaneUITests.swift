@@ -154,7 +154,7 @@ final class TableLaneUITests: XCTestCase {
 
     func testAPlayedCardTravelsAndUndoBringsItBack() throws {
         // Slowed so the copy can be measured on its way.
-        try open("lastplay", ["-travelSeconds", "4"])
+        try open("lastplay", ["-travelSeconds", "8"])
         let travelling = element("table.travel")
         XCTAssertFalse(travelling.exists, "Nothing moves until a card does")
         let start = element("hand.0").frame
@@ -165,7 +165,7 @@ final class TableLaneUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         shot("travel-play-2")
         XCTAssertLessThan(travelling.frame.midY, start.midY, "\(first) \(travelling.frame)")
-        XCTAssertTrue(travelling.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(travelling.waitForNonExistence(timeout: 16))
         shot("travel-play-landed")
 
         app.buttons["action.undo"].tap()
@@ -173,7 +173,7 @@ final class TableLaneUITests: XCTestCase {
         shot("travel-undo-1")
         Thread.sleep(forTimeInterval: 1)
         shot("travel-undo-2")
-        XCTAssertTrue(travelling.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(travelling.waitForNonExistence(timeout: 16))
         XCTAssertTrue(element("hand.1").exists)
         shot("travel-undo-landed")
     }
