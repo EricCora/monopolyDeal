@@ -73,6 +73,65 @@ final class WalkthroughUITests: XCTestCase {
         XCTAssertFalse(app.buttons["walkthrough.start"].exists, "The offer came back to someone who has played")
     }
 
+    /// Buttons on screen that the tip banner lies over.
+    private func coveredByTip() -> [String] {
+        guard let root = try? app.snapshot() else { return [] }
+        var stack: [XCUIElementSnapshot] = [root]
+        var banner = CGRect.null
+        var others: [XCUIElementSnapshot] = []
+        while let node = stack.popLast() {
+            if node.identifier.hasPrefix("walkthrough.") { banner = banner.union(node.frame) }
+            else if node.elementType == .button, node.isEnabled, !node.frame.isEmpty { others.append(node) }
+            stack.append(contentsOf: node.children)
+        }
+        // The banner pads its contents by 10 points.
+        let area = banner.insetBy(dx: -10, dy: -10)
+        return others.compactMap { button in
+            let overlap = area.intersection(button.frame)
+            guard !overlap.isNull, overlap.width > 2, overlap.height > 2 else { return nil }
+            return "\(button.identifier) '\(button.label)' \(button.frame) under \(area)"
+        }
+    }
+
+    func testNoTipCoversAControlUpToARivalsCharge() {
+        launch(["-firstGameOffer", "YES"])
+        let start = app.buttons["walkthrough.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20))
+        start.tap()
+        XCTAssertTrue(app.buttons["action.draw"].waitForExistence(timeout: 10))
+        waitForPhoneTableToTurn(app)
+        let charged = app.staticTexts.matching(NSPredicate(format: "identifier == 'walkthrough.tip' AND label CONTAINS 'A rival played'")).firstMatch
+        var covered = Set<String>()
+        var pictured = Set<String>()
+        for _ in 0..<400 {
+            let look = ScreenLook(app)
+            if look.exists("walkthrough.tip") {
+                covered.formUnion(coveredByTip())
+                // A card's choices or a picker open while a tip is up.
+                for id in ["confirm.play", "chooser.0"] where look.firstButton([id]) != nil && !pictured.contains(id) {
+                    pictured.insert(id)
+                    shot("tip-over-\(id)")
+                }
+                if charged.exists {
+                    shot("first-game-tip-charged")
+                    XCTAssertEqual(covered, [], "The tip banner lay over these")
+                    return
+                }
+            }
+            XCTAssertFalse(look.exists("postgame.winner"), "The game ended before a rival charged")
+            if let id = look.firstButton(["confirm.play", "chooser.0", "action.draw", "payment.auto", "payment.submit", "counter.allow", "forced.give.0", "forced.take.0", "prompt.0"]) {
+                app.buttons[id].tap()
+            } else if look.first(matching: "hand\\.[0-9]+", value: "playable") != nil {
+                app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'hand\\\\.[0-9]+' AND value == 'playable'")).firstMatch.tap()
+            } else if let id = look.firstButton(["action.pass"]) {
+                app.buttons[id].tap()
+            } else {
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+        }
+        XCTFail("No rival charge arrived. Covered so far: \(covered)")
+    }
+
     func testRulesExplainActionCardsAndReopenTheWalkthrough() {
         launch(["-firstGameOffer", "YES"])
         let later = app.buttons["walkthrough.dismiss"]
