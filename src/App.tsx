@@ -963,9 +963,10 @@ function App() {
     totalPayableValue: multiplayerTotalPayableValue,
     canSubmit: multiplayerPaymentCanSubmit,
   } = paymentSelection(multiplayerPendingPaymentCardIds, selectedPaymentCards, multiplayerPendingPayment?.amount ?? null, multiplayerPaymentVariant);
-  const roomTurnOwner = multiplayerGame?.players[multiplayerGame.currentPlayerIndex];
-  const roomBotTurn = roomTurnOwner?.controller === 'bot'
-    || Boolean(roomTurnOwner && multiplayerRoomView?.botSeatIds?.includes(roomTurnOwner.id));
+  // A bot may own the turn or be answering another player's request.
+  const roomBotTurn = multiplayerGame?.players.some((player, index) =>
+    (index === multiplayerGame.currentPlayerIndex || player.id === multiplayerPrompt?.playerId)
+    && (player.controller === 'bot' || multiplayerRoomView?.botSeatIds?.includes(player.id))) ?? false;
   const multiplayerCoachHint = useMemo(() => {
     if (roomBotTurn || !multiplayerGame || !multiplayerPrompt || !multiplayerRoomView) return null;
     if (!uiPreferences.experimental.aiCoach) return null;

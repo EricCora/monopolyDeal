@@ -1050,25 +1050,30 @@ function beginReplayLog(room: MultiplayerRoom, fromCheckpoint: boolean): void {
   room.replayMarks = [];
 }
 
+function ownsHumanTurn(game: GameState, playerId: PlayerId): boolean {
+  const owner = game.players[game.currentPlayerIndex];
+  return owner.id === playerId && owner.controller !== 'bot' && getNextPrompt(game).playerId === playerId;
+}
+
 /** Applies a legal action to the game, for a player or for the bot acting in their place. */
 function applyGameAction(room: MultiplayerRoom, game: GameState, action: Action, automated = false): void {
   const playerId = action.playerId;
-  const shouldSnapshot = isReversibleActionType(action.type) && getNextPrompt(game).playerId === playerId;
-  if (shouldSnapshot) {
-    room.turnSnapshots = appendTurnSnapshot(room.turnSnapshots, structuredClone(game));
-    room.replayMarks = [...(room.replayMarks ?? []), room.replayLog?.actions.length ?? 0];
-  }
-
   const result = applyAction(game, action);
   if (result.error) {
     throw new Error(result.error.code);
+  }
+  const ownMove = !automated && ownsHumanTurn(game, playerId);
+  if (ownMove && isReversibleActionType(action.type)) {
+    room.turnSnapshots = appendTurnSnapshot(room.turnSnapshots, structuredClone(game));
+    room.replayMarks = [...(room.replayMarks ?? []), room.replayLog?.actions.length ?? 0];
   }
   recordMatchAction(result.state, action, result.events, automated);
   room.game = result.state;
   // Every draw is logged with the cards it took, so nobody can tell a chosen draw from a replay.
   room.replayLog?.actions.push(actionAsRecorded(game, result.state, action));
   const nextPromptPlayerId = getNextPrompt(result.state).playerId;
-  if (!shouldRetainTurnSnapshots(result.state, nextPromptPlayerId)
+  if (!ownMove || game.turnCount !== result.state.turnCount
+    || !shouldRetainTurnSnapshots(result.state, nextPromptPlayerId)
     || actionRevealedDeckCards(game, result.state, action.type)) {
     room.turnSnapshots = [];
     room.replayMarks = [];
@@ -1753,7 +1758,7 @@ export function undoRoomAction(room: MultiplayerRoom, playerId: PlayerId, sessio
   if (isGameOver(game).done) {
     throw new Error('room_finished');
   }
-  if (getNextPrompt(game).playerId !== playerId) {
+  if (!ownsHumanTurn(game, playerId)) {
     throw new Error('invalid_turn');
   }
   if (room.turnSnapshots.length === 0) {
@@ -1777,7 +1782,7 @@ export function resetTurnRoomActions(room: MultiplayerRoom, playerId: PlayerId, 
   if (isGameOver(game).done) {
     throw new Error('room_finished');
   }
-  if (getNextPrompt(game).playerId !== playerId) {
+  if (!ownsHumanTurn(game, playerId)) {
     throw new Error('invalid_turn');
   }
   if (room.turnSnapshots.length === 0) {

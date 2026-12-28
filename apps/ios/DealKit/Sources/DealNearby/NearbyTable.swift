@@ -197,7 +197,8 @@ public struct NearbyTable: Codable, Hashable, Sendable {
         guard action.playerId == seatId else { return .notYourMove }
         if let expected, expected != revision { return .stale }
         let action = automated ? Engine.liveAutomationAction(game, action) : action
-        let takeSnapshot = Engine.reversibleActionTypes.contains(action.type) && Engine.nextPrompt(game).playerId == seatId
+        let ownMove = !automated && ownsHumanTurn(game, seatId)
+        let takeSnapshot = ownMove && Engine.reversibleActionTypes.contains(action.type)
         let result = Engine.applyLiveAction(game, action)
         if let error = result.error { return .rule(error.message) }
         if takeSnapshot {
@@ -207,7 +208,8 @@ public struct NearbyTable: Codable, Hashable, Sendable {
         // Every draw is logged with the cards it took, so a chosen draw looks like any other in the replay.
         log?.actions.append(Engine.actionAsRecorded(before: game, after: result.state, action: action))
         let nextPrompt = Engine.nextPrompt(result.state).playerId
-        if !Engine.shouldRetainTurnSnapshots(result.state, promptPlayerId: nextPrompt)
+        if !ownMove || game.turnCount != result.state.turnCount
+            || !Engine.shouldRetainTurnSnapshots(result.state, promptPlayerId: nextPrompt)
             || Engine.actionRevealedDeckCards(before: game, after: result.state, actionType: action.type) {
             snapshots = []
             logMarks = []
@@ -220,9 +222,15 @@ public struct NearbyTable: Codable, Hashable, Sendable {
         return nil
     }
 
+    private func ownsHumanTurn(_ game: GameState, _ seatId: PlayerId) -> Bool {
+        let owner = Engine.currentPlayer(game)
+        return owner.id == seatId && owner.controller != .bot && seat(seatId)?.botCovering != true
+            && Engine.nextPrompt(game).playerId == seatId
+    }
+
     public func canUndo(_ seatId: PlayerId) -> Bool {
         guard let game, !snapshots.isEmpty, !isPaused, !isFinished else { return false }
-        return game.players[game.currentPlayerIndex].id == seatId
+        return ownsHumanTurn(game, seatId)
     }
 
     public mutating func undo(by seatId: PlayerId, revision expected: Int?) -> MoveError? {
