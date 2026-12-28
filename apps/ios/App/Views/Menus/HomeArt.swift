@@ -46,6 +46,7 @@ struct HomePanelView: View {
     var playDeal: () -> Void
     var openStats: () -> Void
     var dailyAccessibilityValue: String? = nil
+    var triedToday = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -84,7 +85,7 @@ struct HomePanelView: View {
         HomeDealtHand(cardIds: hand, reduceMotion: reduceMotion, fitsCompactWidth: dailyAccessibilityValue != nil)
             .padding(.top, style.circuit.isChristmas ? 28 : 8)
             .padding(.bottom, style.circuit.isChristmas ? 38 : 8)
-        HomePanelFooter(text: "Win within \(targetTurns) turns", action: "Play this hand", accent: style.accent, identifier: "home.playDeal", perform: playDeal, spokenAction: dailyAccessibilityValue.map { "Play this hand: Daily Challenge. \($0)" })
+        HomePanelFooter(text: "\(triedToday ? "Tried today · win" : "Win") within \(targetTurns) turns", action: "Play this hand", accent: style.accent, identifier: "home.playDeal", perform: playDeal, spokenAction: dailyAccessibilityValue.map { "Play this hand: Daily Challenge. \($0)" })
     }
 
     @ViewBuilder

@@ -329,4 +329,14 @@ public final class DealStore: @unchecked Sendable {
 
     public func preferences() -> Preferences { load(Preferences.self, "preferences") ?? Preferences() }
     public func savePreferences(_ preferences: Preferences) { save(preferences, "preferences") }
+
+    // MARK: First game
+
+    public func firstGameOffered() -> Bool { load(Bool.self, "firstGameOffered") ?? false }
+    public func markFirstGameOffered() { save(true, "firstGameOffered") }
+
+    // MARK: Table School
+
+    public func finishedLessons() -> Set<String> { load(Set<String>.self, "finishedLessons") ?? [] }
+    public func markLessonFinished(_ id: String) { save(finishedLessons().union([id]), "finishedLessons") }
 }

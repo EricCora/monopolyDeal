@@ -326,7 +326,7 @@ struct ReplayView: View {
                 Image(systemName: "arrow.triangle.branch")
             }
             .font(.subheadline.bold())
-            .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 40)
+            .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
             .foregroundStyle(app.preferences.tableStyle.circuit.night)
             .background(app.preferences.tableStyle.circuit.accent, in: Capsule())
         }
@@ -334,9 +334,12 @@ struct ReplayView: View {
         .accessibilityLabel("Play It Again")
     }
 
+    private var playTitle: String { match.isPlaying ? "Pause" : (match.index >= match.last ? "Watch Again" : "Play") }
+    private var playIcon: String { match.isPlaying ? "pause.fill" : "play.fill" }
+
     private var bar: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 roundButton("xmark", label: "Close replay") { dismiss() }
                     .accessibilityIdentifier("replay.close")
                 roundButton("backward.frame.fill", label: "Previous move") { match.step(-1) }
@@ -344,12 +347,16 @@ struct ReplayView: View {
                 Button {
                     match.playOrPause()
                 } label: {
-                    Label(match.isPlaying ? "Pause" : (match.index >= match.last ? "Watch Again" : "Play"), systemImage: match.isPlaying ? "pause.fill" : "play.fill")
+                    ViewThatFits(in: .horizontal) {
+                        Label(playTitle, systemImage: playIcon).fixedSize()
+                        Image(systemName: playIcon)
+                    }
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .dealGlass(interactive: true, in: Capsule())
                 }
+                .accessibilityLabel(playTitle)
                 .accessibilityIdentifier("replay.play")
                 roundButton("forward.frame.fill", label: "Next move") { match.step(1) }
                     .disabled(match.index >= match.last)
@@ -358,7 +365,7 @@ struct ReplayView: View {
                 Button("\(match.speed)x") { match.nextSpeed() }
                     .font(.subheadline.weight(.heavy))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 38)
+                    .frame(width: 44, height: 44)
                     .dealGlass(interactive: true, in: Capsule())
                     .accessibilityLabel("Playback speed \(match.speed) times")
                 if !match.choices.isEmpty { practiceButton }
@@ -397,7 +404,7 @@ struct ReplayView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
+                    .frame(minHeight: 44)
                     .dealGlass(interactive: true, in: Capsule())
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("replay.retry")
@@ -423,7 +430,7 @@ struct ReplayView: View {
                 .lineLimit(1)
                 .frame(maxWidth: 120)
                 .padding(.horizontal, 10)
-                .frame(height: 32)
+                .frame(height: 44)
                 .dealGlass(interactive: true, in: Capsule())
         }
         .accessibilityLabel("Whose hand to show: \(shown)")
@@ -435,7 +442,7 @@ struct ReplayView: View {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)
-                .frame(width: 38, height: 38)
+                .frame(width: 44, height: 44)
                 .dealGlass(interactive: true, in: Circle())
         }
         .accessibilityLabel(label)

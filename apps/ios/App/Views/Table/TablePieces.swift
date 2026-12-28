@@ -978,6 +978,7 @@ struct EventLogSheet: View {
     var playerNamesByID: [PlayerId: String] = [:]
 
     @State private var filter = Filter.all
+    @Environment(\.dismiss) private var dismiss
 
     private enum Filter: String, CaseIterable {
         case all = "All", actions = "Actions", money = "Money", property = "Property"
@@ -1020,8 +1021,27 @@ struct EventLogSheet: View {
                     ContentUnavailableView("Nothing yet", systemImage: "list.bullet")
                 }
             }
-            .navigationTitle("Game Log")
-            .navigationBarTitleDisplayMode(.inline)
+            // A landscape phone has no sheet to swipe down, so it needs a button. The navigation
+            // bar there holds only a 36pt one, so the sheet has its own header.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                ZStack {
+                    Text("Game Log").font(.headline).accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Text("Done").font(.body.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44)
+                                .padding(.horizontal, 6)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("log.done")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .background(.bar)
+            }
+            .toolbar(.hidden, for: .navigationBar)
         }
         .accessibilityIdentifier("log")
     }

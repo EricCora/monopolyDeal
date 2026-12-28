@@ -724,7 +724,7 @@ struct TableView: View {
     private var dailyGoalLabel: String? {
         guard let local = session as? LocalMatch, local.mode == .daily_challenge, let game = local.game else { return nil }
         let challenge = DailyChallenge.current(nil, now: Date(timeIntervalSince1970: game.createdAt / 1000))
-        return "Win by turn \(challenge.targetTurns)"
+        return challenge.goalLine(turn: game.turnCount)
     }
 
     private var compactStatusText: String {
@@ -1216,8 +1216,13 @@ struct CoachBubble: View {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(SoftWhite(0.8))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Close hint")
+                // A full-size target without a taller header.
+                .padding(.vertical, -14)
+                .padding(.trailing, -12)
             }
             Text(hint.topActionLabel)
                 .font(.subheadline.weight(.bold))

@@ -11,6 +11,7 @@ struct HomeView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var titleBottom: CGFloat = 17
     @State private var practiceOptions = false
     @State private var showRules = false
+    @State private var guidedGameAsked = false
 
     private var style: TableTheme { app.preferences.tableStyle }
     private var polishHome: Bool { ReleaseExperience.homeHierarchy }
@@ -27,6 +28,7 @@ struct HomeView: View {
                             HStack(spacing: 24) {
                                 VStack(spacing: 10) {
                                     HomeWordmark(accent: style.accent, compact: geometry.size.height < 550, christmas: style.circuit.isChristmas)
+                                    if app.firstGameOffer { FirstGameOfferCard() }
                                     playButtons
                                     resumeRoomRow
                                     modeList(panel)
@@ -50,7 +52,14 @@ struct HomeView: View {
         }
         .navigationBarHidden(true)
         .onAppear { app.reloadStoredData() }
-        .sheet(isPresented: $showRules) { RulesView() }
+        // Home left open past midnight shows the new day.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            app.reloadStoredData()
+        }
+        // The game starts once Rules is out of the way.
+        .sheet(isPresented: $showRules, onDismiss: {
+            if guidedGameAsked { guidedGameAsked = false; app.startFirstGame() }
+        }) { RulesView(onStartFirstGame: { guidedGameAsked = true }) }
     }
 
     // MARK: Home
@@ -97,6 +106,7 @@ struct HomeView: View {
                 .accessibilityLabel("Table appearance: \(style.label)")
                 .accessibilityIdentifier("home.appearance")
             }
+            if app.firstGameOffer { FirstGameOfferCard() }
             if case let .deal(_, hand, turns) = panel {
                 Button { app.startDailyChallenge() } label: {
                     VStack(spacing: 6) {
@@ -112,7 +122,7 @@ struct HomeView: View {
                             .padding(.top, style.circuit.isChristmas ? 35 : 7)
                             .padding(.bottom, style.circuit.isChristmas ? 33 : 0)
                         HStack {
-                            Text("Win within \(turns) turns")
+                            Text("\(app.dailyChallenge.triedToday() ? "Tried today · win" : "Win") within \(turns) turns")
                                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                                 .foregroundStyle(colors.text)
                             Spacer()
@@ -175,7 +185,8 @@ struct HomeView: View {
             reduceMotion: reduceMotion || app.preferences.reducedEffects,
             playDeal: { app.startDailyChallenge() },
             openStats: { app.path.append(.stats) },
-            dailyAccessibilityValue: polishHome ? dailyDetail : nil
+            dailyAccessibilityValue: polishHome ? dailyDetail : nil,
+            triedToday: app.dailyChallenge.triedToday()
         )
     }
 
@@ -385,10 +396,11 @@ struct HomeView: View {
         } label: {
             HomeRow(
                 title: "Daily Challenge",
-                detail: daily.completed ? daily.bestWinTurnCount.map { "Beaten in \($0) turns" } ?? "Completed today" : "Win within \(daily.targetTurns) turns",
+                detail: daily.completed ? daily.bestWinTurnCount.map { "Beaten in \($0) turns" } ?? "Completed today"
+                    : "\(daily.triedToday() ? "Tried today · win" : "Win") within \(daily.targetTurns) turns",
                 icon: daily.completed ? "checkmark" : "calendar",
                 accent: style.accent,
-                badge: daily.completed ? nil : "Today"
+                badge: daily.completed || daily.triedToday() ? nil : "Today"
             )
         }
         .buttonStyle(HomePressStyle())
@@ -400,6 +412,10 @@ struct HomeView: View {
     private var dailyDetail: String {
         let challenge = app.dailyChallenge
         if challenge.completed { return challenge.bestWinTurnCount.map { "Beaten today in \($0) turns." } ?? "Completed today." }
+        if challenge.triedToday() {
+            let best = challenge.bestWinTurnCount.map { " Best win: \($0)." } ?? ""
+            return "Tried today. Win within \(challenge.targetTurns) turns.\(best)"
+        }
         if let best = challenge.bestWinTurnCount { return "Win within \(challenge.targetTurns) turns. Best win: \(best)." }
         return "Today's deal: win within \(challenge.targetTurns) turns."
     }
@@ -560,6 +576,8 @@ struct SetupView: View {
                     Text("Bot").tag(PlayerController.bot)
                 }
                 .pickerStyle(.menu)
+                // The name field gives way, so Human and Bot stay on one line.
+                .fixedSize()
                 .accessibilityIdentifier("setup.controller.\(index)")
                 if app.setup.playerCount > 1 {
                     // The same move as holding and dragging the card, for anyone who'd rather tap.
@@ -572,7 +590,7 @@ struct SetupView: View {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(SoftWhite(0.75))
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Turn order")
@@ -719,7 +737,7 @@ struct SavedGamesView: View {
                 Image(systemName: "ellipsis.circle")
                     .font(.title3)
                     .foregroundStyle(SoftWhite(0.85))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("More for \(active.gameState.resolvedVariant.label) Game")
             .accessibilityIdentifier("saves.inProgress.more")
@@ -766,7 +784,7 @@ struct SavedGamesView: View {
                 Image(systemName: "ellipsis.circle")
                     .font(.title3)
                     .foregroundStyle(SoftWhite(0.85))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("More for \(slot.name)")
         }
@@ -987,11 +1005,20 @@ struct SettingsView: View {
 // MARK: Rules
 
 struct RulesView: View {
+    /// Present where a new game can be started, so the walkthrough can be reopened.
+    var onStartFirstGame: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
+                if let onStartFirstGame {
+                    Button("Play a guided first game", systemImage: "graduationcap") {
+                        onStartFirstGame()
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("rules.walkthrough")
+                }
                 Section("Your Turn") {
                     rule("Draw 2 cards, or 5 if your hand is empty.")
                     rule("Play up to 3 cards: to your Bank, your properties, or as actions.")
@@ -1031,6 +1058,7 @@ struct RulesView: View {
                     rule("Payment: the target chooses which Bank cards and properties to pay with, and gets no change back.")
                     rule("Complete sets are safe from Sly Deal and Forced Deal, but not from Deal Breaker.")
                 }
+                RulesActionCards()
             }
             .navigationTitle("Rules")
             .navigationBarTitleDisplayMode(.inline)

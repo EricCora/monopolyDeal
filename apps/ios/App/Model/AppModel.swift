@@ -113,6 +113,9 @@ final class AppModel {
     var lifetime = LifetimeStats()
     var achievements = AchievementState()
     var dailyChallenge: DailyChallenge
+    /// Home offers a guided first game to someone who has never played here.
+    var firstGameOffer = false
+    var firstGameTips = false
     var pendingJoinCode: String?
     var replayRematchMatch: Double?
     var storedRoom: RoomSession?
@@ -196,6 +199,27 @@ final class AppModel {
         lifetime = store.lifetimeStats()
         achievements = store.achievements()
         dailyChallenge = store.dailyChallenge()
+        // Saves, history or an online room mean this player isn't new. That is remembered, so
+        // deleting them later doesn't bring the offer back.
+        let newPlayer = FirstGameTip.shouldOffer(
+            offered: false, activeGame: activeGame != nil, savedGames: savedSlots.count,
+            finishedGames: history.count + lifetime.players.count,
+            hasRoom: storedRoom != nil && !launch.ignoresStoredRoom)
+        let offered = store.firstGameOffered()
+        if !newPlayer && !offered { store.markFirstGameOffered() }
+        firstGameOffer = newPlayer && !offered && !launch.suppressesFirstGameOffer
+    }
+
+    func dismissFirstGame() {
+        store.markFirstGameOffered()
+        firstGameOffer = false
+    }
+
+    /// An ordinary Easy practice game, with tips.
+    func startFirstGame() {
+        dismissFirstGame()
+        startPractice()
+        firstGameTips = true
     }
 
     func feedback(_ tone: Feedback.Tone) {
@@ -229,6 +253,9 @@ final class AppModel {
     // MARK: Local games
 
     func open(_ game: GameState, mode: MatchMode, options: MatchOptions = MatchOptions(), log: GameLog?) {
+        firstGameTips = false
+        // Any game at the table ends the first-game offer for good.
+        dismissFirstGame()
         localMatch?.stop()
         let match = LocalMatch(
             game: game,
@@ -348,6 +375,7 @@ final class AppModel {
         localMatch?.stop()
         localMatch = nil
         undoSwitch = nil
+        firstGameTips = false
         reloadStoredData()
     }
 
@@ -428,6 +456,7 @@ final class AppModel {
         if remember {
             SessionVault.save(session)
             storedRoom = session
+            dismissFirstGame()
         }
         let connection = RoomConnection(client: client, session: session)
         connection.onSessionChange = { [weak self, weak connection] updated in
@@ -811,6 +840,14 @@ struct LaunchOptions {
             && ["127.0.0.1", "localhost"].contains(serverURL?.host ?? "")
     }
     #endif
+    /// UI tests start from empty throwaway folders. Only those that ask for the offer see it.
+    var suppressesFirstGameOffer: Bool {
+        defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true && !defaults.bool(forKey: "firstGameOffer")
+    }
+    /// The keychain's room outlives a throwaway folder, so the offer's own tests leave it out.
+    var ignoresStoredRoom: Bool {
+        defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true && defaults.bool(forKey: "firstGameOffer")
+    }
     var serverURL: URL? { defaults.string(forKey: "serverURL").flatMap(URL.init(string:)) }
     var seed: Int? { defaults.object(forKey: "seed") == nil ? nil : defaults.integer(forKey: "seed") }
     var storeDirectory: URL? {

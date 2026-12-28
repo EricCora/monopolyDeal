@@ -1,0 +1,56 @@
+/* Menu controls are at least 44px, as Apple asks. Loaded last, so it raises the smaller sizes above. */
+.turn-order-arrows button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.turn-order-grip {
+  width: 44px;
+  height: 44px;
+}
+
+.coach-close {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px -10px -10px 0;
+}
+
+.is-landscape .coach-bubble {
+  /* Beside the action bar: above it, the header and close button left the screen. */
+  top: 0;
+  bottom: auto;
+  right: calc(100% + 8px);
+}
+
+.replay-bar .replay-buttons .icon-button,
+.is-landscape .replay-bar .replay-buttons .icon-button {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+
+.replay-bar .replay-buttons .replay-play,
+.is-landscape .replay-bar .replay-buttons .replay-play {
+  min-height: 44px;
+}
+
+.replay-bar .replay-hand select,
+.replay-bar .replay-retry,
+.replay-bar .replay-again {
+  min-height: 44px;
+}
+
+.icon-button[aria-label="Close game log"] {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+
+.is-landscape .replay-bar .replay-hand select {
+  max-width: 124px;
+}
+
+/* The bigger buttons take the bar's own padding, so the table keeps its height. */
+.is-landscape .replay-bar {
+  padding-block: 2px;
+}
