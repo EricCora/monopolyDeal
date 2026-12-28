@@ -246,7 +246,7 @@ struct PostGameView: View {
                     .shadow(color: Palette.gold.opacity(0.6), radius: 16)
                     .symbolEffect(.bounce, options: .nonRepeating, value: summary.endedAt)
             }
-            Text(winnerHeadline(summary.winnerName))
+            Text(botWon ? "\(summary.winnerName ?? "Bot") wins" : winnerHeadline(summary.winnerName))
                 .font(.system(.largeTitle, design: .rounded, weight: .black))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)

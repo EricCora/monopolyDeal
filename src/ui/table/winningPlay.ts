@@ -5,6 +5,7 @@ import type { GameState, PlayerState, PropertyCardPlacement, PropertyStealEventD
 
 export interface WinningPlay {
   winner: string;
+  botWon: boolean;
   previousCompleteSets: number;
   completeSets: number;
   neededSets: number;
@@ -59,6 +60,7 @@ export function winningPlay(before: GameState, after: GameState): WinningPlay | 
   const decisiveKey = set ? setKey(set) : null;
   return {
     winner: winner.name,
+    botWon: winner.controller === 'bot',
     previousCompleteSets: countCompleteSets(priorWinner, variant),
     completeSets: finalCount,
     neededSets,

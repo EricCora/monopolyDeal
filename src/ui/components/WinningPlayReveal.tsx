@@ -51,7 +51,7 @@ export function WinningPlayReveal({ play, reducedMotion, onFinish }: {
       onClick={(event) => { if (event.target === event.currentTarget) onFinish(); }}
     >
       <div className="winning-play-content">
-        <p className="winning-play-kicker"><Icon name="trophy" /> {play.caption}</p>
+        <p className="winning-play-kicker"><Icon name={play.botWon ? 'flag' : 'trophy'} /> {play.caption}</p>
         {!showSets && play.set ? (
           <div className="winning-play-cards" aria-hidden="true">
             {play.set.entries.map((entry) => (
@@ -82,7 +82,7 @@ export function WinningPlayReveal({ play, reducedMotion, onFinish }: {
           </ul>
         ) : null}
         <p className="winning-play-result" id="winning-play-result">
-          <strong>{play.winner === 'You' ? 'You win!' : `${play.winner} wins!`}</strong>
+          <strong>{play.botWon ? `${play.winner} wins` : play.winner === 'You' ? 'You win!' : `${play.winner} wins!`}</strong>
           <ChristmasScore count={setCount} goal={play.neededSets} size={22} />
           <span className="winning-play-count" key={setCount} data-set-count={setCount}>
             {wonOnSets ? `${setCount} of ${play.neededSets} sets` : `${setCount} complete ${setCount === 1 ? 'set' : 'sets'}`}

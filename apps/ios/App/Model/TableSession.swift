@@ -425,14 +425,14 @@ final class LocalMatch: TableSession {
     private func finalizeIfGameOver(_ state: GameState, previous: GameState) {
         guard !finalized, Engine.isGameOver(state).done else { return }
         finalized = true
+        let botWon = state.players.first { $0.id == state.winnerId }?.controller == .bot
         if isRetry {
             turnSnapshots = []
             onPracticeFinished?(state)
-            onFeedback(.win)
+            if !botWon { onFeedback(.win) }
             return
         }
-        let botWon = state.players.first { $0.id == state.winnerId }?.controller == .bot
-        if !botWon { winningPlay = WinningPlay(before: previous, after: state) }
+        winningPlay = WinningPlay(before: previous, after: state)
         let before = store.achievements().counters
         let record = store.record(StatsBuilder.matchRecord(state, mode: mode, surface: .local))
         summary = PostGame.summary(state, lifetime: record.lifetime)
