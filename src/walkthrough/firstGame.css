@@ -22,7 +22,11 @@
   min-height: 44px;
 }
 
-/* Over the opponents at the top, clear of the hand and the turn buttons. */
+/* A strip of its own at the top: the table starts underneath. */
+.game-table-screen {
+  top: var(--first-game-tip-space, 0px);
+}
+
 .first-game-tip {
   position: fixed;
   z-index: 60;

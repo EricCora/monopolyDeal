@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GameState, TurnPrompt } from '../engine';
 import { FIRST_GAME_TIPS, firstGameTip, type FirstGameTip } from './firstGame';
 import './firstGame.css';
@@ -30,9 +30,24 @@ export function FirstGameTips({ game, prompt, viewerId, onEnd }: { game: GameSta
   useEffect(() => {
     if (finished) onEnd();
   }, [finished, onEnd]);
+  // The table moves down by the tip's height, so the tip covers nothing.
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const root = document.documentElement.style;
+    const measure = () => root.setProperty('--first-game-tip-space', `${element.offsetTop + element.offsetHeight}px`);
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    return () => {
+      observer?.disconnect();
+      root.removeProperty('--first-game-tip-space');
+    };
+  }, [tip]);
   if (!tip) return null;
   return (
-    <aside className="first-game-tip glass-panel" aria-label="First game tip">
+    <aside ref={panel} className="first-game-tip glass-panel" aria-label="First game tip">
       <p role="status">{FIRST_GAME_TIPS[tip]}</p>
       <div>
         <button type="button" className="primary-button" onClick={() => setSeen((tips) => [...tips, tip])}>Got it</button>
