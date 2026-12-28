@@ -110,10 +110,24 @@ export interface LogWording {
   you?: string | null;
 }
 
+/** The events worth showing, each carrying the line to show for it. */
+export function shownEvents(events: GameEvent[], playerNames: string[], variant: GameVariant = 'classic'): GameEvent[] {
+  const messages = displayMessages(events, playerNames, variant);
+  return events.flatMap((event, index) => {
+    const message = messages[index];
+    return message === null ? [] : [{ ...event, message }];
+  });
+}
+
+/** The newest event worth showing, with its line in the log's words. */
+export function latestShown(events: GameEvent[], playerNames: string[], { variant = 'classic', you }: LogWording = {}): { event: GameEvent; text: string } | null {
+  const event = shownEvents(events, playerNames, variant).at(-1);
+  return event ? { event, text: sayAs(event.message, you) } : null;
+}
+
 /** The newest line worth showing under the status, in the log's words. */
-export function latestLine(events: GameEvent[], playerNames: string[], { variant = 'classic', you }: LogWording = {}): string | null {
-  const line = displayMessages(events, playerNames, variant).reverse().find((message) => message !== null);
-  return line ? sayAs(line, you) : null;
+export function latestLine(events: GameEvent[], playerNames: string[], wording: LogWording = {}): string | null {
+  return latestShown(events, playerNames, wording)?.text ?? null;
 }
 
 /** The game's events by turn, newest turn first and newest entry first within it. */

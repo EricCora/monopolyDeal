@@ -1,3 +1,4 @@
+import { shownEvents } from '../table/gameLog';
 import { personalize, sayAs, youName } from '../table/wording';
 import { ChristmasScene } from '../christmas/ChristmasScene';
 import { useMemo, useState, type RefObject } from 'react';
@@ -85,10 +86,11 @@ export function PostGameScreen({
   // The only human who never picked a name is "You" on this screen.
   const postGameSummary = game ? personalize(seatedSummary, game.players) : seatedSummary;
   const endedLabel = new Date(postGameSummary.endedAt).toLocaleString();
-  const timelineEvents = useMemo(() => replayEvents.slice(), [replayEvents]);
+  const timelineEvents = useMemo(() => shownEvents(replayEvents, game?.players.map((player) => player.name) ?? [], game?.variant ?? 'classic'), [replayEvents, game]);
   const [timelineIndex, setTimelineIndex] = useState(() => Math.max(0, timelineEvents.length - 1));
   const timelineEvent = timelineEvents[timelineIndex] ?? null;
   const winner = postGameSummary.winnerName;
+  const champion = series?.winnerId ? postGameSummary.players.find((row) => row.playerId === series.winnerId)?.name ?? 'Someone' : null;
   const winningPlayer = game?.players.find((player) => player.id === postGameSummary.winnerId);
   const winningSets = winningPlayer ? boardLanes(winningPlayer, game?.variant ?? 'classic').filter((lane) => lane.isComplete) : [];
   const defeat = winningPlayer?.controller === 'bot';
@@ -124,8 +126,8 @@ export function PostGameScreen({
 
       {series ? (
         <p className="series-score postgame-series">
-          {series.winnerId
-            ? `${postGameSummary.players.find((row) => row.playerId === series.winnerId)?.name ?? 'Someone'} takes the series: `
+          {champion
+            ? `${champion} ${champion === 'You' ? 'take' : 'takes'} the series: `
             : `Best of ${series.bestOf}, game ${series.gameNumber}: `}
           {postGameSummary.players.map((row) => `${row.name} ${series.wins[row.playerId] ?? 0}`).join(', ')}
         </p>

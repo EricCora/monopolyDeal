@@ -46,7 +46,7 @@ import type { PostGameSummary } from '../../stats';
 import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
 import { canCancelPick, lossLine, selectionHeadline } from '../table/promptCopy';
-import { latestLine } from '../table/gameLog';
+import { latestShown } from '../table/gameLog';
 import { useAutoAccept } from '../table/autoAccept';
 import { cardCount, sayAs, youName } from '../table/wording';
 import { doubleRentBreakdown, isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
@@ -640,9 +640,10 @@ export function GameTableScreen({
   const lastReactionIdRef = useRef<number | null | undefined>(undefined);
   const stealAlert = resolveStealAlert(game, clockNow);
   const latestEvent = game.history.length > 0 ? game.history[game.history.length - 1] : null;
-  const you = youName(game.players);
-  // The newest event worth showing, in the log's words.
-  const latestText = latestLine(game.history, game.players.map((player) => player.name), { variant: game.variant ?? 'classic', you }) ?? '';
+  // A spectator is nobody at this table, so no one there is "You" to them.
+  const you = isSpectator ? null : youName(game.players);
+  const latest = latestShown(game.history, game.players.map((player) => player.name), { variant: game.variant ?? 'classic', you });
+  const latestText = latest?.text ?? '';
   const roomWatchFeed = useMemo(() => {
     if (!isMultiplayer) return [];
     const recentDockActivityIds = isMultiplayerChatOpen
@@ -2048,10 +2049,10 @@ export function GameTableScreen({
               </section>
             ) : null}
 
-            {latestEvent ? (
+            {latest ? (
               <section className="turn-brief last-action-panel" aria-label="Last action">
                 <h4>Last Action</h4>
-                <p className="last-action-meta">{eventTypeLabel(latestEvent.type)} | {eventAgeLabel(latestEvent.timestamp, clockNow)}</p>
+                <p className="last-action-meta">{eventTypeLabel(latest.event.type)} | {eventAgeLabel(latest.event.timestamp, clockNow)}</p>
                 <p>{latestText}</p>
               </section>
             ) : null}
