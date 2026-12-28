@@ -3377,3 +3377,10 @@
   .practice-preview p { font-size: 0.87rem; }
   .practice-preview .primary-button { min-height: 44px; }
 }
+
+/* One nudge when the last play is spent. */
+.action-bar .primary-button.is-end-turn-ready { animation: end-turn-ready 440ms ease-out 1; }
+@keyframes end-turn-ready { 50% { scale: 1.04; } }
+@media (prefers-reduced-motion: reduce) {
+  .action-bar .primary-button.is-end-turn-ready { animation: none; }
+}
