@@ -156,21 +156,23 @@ struct PromptPanel: View {
 
         // Its own layer, so it stays up after the response it reports has gone through.
         if let skipNotice {
+            // Mid-table, so it never covers the status line that says whose turn it is.
             VStack {
+                Spacer()
                 Label(skipNotice, systemImage: "info.circle")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .glassPanel(cornerRadius: 18, tint: Color.black.opacity(0.6))
-                    .padding(.top, 54)
                     .accessibilityIdentifier("skip.notice")
                 Spacer()
             }
             .allowsHitTesting(false)
             // A steal names no card until the bot picks it, so the line is replaced once it has.
             .onChange(of: session.game?.history.count) {
-                guard skipSent == skipAsked, let game = session.game, let viewerId = session.viewerId else { return }
+                // Not `skipSent`: the Accept going through has already cleared it.
+                guard let game = session.game, let viewerId = session.viewerId, skipAsked?.hasPrefix("\(game.createdAt):") == true else { return }
                 if let loss = game.history.dropFirst(skipFrom).lazy.compactMap({ PromptCopy.lossLine(game, event: $0, viewerId: viewerId) }).first {
                     self.skipNotice = loss
                 }
