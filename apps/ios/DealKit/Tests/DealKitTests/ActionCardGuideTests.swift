@@ -16,7 +16,7 @@ final class ActionCardGuideTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("../../../App/Assets.xcassets/ActionCardGuide.dataset/ActionCards.json")
         let guide = try JSONDecoder().decode(Guide.self, from: Data(contentsOf: file.standardizedFileURL))
         for (variant, entries) in [(GameVariant.classic, guide.classic), (.no_mercy, guide.noMercy)] {
-            let catalog = Engine.definitions(variant).filter { $0.kind == .action || $0.kind == .building }.map(\.id)
+            let catalog = Catalog.definitions(variant).filter { $0.kind == .action || $0.kind == .building }.map(\.id)
             XCTAssertEqual(entries.flatMap(\.cards).sorted(), catalog.sorted(), variant.rawValue)
         }
     }
