@@ -87,7 +87,7 @@ final class PromptCopyTests: XCTestCase {
     }
 
     func testKeepsTheAmountForAPayment() throws {
-        let state = play(table([:], one, (["debt_collector#1"], [])), "debt_collector#1")
+        let state = play(table([:], [.red: ["red_1#1"], .brown: ["brown_1#1", "brown_1#2"]], (["debt_collector#1"], [])), "debt_collector#1")
         XCTAssertEqual(try copy(state, "p2").detail, "Debt Collector: pay $5 unless you stop it.")
     }
 
@@ -96,6 +96,87 @@ final class PromptCopyTests: XCTestCase {
         game.players[0].bank = ["money_1#1"]
         game.players[1].bank = ["money_4#1"]
         XCTAssertEqual(try copy(play(game, "unfair_trade#a"), "p2").detail, "Swaps your $4 Bank for their $1 Bank.")
+    }
+
+    private func accept(_ game: GameState, _ playerId: String) -> GameState {
+        var action = Action(.counter_response, playerId: playerId)
+        action.useJustSayNo = false
+        return apply(game, action)
+    }
+
+    func testNamesWhoWasNotCollectedFromWhenSeveralPlayersOwe() throws {
+        let seats = [("p1", "Ann"), ("p2", "House Bot"), ("p3", "Riley")].map { PlayerConfig(id: $0.0, name: $0.1, controller: .human) }
+        var state = Engine.createGame(GameConfig(players: seats, seed: 13))
+        state.turn = .actionWindow
+        state.currentPlayerIndex = 0
+        state.players[0].hand = ["its_my_birthday#1"]
+        state.players[1].hand = []
+        state.players[1].bank = ["money_2#1"]
+        state.players[2].hand = ["just_say_no#1"]
+        state.players[2].bank = ["money_2#2"]
+        var birthday = Action(.play_action, playerId: "p1")
+        birthday.cardId = "its_my_birthday#1"
+        state = apply(state, birthday)
+        var blocking = state
+        blocking.players[1].hand = ["just_say_no#2"]
+        XCTAssertEqual(try copy(sayNo(blocking, "p2"), "p1").detail, "You won't collect $2 from House Bot. Let it stand.")
+        state = accept(state, "p2")
+        var pay = Action(.pay_request, playerId: "p2")
+        pay.cards = ["money_2#1"]
+        state = apply(state, pay)
+        XCTAssertEqual(try copy(sayNo(state, "p3"), "p1").detail, "You won't collect $2 from Riley. Let it stand.")
+    }
+
+    func testSaysARepossessionTakesNothing() throws {
+        for (lanes, detail) in [
+            (Table(), "Nothing is taken: you have no properties."),
+            (one, "Nothing is taken: you keep your only property."),
+        ] {
+            let state = play(table([:], lanes, (["repossession#1"], []), variant: .no_mercy), "repossession#1")
+            XCTAssertEqual(try copy(state, "p2").detail, detail)
+        }
+    }
+
+    private func shacked(_ target: Table, _ cardId: String, color: PropertyColor? = nil) -> GameState {
+        var game = table(one, target, ([cardId], []), variant: .no_mercy)
+        game.players[1].properties[.red].append(PropertyCardPlacement(cardId: "shack#1", assignedColor: .red, attachedToCardId: "red_1#1"))
+        var action = Action(.play_action, playerId: "p1")
+        action.cardId = cardId
+        action.color = color
+        return apply(game, action)
+    }
+
+    func testIncludesAnAttachedShackInWhatMarketCrashTakes() throws {
+        XCTAssertEqual(try copy(shacked(one, "market_crash#1"), "p2").detail, "Takes your Red property and its Shack.")
+        XCTAssertEqual(try copy(shacked([.red: ["red_1#1", "red_1#2"], .pink: ["pink_1#1"]], "market_crash#1"), "p2").detail,
+                       "Takes one of your properties: Pink or Red ×2 (1 with a Shack).")
+    }
+
+    func testIncludesAnAttachedShackInWhatSuperSlyDealTakes() throws {
+        XCTAssertEqual(try copy(shacked(one, "super_sly_deal#1", color: .red), "p2").detail, "Takes your Red property and its Shack.")
+        XCTAssertEqual(try copy(shacked([.red: ["red_1#1", "red_1#2"]], "super_sly_deal#1", color: .red), "p2").detail,
+                       "Takes all of these: Red ×2 (1 with a Shack).")
+    }
+
+    func testNeverClaimsABiggerPaymentThanThePayerCanMake() throws {
+        let short = play(table([:], [.brown: ["brown_1#1"]], (["debt_collector#1"], ["just_say_no#1"])), "debt_collector#1")
+        XCTAssertEqual(try copy(short, "p2").detail, "Debt Collector: pay $1, all you have of the $5, unless you stop it.")
+        XCTAssertEqual(try copy(sayNo(short, "p2"), "p1").detail, "You won't collect $1. Let it stand.")
+        let broke = play(table([:], [:], (["debt_collector#1"], ["just_say_no#1"])), "debt_collector#1")
+        XCTAssertEqual(try copy(broke, "p2").detail, "Debt Collector: you have nothing to pay the $5 with.")
+        XCTAssertEqual(try copy(sayNo(broke, "p2"), "p1").detail, "House Bot had nothing to pay with. Let it stand.")
+    }
+
+    func testCountsNoMercyDebtForWhatAPayerCannotCover() throws {
+        let short = play(table([:], [.brown: ["brown_1#1"]], (["yoink#1"], ["just_say_no#1"]), variant: .no_mercy), "yoink#1")
+        XCTAssertEqual(try copy(short, "p2").detail, "Yoink!: pay $1, all you have, and owe $9 as a debt, unless you stop it.")
+        XCTAssertEqual(try copy(sayNo(short, "p2"), "p1").detail, "You won't collect $1 now or a $9 debt. Let it stand.")
+        let broke = play(table([:], [:], (["yoink#1"], ["just_say_no#1"]), variant: .no_mercy), "yoink#1")
+        XCTAssertEqual(try copy(broke, "p2").detail, "Yoink!: owe $10 as a debt, unless you stop it.")
+        XCTAssertEqual(try copy(sayNo(broke, "p2"), "p1").detail, "You won't collect a $10 debt. Let it stand.")
+        var chipless = play(table([:], [.brown: ["brown_1#1"]], (["yoink#1"], []), variant: .no_mercy), "yoink#1")
+        chipless.players[1].debtChipsRemaining = 0
+        XCTAssertEqual(try copy(chipless, "p2").detail, "Yoink!: pay $1, all you have of the $10, unless you stop it.")
     }
 
     func testSaysWhatABotTookOnceItHasPicked() throws {
