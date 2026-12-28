@@ -43,7 +43,7 @@ final class PromptChooserUITests: XCTestCase {
         let card = app.buttons["hand.0"]
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         card.tap()
-        let charge = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Charge Red rent")).firstMatch
+        let charge = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Charge Red ")).firstMatch
         XCTAssertTrue(charge.waitForExistence(timeout: 8))
         charge.tap()
         let cancel = app.buttons["action.cancelRent"]
