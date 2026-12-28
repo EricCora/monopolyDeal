@@ -1858,7 +1858,7 @@ export function GameTableScreen({
         />
       ) : null}
 
-      {skip.notice ? <p className="table-notice skip-notice glass-panel" role="status"><Icon name="info" /> {skip.notice}</p> : null}
+      {skip.notice ? <p className="table-notice skip-notice glass-panel" role="status"><Icon name="info" />{skip.notice}</p> : null}
 
       {notice ? (
         <button type="button" className="table-notice glass-panel" onClick={() => setNotice(null)} role="status">

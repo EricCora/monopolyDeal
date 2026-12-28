@@ -36,6 +36,8 @@ struct PromptPanel: View {
     /// The answer already sent, so it is never sent twice, and the one to ask about after all.
     @State private var skipSent: Int?
     @State private var skipRefused: Int?
+    /// Where in the history the latest skipped Accept was answered from.
+    @State private var skipFrom = 0
 
     /// The response to give without asking. Nil once the table has refused it.
     private var skip: Action? {
@@ -53,6 +55,7 @@ struct PromptPanel: View {
     private func answerAfterAMoment(_ action: Action) async {
         guard let game = session.game, let viewerId = session.viewerId, case .counter(let request) = game.pending else { return }
         let move = game.history.count
+        skipFrom = move
         skipNotice = SkipAccept.notice(request, game: game, viewerId: viewerId)
         guard !session.isPaused, scenePhase == .active, !session.actionInFlight else { return }
         if skipSent != move {
@@ -130,6 +133,7 @@ struct PromptPanel: View {
         }
         .animation(.snappy(duration: 0.32), value: session.prompt)
 
+
         // Its own layer, so it stays up after the response it reports has gone through.
         if let skipNotice {
             VStack {
@@ -144,6 +148,13 @@ struct PromptPanel: View {
                 Spacer()
             }
             .allowsHitTesting(false)
+            // A steal names no card until the bot picks it, so the line is replaced once it has.
+            .onChange(of: session.game?.history.count) {
+                guard skipSent == skipFrom, let game = session.game, let viewerId = session.viewerId else { return }
+                if let loss = game.history.dropFirst(skipFrom).lazy.compactMap({ PromptCopy.lossLine(game, event: $0, viewerId: viewerId) }).first {
+                    skipNotice = loss
+                }
+            }
             .task(id: skipNotice) {
                 try? await Task.sleep(for: .seconds(4))
                 if !Task.isCancelled { self.skipNotice = nil }

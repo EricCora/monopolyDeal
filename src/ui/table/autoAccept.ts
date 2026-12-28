@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CounterRequest, GameState, LegalAction } from '../../engine/types';
-import { counterCopy } from './promptCopy';
+import { counterCopy, lossLine } from './promptCopy';
 
 // Against bots, a response with only one answer is given for you, out loud. Mirrors SkipAccept.swift.
 
@@ -35,7 +35,14 @@ export function useAutoAccept({ game, viewerId, legalActions, enabled, onRun }: 
   const legal = viewerId ? autoAccept(game, viewerId, legalActions) : null;
   const key = legal ? `${game.createdAt}:${game.history.length}` : null;
   const line = legal && viewerId && game.pending?.kind === 'counter' ? skipNotice(game, game.pending.payload, viewerId) : null;
-  const [shown, setShown] = useState<{ key: string; text: string } | null>(null);
+  const [asked, setAsked] = useState<{ key: string; text: string; createdAt: number; at: number } | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  // A steal names no card until the bot picks it, so the line is replaced once it has.
+  const loss = asked && viewerId && asked.createdAt === game.createdAt
+    ? game.history.slice(asked.at).map((event) => lossLine(game, event, viewerId)).find(Boolean)
+    : null;
+  const text = asked ? loss ?? asked.text : null;
+  const noticeKey = asked ? `${asked.key}|${text}` : null;
   /** An answer the table didn't take: ask for it instead of trying again. */
   const [refused, setRefused] = useState<string | null>(null);
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
@@ -44,7 +51,7 @@ export function useAutoAccept({ game, viewerId, legalActions, enabled, onRun }: 
     run.current = () => { if (legal) onRun(legal.action, legal); };
   });
 
-  if (key && line && refused !== key && shown?.key !== key) setShown({ key, text: line });
+  if (key && line && refused !== key && asked?.key !== key) setAsked({ key, text: line, createdAt: game.createdAt, at: game.history.length });
   /** A request still on its way must not be sent twice, even if the table was blocked meanwhile. */
   const sent = useRef<string | null>(null);
 
@@ -73,10 +80,10 @@ export function useAutoAccept({ game, viewerId, legalActions, enabled, onRun }: 
   }, [waiting, key]);
 
   useEffect(() => {
-    if (!shown) return undefined;
-    const timer = window.setTimeout(() => setShown(null), NOTICE_MS);
+    if (!noticeKey) return undefined;
+    const timer = window.setTimeout(() => setDismissed(noticeKey), NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [shown?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [noticeKey]);
 
-  return { skipping: Boolean(key) && refused !== key, notice: shown?.text ?? null };
+  return { skipping: Boolean(key) && refused !== key, notice: noticeKey === dismissed ? null : text };
 }
