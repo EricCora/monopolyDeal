@@ -832,7 +832,7 @@ struct TableView: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
             if session.canUndo {
                 Button { session.undo() } label: {
                     Label("Undo", systemImage: "arrow.uturn.backward")

@@ -446,6 +446,16 @@ describe('the real UI tests', () => {
       'GameplayUITests/testCircuitLastPlayPlacesDarkBlueFromAnotherPreview': 'phone',
       'GameplayUITests/testLandscapeHandPreviewsStayInDockUntilExplicitPlay': 'phone',
       'GameplayUITests/testPhoneTableNeverShowsTheUprightLayoutWhileTurning': 'phone',
+      'TableLaneUITests/testEveryOwnSetStaysReadableOnAnIPhoneOf874By402Points': 'phone',
+      'TableLaneUITests/testAShorterTableScrollsOneRowOfSets': 'phone',
+      'TableLaneUITests/testTheDockCountsPlaysAndCardsStillToDiscard': 'phone',
+      'TableLaneUITests/testABlockedCardsMessageSitsBesideTheHand': 'phone',
+      'TableLaneUITests/testCompletingASetLightsItsTileAndLeavesTheHeaderClear': 'phone',
+      'TableLaneUITests/testSmallTableControlsAreAtLeast44Points': 'phone',
+      'TableLaneUITests/testAPlayedCardTravelsAndUndoBringsItBack': 'phone',
+      'TableLaneUITests/testAPaymentFliesEachCard': 'phone',
+      'TableLaneUITests/testRapidPlaysUndoAndBackgroundingMidFlightLoseNoCard': 'phone',
+      'TableLaneUITests/testRealSpeedAndReducedEffectsTravelLeaveEveryCardInPlace': 'phone',
     });
   });
 });

@@ -33,6 +33,7 @@ final class PromptChooserUITests: XCTestCase {
         for (name, headline) in [("sly-pick", "Steal a property"), ("forced-pick", "Swap properties"), ("breaker-pick", "Steal a set")] {
             launch(name)
             XCTAssertTrue(text(containing: headline).waitForExistence(timeout: 20), name)
+            XCTAssertTrue(app.buttons["table.menu"].exists, name)
             sleep(1)
             shot("headline-\(name)")
         }

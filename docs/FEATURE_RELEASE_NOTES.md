@@ -7,7 +7,7 @@
 - **Clearer prompts.** They say who blocked what and what you stand to lose. Against bots, Accept is skipped when it is your only move.
 - **The table.** Played cards travel to where they land, six or more colors stay readable, and the table says when you have no plays left. Undo never takes back a bot's move.
 - **Losing.** You see the set that beat you before the results.
-- **Learning.** Rules explain every action card, and new players can start with a guided first game. Finished Table School lessons show a tick on iPhone.
+- **Learning.** Rules explain every action card, and new players can start with a guided first game. Finished Table School lessons show a tick.
 - **Smaller fixes.** Bigger buttons, a Done button on the landscape game log, plainer log wording, quieter bot moves, and "Tried today" after a missed daily goal.
 
 iOS and the web. See `DECISIONS.md`.

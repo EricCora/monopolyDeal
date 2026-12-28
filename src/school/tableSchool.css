@@ -11,3 +11,9 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.school-done {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 900;
+}

@@ -36,7 +36,8 @@ it('opens Table School from Home, pays rent both ways, and leaves the active sav
   fireEvent.click(screen.getByRole('button', { name: /^Home$/ }));
 
   expect(screen.getByRole('button', { name: /resume saved game/i })).toBeInTheDocument();
-  expect({ ...localStorage }).toEqual(saved);
+  // The finished lesson's tick is the only thing Table School may save.
+  expect({ ...localStorage }).toEqual({ ...saved, 'monopoly-deal:school-done': '["rent"]' });
 });
 
 it('spends or saves Just Say No through the regular counter panel and restores both choices on retry', () => {

@@ -82,7 +82,12 @@ final class GameplayUITests: XCTestCase {
         for button in [undo, app.buttons["action.reset"]] {
             XCTAssertGreaterThanOrEqual(button.frame.width, 44)
             XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-            XCTAssertGreaterThanOrEqual(pass.frame.minY - button.frame.maxY, 10)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                // iPad sets them beside End Turn instead of above it.
+                XCTAssertGreaterThanOrEqual(pass.frame.minX - button.frame.maxX, 10)
+            } else {
+                XCTAssertGreaterThanOrEqual(pass.frame.minY - button.frame.maxY, 10)
+            }
         }
         undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .withOffset(CGVector(dx: 0, dy: 15)).tap()
@@ -766,7 +771,9 @@ final class GameplayUITests: XCTestCase {
         for reduced in [false, true] {
             open("bot-play", reduced: reduced)
             let header = app.buttons["table.status"].frame
-            let hand = app.descendants(matching: .any)["table.hand"].frame
+            // On iPad the hand folds into a bar during someone else's turn.
+            let folded = app.buttons["table.handBar"]
+            let hand = folded.exists ? folded.frame : app.descendants(matching: .any)["table.hand"].frame
             let spotlight = app.descendants(matching: .any)["table.spotlight"]
             XCTAssertTrue(spotlight.waitForExistence(timeout: 10), "Bot Pass Go should announce")
             let snapshot = try spotlight.snapshot()
@@ -927,7 +934,7 @@ final class GameplayUITests: XCTestCase {
 func waitForPhoneTableToTurn(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
     guard UIDevice.current.userInterfaceIdiom == .phone else {
         // The iPad table doesn't turn, but it still has to appear.
-        _ = app.descendants(matching: .any)["table.hand"].waitForExistence(timeout: 10)
+        _ = app.buttons["table.menu"].waitForExistence(timeout: 10)
         return
     }
     let opponents = app.descendants(matching: .any)["table.opponents"]

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getLegalActions, getNextPrompt, type Action } from '../engine';
 import { autoSelectPayment, paymentSelection } from '../ui/paymentSelection';
 import { GameTableScreen } from '../ui/screens/GameTableScreen';
+import { loadFinishedLessons, markLessonFinished } from './schoolProgress';
 import { openSchoolPuzzle, playSchoolChoice, schoolPayableCards, schoolPlayer, schoolScenarios, type SchoolPuzzle } from './schoolPuzzle';
 import './tableSchool.css';
 
@@ -13,6 +14,7 @@ export function TableSchool({ onHome, onOpenRules, reducedMotion }: {
   reducedMotion: boolean;
 }) {
   const [puzzle, setPuzzle] = useState<SchoolPuzzle | null>(null);
+  const finished = puzzle ? [] : loadFinishedLessons();
 
   if (puzzle) return <SchoolTable puzzle={puzzle} onLeave={() => setPuzzle(null)} onOpenRules={onOpenRules} reducedMotion={reducedMotion} />;
 
@@ -23,6 +25,7 @@ export function TableSchool({ onHome, onOpenRules, reducedMotion }: {
         {Object.entries(schoolScenarios).map(([id, scenario]) => (
           <button className="home-row" key={id} type="button" onClick={() => setPuzzle(id as SchoolPuzzle)}>
             {scenario.title}
+            {finished.includes(id) ? <span className="school-done" role="img" aria-label="Finished">✓</span> : null}
           </button>
         ))}
       </div>
@@ -60,6 +63,7 @@ function SchoolTable({ puzzle, onLeave, onOpenRules, reducedMotion }: {
       setError(result.error);
       return;
     }
+    markLessonFinished(puzzle);
     setGame(result.game);
     setWhy(result.why);
     setError(undefined);

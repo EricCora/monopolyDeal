@@ -147,7 +147,8 @@ final class WalkthroughUITests: XCTestCase {
         for _ in 0..<8 where !passGo.exists { app.swipeUp() }
         XCTAssertTrue(passGo.exists)
         shot("rules-action-cards")
-        for _ in 0..<10 where !reopen.isHittable { app.swipeDown(velocity: .fast) }
+        // Gently: a fast swipe that reaches the top closes the sheet on iPad.
+        for _ in 0..<24 where !reopen.isHittable { app.swipeDown(velocity: .slow) }
         reopen.tap()
         XCTAssertTrue(app.staticTexts["walkthrough.tip"].waitForExistence(timeout: 10))
     }
