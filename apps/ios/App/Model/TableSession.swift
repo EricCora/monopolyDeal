@@ -74,6 +74,14 @@ extension TableSession {
     /// True when the phone's player is the one the game is waiting on.
     var isViewersPrompt: Bool { !isReplay && prompt != nil && prompt?.playerId == viewerId }
 
+    // A human can be answering a bot's request even though the turn still belongs to the bot.
+    var humanTurn: Bool {
+        guard let game, let prompt, let actor = game.players.first(where: { $0.id == prompt.playerId }) else { return false }
+        let owner = Engine.currentPlayer(game)
+        return owner.controller != .bot && actor.controller != .bot
+            && !botSeatIds.contains(owner.id) && !botSeatIds.contains(actor.id)
+    }
+
     /// The color a card on the table is currently played as, so a Wild shows that color upright.
     func assignedColor(of cardId: String) -> PropertyColor? {
         for player in game?.players ?? [] {
@@ -154,10 +162,10 @@ final class LocalMatch: TableSession {
     var canPause: Bool { true }
     var pauseMessage: String? { nil }
     var pauseDeadline: Date? { nil }
-    var canUndo: Bool { !turnSnapshots.isEmpty && !isPaused }
+    var canUndo: Bool { humanTurn && !turnSnapshots.isEmpty && !isPaused }
 
     var showsCoach: Bool {
-        preferences().coachEnabled && promptPlayer?.controller != .bot
+        preferences().coachEnabled && humanTurn
     }
 
     var gameId: String { game.map { "\(Int($0.createdAt))" } ?? "" }
@@ -263,7 +271,8 @@ final class LocalMatch: TableSession {
     private func perform(_ action: Action, automated: Bool) {
         guard let game, !isPaused, !Engine.isGameOver(game).done else { return }
         let action = automated ? Engine.liveAutomationAction(game, action) : action
-        let takeSnapshot = Engine.reversibleActionTypes.contains(action.type) && prompt?.playerId == action.playerId
+        let ownMove = !automated && humanTurn && Engine.currentPlayer(game).id == action.playerId
+        let takeSnapshot = ownMove && Engine.reversibleActionTypes.contains(action.type) && prompt?.playerId == action.playerId
         let result = Engine.applyLiveAction(game, action)
         DevLog.add("local \(action.playerId) \(action.type)\(result.error.map { " rejected: \($0.message)" } ?? "")")
         if let error = result.error {
@@ -282,7 +291,8 @@ final class LocalMatch: TableSession {
         }
         // Every draw is logged with the cards it took, so a chosen draw looks like any other in the replay.
         log?.actions.append(Engine.actionAsRecorded(before: game, after: result.state, action: action))
-        if !Engine.shouldRetainTurnSnapshots(result.state, promptPlayerId: nextPrompt)
+        if !ownMove || game.turnCount != result.state.turnCount
+            || !Engine.shouldRetainTurnSnapshots(result.state, promptPlayerId: nextPrompt)
             || Engine.actionRevealedDeckCards(before: game, after: result.state, actionType: action.type) {
             turnSnapshots = []
             logMarks = []
@@ -298,7 +308,7 @@ final class LocalMatch: TableSession {
     }
 
     func undo() {
-        guard !isPaused, let previous = turnSnapshots.last else { return }
+        guard canUndo, let previous = turnSnapshots.last else { return }
         turnSnapshots.removeLast()
         if let mark = logMarks.popLast() { log?.actions.removeSubrange(mark...) }
         game = previous
@@ -308,7 +318,7 @@ final class LocalMatch: TableSession {
     }
 
     func resetTurn() {
-        guard !isPaused, let first = turnSnapshots.first else { return }
+        guard canUndo, let first = turnSnapshots.first else { return }
         turnSnapshots = []
         if let mark = logMarks.first { log?.actions.removeSubrange(mark...) }
         logMarks = []

@@ -880,6 +880,8 @@ struct TableView: View {
             let hint = await Task.detached(priority: .userInitiated) {
                 Coach.hint(game, playerId: prompt.playerId, legalActions: legal, hard: hard)
             }.value
+            guard session.showsCoach, session.isViewersPrompt, session.prompt == prompt,
+                  session.game?.updatedAt == game.updatedAt else { return }
             withAnimation(.snappy) { ui.coach = hint }
         }
     }

@@ -78,9 +78,9 @@ final class NearbyHostMatch: TableSession {
     var canPause: Bool { false }
     var pauseMessage: String? { view.pauseMessage }
     var pauseDeadline: Date? { nil }
-    var canUndo: Bool { view.canUndo }
+    var canUndo: Bool { humanTurn && view.canUndo }
     var thinkingPlayerId: PlayerId? { host.thinkingSeatId }
-    var showsCoach: Bool { preferences().coachEnabled }
+    var showsCoach: Bool { preferences().coachEnabled && humanTurn }
     var title: String { "Nearby Table" }
     var botSeatIds: [PlayerId] { view.seats.filter(\.botCovering).map(\.id) }
 
@@ -183,9 +183,9 @@ final class NearbyGuestMatch: TableSession {
     var viewerId: PlayerId? { view?.yourSeatId }
     var canPause: Bool { false }
     var pauseDeadline: Date? { nil }
-    var canUndo: Bool { isLinked && view?.canUndo == true }
+    var canUndo: Bool { humanTurn && isLinked && view?.canUndo == true }
     var thinkingPlayerId: PlayerId? { nil }
-    var showsCoach: Bool { preferences().coachEnabled }
+    var showsCoach: Bool { preferences().coachEnabled && humanTurn }
     var title: String { "\(hostName)'s Table" }
     var botSeatIds: [PlayerId] { view?.seats.filter(\.botCovering).map(\.id) ?? [] }
 

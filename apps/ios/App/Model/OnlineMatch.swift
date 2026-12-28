@@ -66,11 +66,11 @@ final class OnlineMatch: TableSession {
         view?.secondsUntilRejoinDeadline.map { Date.now.addingTimeInterval($0) }
     }
     var title: String { "Room \(connection.session.roomCode)" }
-    var showsCoach: Bool { preferences().coachEnabled }
+    var showsCoach: Bool { preferences().coachEnabled && humanTurn }
 
     /// The server keeps a snapshot for each step of the turn, and lets only that turn's player use them.
     var canUndo: Bool {
-        guard let view, let game, view.turnSnapshotCount > 0, !view.paused else { return false }
+        guard humanTurn, let view, let game, view.turnSnapshotCount > 0, !view.paused else { return false }
         return game.players[game.currentPlayerIndex].id == view.yourPlayerId
     }
 

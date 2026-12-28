@@ -435,18 +435,19 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(formula == nil ? palette.text : palette.caution)
                 if session.canUndo || (session.showsCoach && session.isViewersPrompt) {
-                    HStack {
+                    HStack(spacing: 8) {
                         if session.canUndo {
-                            Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
+                            Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                 .accessibilityLabel("Undo").accessibilityIdentifier("action.undo")
-                            Button { session.resetTurn() } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
+                            Button { session.resetTurn() } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                 .accessibilityLabel("Reset turn").accessibilityIdentifier("action.reset")
                         }
                         if session.showsCoach && session.isViewersPrompt {
-                            Button(action: coach) { Image(systemName: "lightbulb.fill").frame(width: 44, height: 44) }
+                            Button(action: coach) { Image(systemName: "lightbulb.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                 .accessibilityLabel("Coach hint").accessibilityIdentifier("action.coach")
                         }
                     }
+                    .padding(.bottom, 4)
                 }
                 if let action {
                     let draw = action.action.type == .draw_cards

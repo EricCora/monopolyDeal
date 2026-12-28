@@ -596,6 +596,7 @@ function App() {
     [game, prompt],
   );
   const isBotPromptPlayer = promptPlayerState?.controller === 'bot';
+  const humanTurn = Boolean(game && game.players[game.currentPlayerIndex]?.controller !== 'bot' && !isBotPromptPlayer);
   // With a single human there is nobody to hide the hand from.
   const soleHumanSeat = Boolean(game && game.players.filter((player) => player.controller !== 'bot').length === 1);
   const activeRevealedPlayerId = soleHumanSeat && prompt && !isBotPromptPlayer ? prompt.playerId : revealedPlayerId;
@@ -603,10 +604,10 @@ function App() {
   const coachHint = useMemo(() => {
     if (!game || !prompt) return null;
     if (!uiPreferences.experimental.aiCoach) return null;
-    if (promptPlayerState?.controller === 'bot') return null;
+    if (!humanTurn) return null;
     if (legalActions.length === 0) return null;
     return buildCoachHint(game, prompt.playerId, legalActions, uiPreferences.hardCoach ? 'hard' : 'easy');
-  }, [game, legalActions, prompt, promptPlayerState?.controller, uiPreferences.experimental.aiCoach, uiPreferences.hardCoach]);
+  }, [game, humanTurn, legalActions, prompt, uiPreferences.experimental.aiCoach, uiPreferences.hardCoach]);
   const unlockedAchievements = useMemo(() => getUnlockedAchievementIds(achievementState), [achievementState]);
 
   useEffect(() => {
@@ -962,8 +963,11 @@ function App() {
     totalPayableValue: multiplayerTotalPayableValue,
     canSubmit: multiplayerPaymentCanSubmit,
   } = paymentSelection(multiplayerPendingPaymentCardIds, selectedPaymentCards, multiplayerPendingPayment?.amount ?? null, multiplayerPaymentVariant);
+  const roomTurnOwner = multiplayerGame?.players[multiplayerGame.currentPlayerIndex];
+  const roomBotTurn = roomTurnOwner?.controller === 'bot'
+    || Boolean(roomTurnOwner && multiplayerRoomView?.botSeatIds?.includes(roomTurnOwner.id));
   const multiplayerCoachHint = useMemo(() => {
-    if (!multiplayerGame || !multiplayerPrompt || !multiplayerRoomView) return null;
+    if (roomBotTurn || !multiplayerGame || !multiplayerPrompt || !multiplayerRoomView) return null;
     if (!uiPreferences.experimental.aiCoach) return null;
     if (multiplayerPrompt.playerId !== multiplayerRoomView.yourPlayerId) return null;
     if (multiplayerLegalActions.length === 0) return null;
@@ -974,6 +978,7 @@ function App() {
     multiplayerLegalActions,
     multiplayerPrompt,
     multiplayerRoomView,
+    roomBotTurn,
     uiPreferences.experimental.aiCoach,
     uiPreferences.experimental.aiOpponents,
   ]);
@@ -1237,7 +1242,7 @@ function App() {
     await joinMultiplayerRoom();
   }, [joinMultiplayerRoom]);
 
-  const openGame = useCallback((nextGame: GameState) => {
+  const openGame = useCallback((nextGame: GameState, match = loadLocalMatch(nextGame.createdAt)) => {
     finalizedMatchRef.current = null;
     const isFreshGame = nextGame.history.length === 0;
     replayLogRef.current = isFreshGame
@@ -1245,7 +1250,7 @@ function App() {
       : loadActiveReplay(nextGame);
     replayMarksRef.current = [];
     saveActiveReplay(replayLogRef.current);
-    if (!isFreshGame) setLocalMatch(loadLocalMatch(nextGame.createdAt));
+    setLocalMatch(match);
     setLocalGame(nextGame);
     setPostGameSummary(null);
     setWinReveal(null);
@@ -1268,8 +1273,7 @@ function App() {
     setLocalMatchMode(options?.mode ?? 'hot_seat');
     setRecentAchievementUnlocks([]);
     setNewUnlocks([]);
-    setLocalMatch(options?.match ?? NO_MATCH_OPTIONS);
-    openGame(nextGame);
+    openGame(nextGame, options?.match ?? NO_MATCH_OPTIONS);
     recordGrowthMetric('game_started');
   }, [openGame, recordGrowthMetric]);
 
@@ -1525,7 +1529,8 @@ function App() {
 
   const runAction = useCallback((action: Action, automated = false) => {
     if (!game || isPaused || isGameOver(game).done) return;
-    const shouldSnapshot = isReversibleActionType(action.type) && prompt?.playerId === action.playerId;
+    const ownMove = !automated && humanTurn && game.players[game.currentPlayerIndex]?.id === action.playerId;
+    const shouldSnapshot = ownMove && isReversibleActionType(action.type) && prompt?.playerId === action.playerId;
     const snapshotBeforeAction = shouldSnapshot ? structuredClone(game) : null;
     const result = applyAction(game, action);
     if (result.error) {
@@ -1547,7 +1552,7 @@ function App() {
     }
     // Every draw is logged with the cards it took, so a chosen draw looks like any other in the replay.
     if (!isRetry) replayLogRef.current?.actions.push(actionAsRecorded(game, result.state, action));
-    if (!shouldRetainTurnSnapshots(result.state, nextPromptPlayerId)
+    if (!ownMove || game.turnCount !== result.state.turnCount || !shouldRetainTurnSnapshots(result.state, nextPromptPlayerId)
       || (game && actionRevealedDeckCards(game, result.state, action.type))) {
       setTurnSnapshots([]);
       if (!isRetry) replayMarksRef.current = [];
@@ -1578,7 +1583,7 @@ function App() {
         won: result.state.players.some((player) => player.id === result.state.winnerId && player.controller === 'human'),
       });
     }
-  }, [cardFeedbackPolished, emitFeedback, finalizeIfGameOver, game, isPaused, isRetry, practiceOrigin, prompt, setGame]);
+  }, [cardFeedbackPolished, emitFeedback, finalizeIfGameOver, game, humanTurn, isPaused, isRetry, practiceOrigin, prompt, setGame]);
 
   const queueRiskyAction = (
     action: Action,
@@ -1802,8 +1807,7 @@ function App() {
   }, [deadlineMs, game, isRetry, legalActions, prompt, runAction, screen]);
 
   const undoLastPlay = () => {
-    if (isPaused) return;
-    if (turnSnapshots.length === 0) return;
+    if (isPaused || !humanTurn || turnSnapshots.length === 0) return;
     const previousState = turnSnapshots[turnSnapshots.length - 1];
     setGame(previousState);
     setTurnSnapshots((prev) => prev.slice(0, -1));
@@ -1819,8 +1823,7 @@ function App() {
   };
 
   const resetTurnPlays = () => {
-    if (isPaused) return;
-    if (turnSnapshots.length === 0) return;
+    if (isPaused || !humanTurn || turnSnapshots.length === 0) return;
     const firstState = turnSnapshots[0];
     setGame(firstState);
     setTurnSnapshots([]);
@@ -2072,7 +2075,7 @@ function App() {
           }
           return;
         }
-        if (key === 'z' && multiplayerRoomView.turnSnapshotCount > 0 && (multiplayerPrompt.kind === 'main' || multiplayerPrompt.kind === 'discard' || multiplayerPrompt.kind === 'draw')) {
+        if (key === 'z' && !roomBotTurn && multiplayerRoomView.turnSnapshotCount > 0 && (multiplayerPrompt.kind === 'main' || multiplayerPrompt.kind === 'discard' || multiplayerPrompt.kind === 'draw')) {
           event.preventDefault();
           void undoMultiplayerAction();
         }
@@ -2545,7 +2548,7 @@ function App() {
           showRulesHints={uiPreferences.showRulesDrawerHints}
           enhancedEventLog={uiPreferences.experimental.enhancedEventLog}
           coachHint={coachHint}
-          turnSnapshotsCount={turnSnapshots.length}
+          turnSnapshotsCount={humanTurn ? turnSnapshots.length : 0}
           showDebugActions={showDebugActions}
           actionDetailText={actionDetailText}
           onPauseToggle={togglePause}
@@ -2691,7 +2694,7 @@ function App() {
           showRulesHints={uiPreferences.showRulesDrawerHints}
           enhancedEventLog={uiPreferences.experimental.enhancedEventLog}
           coachHint={multiplayerCoachHint}
-          turnSnapshotsCount={multiplayerRoomView.turnSnapshotCount}
+          turnSnapshotsCount={roomBotTurn ? 0 : multiplayerRoomView.turnSnapshotCount}
           showDebugActions={showMultiplayerDebugActions}
           actionDetailText={actionDetailText}
           onPauseToggle={() => {
