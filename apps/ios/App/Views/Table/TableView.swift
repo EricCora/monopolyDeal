@@ -695,7 +695,8 @@ struct TableView: View {
         return latestLine.map { ($0, false) }
     }
 
-    private var youName: String? { session.game.flatMap { Wording.youName($0.players) } }
+    // A spectator is nobody at this table, so no one there is "You" to them.
+    private var youName: String? { session.isSpectating ? nil : session.game.flatMap { Wording.youName($0.players) } }
 
     /// The newest event worth showing, in the log's words.
     private var latestLine: String? {

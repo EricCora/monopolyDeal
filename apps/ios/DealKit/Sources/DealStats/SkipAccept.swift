@@ -12,6 +12,9 @@ public enum SkipAccept {
         return only
     }
 
+    /// Names the point in one game where an answer is due, so a rematch of the same length isn't mistaken for it.
+    public static func key(_ game: GameState) -> String { "\(game.createdAt):\(game.history.count)" }
+
     public static func notice(_ request: CounterRequest, game: GameState, viewerId: PlayerId) -> String {
         let heading = PromptCopy.counter(request, game: game, viewerId: viewerId).heading
         return request.chain.isEmpty ? "\(heading) on you." : "\(heading)."

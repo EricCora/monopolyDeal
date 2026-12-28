@@ -34,28 +34,30 @@ struct PromptPanel: View {
     /// What a skipped Accept let happen, shown for a few seconds.
     @State private var skipNotice: String?
     /// The answer already sent, so it is never sent twice, and the one to ask about after all.
-    @State private var skipSent: Int?
-    @State private var skipRefused: Int?
-    /// Where in the history the latest skipped Accept was answered from.
+    @State private var skipSent: String?
+    @State private var skipRefused: String?
+    /// The latest skipped Accept, and where in the history it was answered from.
+    @State private var skipAsked: String?
     @State private var skipFrom = 0
 
     /// The response to give without asking. Nil once the table has refused it.
     private var skip: Action? {
         guard !session.isReplay, !session.isSpectating, session.isViewersPrompt,
-              let game = session.game, let viewerId = session.viewerId, skipRefused != game.history.count else { return nil }
+              let game = session.game, let viewerId = session.viewerId, skipRefused != SkipAccept.key(game) else { return nil }
         return SkipAccept.action(game, viewerId: viewerId, legal: session.legalActions)
     }
 
     private struct SkipKey: Equatable {
-        var move: Int
+        var move: String?
         var ready: Bool
     }
 
     /// Pausing, leaving the app or anything else changing the table restarts or cancels the wait.
     private func answerAfterAMoment(_ action: Action) async {
         guard let game = session.game, let viewerId = session.viewerId, case .counter(let request) = game.pending else { return }
-        let move = game.history.count
-        skipFrom = move
+        let move = SkipAccept.key(game)
+        skipAsked = move
+        skipFrom = game.history.count
         skipNotice = SkipAccept.notice(request, game: game, viewerId: viewerId)
         guard !session.isPaused, scenePhase == .active, !session.actionInFlight else { return }
         if skipSent != move {
@@ -75,6 +77,10 @@ struct PromptPanel: View {
         }
     }
 
+    private var isResponding: Bool {
+        if case .counter = session.game?.pending { true } else { false }
+    }
+
     @ViewBuilder
     var body: some View {
         Group {
@@ -82,7 +88,7 @@ struct PromptPanel: View {
                 // No panel: the notice says what happened while the answer goes in.
                 Color.clear
                     .frame(width: 0, height: 0)
-                    .task(id: SkipKey(move: session.game?.history.count ?? 0, ready: !session.isPaused && scenePhase == .active && !session.actionInFlight)) {
+                    .task(id: SkipKey(move: session.game.map(SkipAccept.key), ready: !session.isPaused && scenePhase == .active && !session.actionInFlight)) {
                         await answerAfterAMoment(skip)
                     }
             } else if session.isViewersPrompt, !session.isPaused, case .counter(let request)? = session.game?.pending {
@@ -133,6 +139,21 @@ struct PromptPanel: View {
         }
         .animation(.snappy(duration: 0.32), value: session.prompt)
 
+        // Always present, unlike the views above and below, so these changes are never missed.
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            // Once the response is over, a rematch or a loaded game may reach the same point again.
+            .onChange(of: isResponding) {
+                if !isResponding {
+                    skipSent = nil
+                    skipRefused = nil
+                }
+            }
+            .onChange(of: skipNotice) {
+                if let skipNotice { AccessibilityNotification.Announcement(skipNotice).post() }
+            }
+
         // Its own layer, so it stays up after the response it reports has gone through.
         if let skipNotice {
             VStack {
@@ -149,7 +170,7 @@ struct PromptPanel: View {
             .allowsHitTesting(false)
             // A steal names no card until the bot picks it, so the line is replaced once it has.
             .onChange(of: session.game?.history.count) {
-                guard skipSent == skipFrom, let game = session.game, let viewerId = session.viewerId else { return }
+                guard skipSent == skipAsked, let game = session.game, let viewerId = session.viewerId else { return }
                 if let loss = game.history.dropFirst(skipFrom).lazy.compactMap({ PromptCopy.lossLine(game, event: $0, viewerId: viewerId) }).first {
                     self.skipNotice = loss
                 }

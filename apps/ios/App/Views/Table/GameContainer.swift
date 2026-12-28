@@ -308,7 +308,7 @@ struct PostGameView: View {
         let scores = game.players.map { "\($0.name == Wording.youName(game.players) ? "You" : $0.name) \(series.wins[$0.id] ?? 0)" }.joined(separator: ", ")
         let winner = game.players.first { $0.id == series.winnerId }?.name
         return VStack(spacing: 2) {
-            Text(winner.map { "\($0) takes the series" } ?? "Best of \(series.bestOf), game \(series.gameNumber)")
+            Text(Wording.seriesHeadline(winner: winner, you: Wording.youName(game.players)) ?? "Best of \(series.bestOf), game \(series.gameNumber)")
                 .font(.headline.weight(.heavy))
                 .foregroundStyle(Palette.gold)
             Text(scores)

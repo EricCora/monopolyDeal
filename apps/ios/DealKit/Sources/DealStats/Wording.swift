@@ -14,6 +14,11 @@ public enum Wording {
         return humans[0].name
     }
 
+    /// Who won the series, or nil while it is still being played.
+    public static func seriesHeadline(winner: String?, you: String?) -> String? {
+        winner.map { $0 == you || $0 == "You" ? "You take the series" : "\($0) takes the series" }
+    }
+
     public static func say(_ message: String, you: String?) -> String {
         phrase(message.replacingOccurrences(of: "_", with: " "), you: you)
     }
