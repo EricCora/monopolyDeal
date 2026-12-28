@@ -460,7 +460,7 @@ struct TableView: View {
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
+                .contentTransition(.identity)
         }
     }
 
@@ -655,7 +655,7 @@ struct TableView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.leading)
-                        .contentTransition(.opacity)
+                        .contentTransition(.identity)
                     if let rentBreakdown { RentModifierLine(breakdown: rentBreakdown).accessibilityHidden(responseInFront) }
                     else if let armedRentLabel { Text(armedRentLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
                     if let dailyGoalLabel { Text(dailyGoalLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
@@ -663,6 +663,7 @@ struct TableView: View {
                         Text(latest.text)
                             .font(.caption.weight(latest.againstYou ? .bold : .regular))
                             .foregroundStyle(rentResult != nil ? Palette.gold : latest.againstYou ? Color(hex: 0xFF9A9E) : .white.opacity(0.62))
+                            .contentTransition(.identity)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }

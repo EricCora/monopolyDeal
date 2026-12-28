@@ -187,13 +187,15 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         }
                     }
                     if let clock = session.turnClock { TurnClockPill(clock: clock) }
-                    Text(status).font(.system(size: 14, weight: .semibold))
+                    // Old and new lines never cross-fade on top of each other.
+                    Text(status).font(.system(size: 14, weight: .semibold)).contentTransition(.identity)
                     Spacer(minLength: 0)
                     if let formula {
                         Text(formula).foregroundStyle(palette.caution).font(.system(size: 13, weight: .heavy))
+                            .contentTransition(.identity)
                     } else if let event {
                         Text(event).font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.secondary).layoutPriority(-1)
+                            .foregroundStyle(palette.secondary).layoutPriority(-1).contentTransition(.identity)
                     }
                     Image(systemName: "clock.arrow.circlepath").font(.subheadline.bold())
                 }.frame(minHeight: 44).contentShape(Rectangle())
