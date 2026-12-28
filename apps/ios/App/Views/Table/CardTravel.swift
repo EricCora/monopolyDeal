@@ -1,0 +1,161 @@
+import DealEngine
+import DealStats
+import Observation
+import SwiftUI
+
+/// Card travel on the landscape circuit table: a copy of each moved card flies from
+/// where it was to where it is now. It draws above the table and never takes touches.
+@MainActor @Observable final class CardTravel {
+    struct Flight: Identifiable {
+        let id = UUID()
+        var move: CardMove
+    }
+
+    static let space = "cardTravel"
+
+    var flights: [Flight] = []
+    /// Where each card and pile was last laid out. A card that has left keeps its spot.
+    @ObservationIgnored var frames: [String: CGRect] = [:]
+    @ObservationIgnored private var seen: GameState?
+    @ObservationIgnored private var cache: (stamp: CardFeedbackCue.Stamp, moves: [CardMove])?
+
+    #if DEBUG
+    /// `-travelSeconds 3` slows flights down so a UI test can see one.
+    let slowed = UserDefaults.standard.double(forKey: "travelSeconds")
+    #else
+    let slowed = 0.0
+    #endif
+    var seconds: Double { slowed > 0 ? slowed : CardTravelPlan.duration }
+
+    /// The moves not yet shown, so a card is already hidden in the render that first
+    /// lays it out in its new place.
+    private func unseen(_ game: GameState) -> [CardMove] {
+        guard let seen else { return [] }
+        let stamp = CardFeedbackCue.Stamp(game)
+        guard stamp != CardFeedbackCue.Stamp(seen) else { return [] }
+        if let cache, cache.stamp == stamp { return cache.moves }
+        let moves = CardTravelPlan.moves(before: seen, after: game)
+        cache = (stamp, moves)
+        return moves
+    }
+
+    /// Whether the card in its new place should wait for its copy to arrive.
+    func hides(_ cardId: String, in game: GameState?) -> Bool {
+        if flights.contains(where: { $0.move.cardId == cardId }) { return true }
+        guard let game else { return false }
+        return unseen(game).contains { $0.cardId == cardId }
+    }
+
+    func follow(_ game: GameState) {
+        let moves = unseen(game)
+        seen = game
+        cache = nil
+        guard !moves.isEmpty else { return }
+        // A card that moves again replaces its copy, so there's never a second one.
+        flights.removeAll { flight in moves.contains { $0.cardId == flight.move.cardId } }
+        flights += moves.map { Flight(move: $0) }
+    }
+
+    func finish(_ id: UUID) { flights.removeAll { $0.id == id } }
+
+    /// Rivals are always seen as their seat: any change puts your own board back.
+    func frame(of place: CardPlace, cardId: String, viewer: PlayerId) -> CGRect? {
+        switch place {
+        case .discard: frames["discard"]
+        case .hand(let id): id == viewer ? frames["card:\(cardId)"] : frames["seat:\(id)"]
+        case .bank(let id): id == viewer ? frames["bank:\(id)"] : frames["seat:\(id)"]
+        case .set(let id, let color): id == viewer ? frames["set:\(id):\(color.rawValue)"] : frames["seat:\(id)"]
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var cardTravel: CardTravel?
+}
+
+extension View {
+    /// Remembers where this view is, as an end point for card travel.
+    func travelSpot(_ key: String?, in travel: CardTravel?) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CardTravel.space)) } action: { frame in
+            if let key { travel?.frames[key] = frame }
+        }
+    }
+}
+
+struct CardTravelLayer: View {
+    var travel: CardTravel
+    var variant: GameVariant
+    var viewer: PlayerId
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(travel.flights) { flight in
+                TravellingCard(flight: flight, travel: travel, variant: variant, viewer: viewer)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct TravellingCard: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var flight: CardTravel.Flight
+    var travel: CardTravel
+    var variant: GameVariant
+    var viewer: PlayerId
+
+    @State private var from: CGRect?
+    @State private var to: CGRect?
+    @State private var arrived = false
+
+    private var still: Bool { reduceMotion || app.preferences.reducedEffects }
+    private static let baseWidth: CGFloat = 80
+
+    /// A hand card keeps its own size; seats, banks, sets and piles take a small card.
+    private func width(of place: CardPlace, _ frame: CGRect) -> CGFloat {
+        if case .hand(let id) = place, id == viewer { return frame.width }
+        return 37
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let from {
+                let to = to ?? from
+                if still {
+                    // No travel: the old spot fades out as the new one fades in.
+                    card(at: from, flight.move.from).opacity(arrived ? 0 : 1)
+                    card(at: to, flight.move.to).opacity(arrived ? 1 : 0)
+                } else {
+                    card(at: arrived ? to : from, arrived ? flight.move.to : flight.move.from)
+                }
+            }
+        }
+        .task {
+            // Where it left from is known now; where it lands needs one layout pass.
+            let start = travel.frame(of: flight.move.from, cardId: flight.move.cardId, viewer: viewer)
+            from = start
+            try? await Task.sleep(for: .milliseconds(20))
+            let end = travel.frame(of: flight.move.to, cardId: flight.move.cardId, viewer: viewer)
+            guard let start, let end else { return travel.finish(flight.id) }
+            to = end
+            let seconds = still ? CardTravelPlan.crossFade : travel.seconds
+            let delay = still ? 0 : flight.move.delay
+            withAnimation(.easeInOut(duration: seconds).delay(delay)) { arrived = true }
+            try? await Task.sleep(for: .seconds(seconds + delay))
+            travel.finish(flight.id)
+        }
+    }
+
+    private func card(at frame: CGRect, _ place: CardPlace) -> some View {
+        CardView(cardId: flight.move.cardId, variant: variant, width: Self.baseWidth)
+            .shadow(color: .black.opacity(0.4), radius: 8, y: 5)
+            .scaleEffect(width(of: place, frame) / Self.baseWidth)
+            .position(x: frame.midX, y: frame.midY)
+            .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier("table.travel")
+            // Decorative: the real card is what VoiceOver reads.
+            .accessibilityHidden(travel.slowed == 0)
+    }
+}

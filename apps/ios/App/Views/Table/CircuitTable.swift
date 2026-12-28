@@ -28,6 +28,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
 
     @State private var selected: PlayerId?
     @State private var openLane: BoardLane?
+    @State private var travel = CardTravel()
     @Environment(\.colorSchemeContrast) private var contrast
     private var palette: CircuitPalette { app.preferences.tableStyle.circuit }
     private let cream = Color(hex: 0xFFF9EC)
@@ -118,6 +119,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 .padding(.horizontal, 6)
                 .frame(maxHeight: .infinity)
                 hand(handWidth)
+                    .environment(\.cardTravel, travel)
                     .allowsHitTesting(chooser == nil || chooser?.fromHand == true)
                     .overlay(alignment: .top) {
                         // A refusal sits right above the card that was refused.
@@ -130,6 +132,8 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     .padding(.bottom, 18)
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .overlay { CardTravelLayer(travel: travel, variant: session.variant, viewer: viewer.id) }
+            .coordinateSpace(.named(CardTravel.space))
             .background {
                 // The seasonal sky already lives underneath this entire table.
                 if !palette.isChristmas {
@@ -138,6 +142,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 }
             }
         }
+        .onChange(of: CardFeedbackCue.Stamp(game), initial: true) { travel.follow(game) }
         .onChange(of: game.updatedAt) { _, _ in
             ui.dismissHandPreview()
             selected = nil
@@ -291,6 +296,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         .accessibilityLabel(payer?.label ?? "\(player.name). \(automated ? "Bot playing" : disconnected ? "Disconnected" : ""). \(stats.spoken(showLanes: true))")
         .accessibilityHint(payer == nil ? "Show their properties" : "Choose this player to pay rent")
         .accessibilityIdentifier(payer?.identifier ?? "circuit.seat.\(player.id)")
+        .travelSpot("seat:\(player.id)", in: travel)
     }
 
     private func bank(total: Int) -> some View {
@@ -320,13 +326,16 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
                             .font(.system(size: 10, weight: .semibold))
                     }
-                    if player.bank.isEmpty {
-                        bank(total: 0)
-                    } else {
-                        Button { ui.showBank = true } label: { bank(total: stats.bank) }
-                            .accessibilityLabel("Bank, \(stats.bank) \(stats.bank == 1 ? "dollar" : "dollars")")
-                            .accessibilityIdentifier("table.bank")
+                    Group {
+                        if player.bank.isEmpty {
+                            bank(total: 0)
+                        } else {
+                            Button { ui.showBank = true } label: { bank(total: stats.bank) }
+                                .accessibilityLabel("Bank, \(stats.bank) \(stats.bank == 1 ? "dollar" : "dollars")")
+                                .accessibilityIdentifier("table.bank")
+                        }
                     }
+                    .travelSpot("bank:\(player.id)", in: travel)
                 }
                 .foregroundStyle(palette.text)
             } else {
@@ -381,6 +390,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         .rentSourceOutline(TableRentFlow.pending(game.pending)?.isSource(player, lane.board, session.variant) == true)
         .accessibilityLabel("\(lane.detail). Rent $\(rent)")
         .accessibilityIdentifier("circuit.deed.\(player.id).\(lane.id)")
+        .travelSpot("set:\(player.id):\(color.rawValue)", in: travel)
     }
 
     private var piles: some View {
@@ -395,7 +405,10 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
 
             Button { ui.showDiscards = true } label: {
                 VStack(spacing: 3) {
-                    if let card = game.discardPile.last { CardView(cardId: card, variant: session.variant, width: 37) }
+                    if let card = game.discardPile.last {
+                        CardView(cardId: card, variant: session.variant, width: 37)
+                            .opacity(travel.hides(card, in: game) ? 0 : 1)
+                    }
                     else { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.text.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 37, height: 37 * CardView.aspect) }
                     Text("Discard")
                 }
@@ -406,6 +419,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             .accessibilityLabel("Discard pile, \(game.discardPile.count) cards")
             .accessibilityHint("Shows every discarded card")
             .accessibilityIdentifier("table.discards")
+            .travelSpot("discard", in: travel)
         }
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(palette.text)
