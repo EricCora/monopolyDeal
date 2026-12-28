@@ -326,6 +326,9 @@ function App() {
   const [dailyChallenge, setDailyChallenge] = useState<DailyChallengeV1>(() => ensureTodayDailyChallenge(loadDailyChallenge()));
   const [recentAchievementUnlocks, setRecentAchievementUnlocks] = useState<AchievementId[]>([]);
   const [savedSlots, setSavedSlots] = useState<SavedGameSlotV1[]>(() => loadSavedGames().slots);
+  const [firstGameSeen, setFirstGameSeen] = useState(firstGameOffered);
+  const [firstGameTipsOn, setFirstGameTipsOn] = useState(false);
+  const [hadRoom] = useState(() => loadRecoveryEntries().length > 0);
   // The last save deleted on Saved Games, kept so Undo can put it back unchanged.
   const [deletedSave, setDeletedSave] = useState<
     (PendingDeletion & ({ kind: 'slot'; slot: SavedGameSlotV1; index: number } | { kind: 'inProgress'; snapshot: SavedGameV1 })) | null
@@ -1254,6 +1257,10 @@ function App() {
 
   const openGame = useCallback((nextGame: GameState, match = loadLocalMatch(nextGame.createdAt)) => {
     finalizedMatchRef.current = null;
+    // Any game at the table ends the first-game offer for good, and tips belong to one game.
+    markFirstGameOffered();
+    setFirstGameSeen(true);
+    setFirstGameTipsOn(false);
     const isFreshGame = nextGame.history.length === 0;
     replayLogRef.current = isFreshGame
       ? { initial: structuredClone(nextGame), actions: [] }
@@ -1341,8 +1348,6 @@ function App() {
     ], { seed: challenge.seed, mode: 'daily_challenge' });
   }, [dailyChallenge, startGameWithPlayers]);
 
-  const [firstGameSeen, setFirstGameSeen] = useState(firstGameOffered);
-  const [firstGameTipsOn, setFirstGameTipsOn] = useState(false);
   const endFirstGameTips = useCallback(() => setFirstGameTipsOn(false), []);
   const dismissFirstGame = () => { markFirstGameOffered(); setFirstGameSeen(true); };
   const startFirstGame = () => {
@@ -1352,15 +1357,20 @@ function App() {
     setFirstGameTipsOn(true);
   };
   if (firstGameTipsOn && screen !== 'game') setFirstGameTipsOn(false);
-  const offerFirstGame = shouldOfferFirstGame({
-    offered: firstGameSeen,
+  // Saves, history or an online room mean this player isn't new. That is remembered, so deleting
+  // them later doesn't bring the offer back.
+  const newPlayer = shouldOfferFirstGame({
+    offered: false,
     activeGame: Boolean(homeActiveGame),
     savedGames: savedSlots.length,
     finishedGames: history.length + Object.keys(lifetime.players).length,
+    hasRoom: hadRoom || Boolean(multiplayerRecoveryEntry),
   });
-  // Anyone who has started a game by any route has had their chance. Nothing is written for it:
-  // the save or the history it leaves already rules the offer out next time.
-  if (game && !firstGameSeen) setFirstGameSeen(true);
+  if (!newPlayer && !firstGameSeen) setFirstGameSeen(true);
+  useEffect(() => {
+    if (firstGameSeen) markFirstGameOffered();
+  }, [firstGameSeen]);
+  const offerFirstGame = newPlayer && !firstGameSeen;
 
   // An older autosave or manual slot keeps the goal for the day it was dealt.
   const localDailyGoal = game && !isRetry && localMatchMode === 'daily_challenge'

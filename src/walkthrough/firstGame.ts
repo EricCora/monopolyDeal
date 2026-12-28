@@ -32,7 +32,7 @@ export function markFirstGameOffered(): void {
   try { localStorage.setItem(KEY, 'yes'); } catch { /* private browsing: offer again next time */ }
 }
 
-/** Offered once, and never to someone with a game saved, in progress or finished. */
-export function shouldOfferFirstGame(state: { offered: boolean; activeGame: boolean; savedGames: number; finishedGames: number }): boolean {
-  return !state.offered && !state.activeGame && state.savedGames === 0 && state.finishedGames === 0;
+/** Offered once, and never to someone with a game saved, in progress or finished, or an online room. */
+export function shouldOfferFirstGame(state: { offered: boolean; activeGame: boolean; savedGames: number; finishedGames: number; hasRoom?: boolean }): boolean {
+  return !state.offered && !state.activeGame && state.savedGames === 0 && state.finishedGames === 0 && !state.hasRoom;
 }
