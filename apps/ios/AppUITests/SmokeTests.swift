@@ -66,6 +66,60 @@ final class GameplayUITests: XCTestCase {
         waitForPhoneTableToTurn(app)
     }
 
+    func testUndoTargetAndBotTurn() {
+        app.launchArguments = ["-seed", "11", "-botDelayMs", "3000", "-storeDirectory", "uitest-\(UUID().uuidString)"]
+        app.launch()
+        startPractice("Classic, Easy")
+        let draw = app.buttons["action.draw"]
+        draw.tap()
+        let undo = app.buttons["action.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        let pass = app.buttons["action.pass"]
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "undo-dock"
+        shot.lifetime = .keepAlways
+        add(shot)
+        for button in [undo, app.buttons["action.reset"]] {
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                // iPad sets them beside End Turn instead of above it.
+                XCTAssertGreaterThanOrEqual(pass.frame.minX - button.frame.maxX, 10)
+            } else {
+                XCTAssertGreaterThanOrEqual(pass.frame.minY - button.frame.maxY, 10)
+            }
+        }
+        undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: 15)).tap()
+        XCTAssertTrue(draw.waitForExistence(timeout: 2))
+        draw.tap()
+        pass.tap()
+        // After the bot draws, its next decision is still three seconds away.
+        sleep(4)
+        for id in ["action.undo", "action.reset", "action.coach"] {
+            XCTAssertFalse(app.buttons[id].exists)
+        }
+    }
+
+    func testBotWinShowsLastSetBeforeDefeat() {
+        // The bot draws and plays both Dark Blue properties on its first turn.
+        launch(seed: 116, winSets: 1)
+        startPractice("Classic, Easy")
+        app.buttons["action.draw"].tap()
+        app.buttons["action.pass"].tap()
+        let reveal = app.descendants(matching: .any)["winningPlay.reveal"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 6))
+        // VoiceOver combines the headline with the changing score.
+        let headline = reveal.label.prefix { $0 != "," && !$0.isNewline && !$0.isNumber }
+        XCTAssertEqual(String(headline).trimmingCharacters(in: .whitespaces), "House Bot wins")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "bot-winning-set"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(app.staticTexts["postgame.winner"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["postgame.winner"].label.contains("House Bot"))
+    }
+
     /// On the sideways iPhone table the hand runs off the bottom edge, but only the rules
     /// line under each card's name may go, so the names stay readable.
     func testHandCardNamesStayOnScreen() throws {
@@ -580,6 +634,162 @@ final class GameplayUITests: XCTestCase {
         shot("replay-log")
     }
 
+    /// Every response window says who did what: blocked, or exactly what you stand to lose.
+    func testResponsePromptsSayWhoBlockedWhatAndWhatIsAtStake() throws {
+        let cases = [
+            ("rent-attacker", "House Bot blocked your Rent Red/Yellow", "You won't collect $2."),
+            ("rent-target", "House Bot played Rent Red/Yellow", "pay $2 unless you stop it."),
+            ("sly-attacker", "House Bot blocked your Sly Deal", "You won't take a property."),
+            ("sly-target", "House Bot played Sly Deal", "Takes one of your properties: Light Blue ×2 or Pink."),
+            ("forced-attacker", "House Bot blocked your Forced Deal", "Nothing gets swapped."),
+            ("forced-target", "House Bot played Forced Deal", "Swaps your Pink for their Utility."),
+            ("breaker-attacker", "House Bot blocked your Deal Breaker", "You won't take a set."),
+            ("breaker-target", "House Bot played Deal Breaker", "Takes your complete Brown set."),
+            ("sly-deep", "House Bot countered your Just Say No", "Takes one of your properties: Light Blue ×2 or Pink."),
+        ]
+        for (name, heading, detail) in cases {
+            app.terminate()
+            app.launchArguments = [
+                "-seed", "11", "-clubTablePreview", "-counterCase", name, "-botDelayMs", "60",
+                "-storeDirectory", "uitest-\(UUID().uuidString)",
+            ]
+            app.launch()
+            XCTAssertTrue(app.buttons["counter.allow"].waitForExistence(timeout: 20), name)
+            let words = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", heading, detail)).firstMatch
+            XCTAssertTrue(words.waitForExistence(timeout: 5), "\(name): expected \(heading). \(detail)")
+            sleep(1)
+            shot("counter-\(name)")
+        }
+    }
+
+    /// Payment, Forced Deal and Sly Deal inside the room an 874x402 pt iPhone gives the table
+    /// (750x381 inside its safe area), with five seats, eight rival set groups and long card rows.
+    func testRivalSetsAndChoosersFitASmallerPhone() throws {
+        func open(_ name: String, extra: [String] = []) {
+            app.terminate()
+            app.launchArguments = [
+                "-seed", "11", "-clubTablePreview", "-chooserCase", name, "-phoneContent", "750x381",
+                "-botDelayMs", "60", "-storeDirectory", "uitest-\(UUID().uuidString)",
+            ] + extra
+            app.launch()
+        }
+        func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+        func button(containing text: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        /// The panel is bottom-aligned in a 381 pt area centred in the window.
+        func assertFits(_ elements: [XCUIElement], _ context: String) {
+            let window = app.windows.firstMatch.frame
+            let area = window.insetBy(dx: (window.width - 750) / 2, dy: (window.height - 381) / 2)
+            for item in elements {
+                XCTAssertTrue(item.exists && item.isHittable, "\(context): \(item) is not reachable")
+                XCTAssertGreaterThanOrEqual(item.frame.minY, area.minY - 1, "\(context): \(item) spills above")
+                XCTAssertLessThanOrEqual(item.frame.maxY, area.maxY + 1, "\(context): \(item) spills below")
+            }
+        }
+
+        open("payment")
+        let pay = app.buttons["payment.submit"]
+        XCTAssertTrue(pay.waitForExistence(timeout: 20))
+        let strip = element("rival.strip")
+        XCTAssertTrue(button(containing: "would complete their Railroad set").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("payment.warning").exists == false)
+        for _ in 0..<4 where !button(containing: "would complete their Railroad set").isHittable {
+            element("payment.cards").swipeLeft()
+        }
+        button(containing: "would complete their Railroad set").tap()
+        let warning = element("payment.warning")
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertEqual(warning.label, "This completes their Railroad set")
+        XCTAssertTrue(element("Railroad, 3 of 4").exists || button(containing: "Railroad, 3 of 4").exists
+            || app.staticTexts["Railroad, 3 of 4"].exists || app.otherElements["Railroad, 3 of 4"].exists)
+        sleep(1)
+        shot("f-payment")
+        assertFits([warning, pay, app.buttons["payment.auto"], app.buttons["payment.clear"]], "payment")
+        XCTAssertGreaterThanOrEqual(app.buttons["payment.auto"].frame.height, 44)
+        XCTAssertGreaterThanOrEqual(app.buttons["payment.clear"].frame.height, 44)
+        XCTAssertLessThanOrEqual(pay.frame.maxY - strip.frame.minY, 369)
+
+        open("payment", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"])
+        XCTAssertTrue(pay.waitForExistence(timeout: 20))
+        app.buttons["payment.auto"].firstMatch.tap()
+        shot("f-payment-large-text")
+        assertFits([pay], "payment, large text")
+
+        open("forced")
+        let give = app.buttons["forced.give.0"], take = app.buttons["forced.take.0"]
+        XCTAssertTrue(take.waitForExistence(timeout: 20))
+        XCTAssertTrue(button(containing: "You have 1 of 2").exists)
+        shot("f-forced")
+        assertFits([take, give, app.staticTexts["You take"], app.staticTexts["You give"]], "forced deal")
+        take.tap()
+        XCTAssertTrue(take.isSelected)
+        take.tap()
+        XCTAssertFalse(take.isSelected, "Tapping the first pick again clears it")
+        take.tap()
+        shot("f-forced-take-first")
+        give.tap()
+        XCTAssertTrue(take.waitForNonExistence(timeout: 10) || app.buttons["chooser.0"].exists, "The second pick swaps")
+
+        open("sly")
+        let first = app.buttons["prompt.0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        XCTAssertTrue(first.label.contains("You have 1 of 2"), first.label)
+        shot("f-sly")
+        assertFits([first], "sly deal")
+    }
+
+    func testSpotlightAttributionAndSizing() throws {
+        func open(_ scenario: String, reduced: Bool = false) {
+            app.terminate()
+            app.launchArguments = [
+                "-seed", "11", "-clubTablePreview", "-spotlightCase", scenario,
+                "-botDelayMs", "5000", "-reducedEffects", reduced ? "YES" : "NO",
+                "-storeDirectory", "uitest-\(UUID().uuidString)",
+            ]
+            app.launch()
+            waitForPhoneTableToTurn(app)
+        }
+
+        for scenario in ["human-discard", "bot-discard"] {
+            open(scenario)
+            if scenario == "human-discard" {
+                let card = app.descendants(matching: .any)["hand.7"]
+                XCTAssertTrue(card.waitForExistence(timeout: 15))
+                card.tap()
+                let discard = app.buttons["chooser.0"]
+                XCTAssertTrue(discard.waitForExistence(timeout: 5))
+                discard.tap()
+            }
+            let pile = app.buttons.matching(NSPredicate(format: "identifier == 'table.discards' AND label CONTAINS '1 card'")).firstMatch
+            XCTAssertTrue(pile.waitForExistence(timeout: 10), scenario)
+            shot("spotlight-\(scenario)")
+            XCTAssertFalse(app.descendants(matching: .any)["table.spotlight"].exists, scenario)
+        }
+
+        for reduced in [false, true] {
+            open("bot-play", reduced: reduced)
+            let header = app.buttons["table.status"].frame
+            // On iPad the hand folds into a bar during someone else's turn.
+            let folded = app.buttons["table.handBar"]
+            let hand = folded.exists ? folded.frame : app.descendants(matching: .any)["table.hand"].frame
+            let spotlight = app.descendants(matching: .any)["table.spotlight"]
+            XCTAssertTrue(spotlight.waitForExistence(timeout: 10), "Bot Pass Go should announce")
+            let snapshot = try spotlight.snapshot()
+            shot(reduced ? "spotlight-bot-play-reduced" : "spotlight-bot-play")
+            XCTAssertTrue(snapshot.label.contains("Ada played"), snapshot.label)
+            XCTAssertGreaterThanOrEqual(snapshot.frame.minY, header.maxY - 2)
+            XCTAssertLessThanOrEqual(snapshot.frame.maxY, hand.minY + 2)
+            if reduced {
+                XCTAssertLessThanOrEqual(snapshot.frame.height, 60)
+                XCTAssertTrue(snapshot.label.contains("Pass Go"))
+            } else {
+                XCTAssertGreaterThan(snapshot.frame.height, 60)
+            }
+        }
+    }
+
     private func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -722,7 +932,11 @@ final class GameplayUITests: XCTestCase {
 /// On iPhone the table turns sideways just after it opens. A tap sent while it turns lands
 /// where the button was, so wait for the landscape table before touching anything.
 func waitForPhoneTableToTurn(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-    guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+    guard UIDevice.current.userInterfaceIdiom == .phone else {
+        // The iPad table doesn't turn, but it still has to appear.
+        _ = app.buttons["table.menu"].waitForExistence(timeout: 10)
+        return
+    }
     let opponents = app.descendants(matching: .any)["table.opponents"]
     XCTAssertTrue(opponents.waitForExistence(timeout: 10), "The iPhone table should turn sideways", file: file, line: line)
     let draw = app.buttons["action.draw"]

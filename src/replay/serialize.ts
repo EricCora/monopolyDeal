@@ -41,6 +41,7 @@ export function normalizeReplayState(state: GameState): GameState {
       ...event,
       automatedForPlayerId: undefined,
       paymentAssetCount: undefined,
+      paymentCardIds: undefined,
       timestamp: 0,
     })),
   };

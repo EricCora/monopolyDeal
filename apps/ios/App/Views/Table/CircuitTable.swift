@@ -21,11 +21,14 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
     var extras: AnyView?
     var goalLabel: String?
     var coach: () -> Void
+    /// A set just completed, whose tile glows.
+    var glow: CardFeedbackCue?
     @ViewBuilder var menu: () -> MenuButton
     @ViewBuilder var hand: (CGFloat) -> Hand
 
     @State private var selected: PlayerId?
     @State private var openLane: BoardLane?
+    @State private var travel = CardTravel()
     @Environment(\.colorSchemeContrast) private var contrast
     private var palette: CircuitPalette { app.preferences.tableStyle.circuit }
     private let cream = Color(hex: 0xFFF9EC)
@@ -116,10 +119,23 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 .padding(.horizontal, 6)
                 .frame(maxHeight: .infinity)
                 hand(handWidth)
+                    .environment(\.cardTravel, travel)
                     .allowsHitTesting(chooser == nil || chooser?.fromHand == true)
+                    .overlay(alignment: .top) {
+                        // A refusal sits right above the card that was refused: it hangs
+                        // from the bottom of a line of no height along the hand's top.
+                        Color.clear.frame(height: 0).overlay(alignment: .bottom) {
+                            if let notice = ui.notice {
+                                TableNotice(notice: notice, ui: ui).padding(.bottom, 4)
+                            }
+                        }
+                    }
+                    .zIndex(1)
                     .padding(.bottom, 18)
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .overlay { CardTravelLayer(travel: travel, variant: session.variant, viewer: viewer.id) }
+            .coordinateSpace(.named(CardTravel.space))
             .background {
                 // The seasonal sky already lives underneath this entire table.
                 if !palette.isChristmas {
@@ -128,12 +144,14 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 }
             }
         }
+        .onChange(of: CardFeedbackCue.Stamp(game), initial: true) { travel.follow(game, viewer: viewer.id) }
         .onChange(of: game.updatedAt) { _, _ in
             ui.dismissHandPreview()
             selected = nil
             openLane = nil
         }
         .onChange(of: session.viewerId) { _, _ in
+            travel.follow(game, viewer: viewer.id)
             ui.dismissHandPreview()
             selected = nil
             openLane = nil
@@ -155,7 +173,9 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     }
                     .padding()
                 }
-                Button("Back to table") { openLane = nil }
+                Button { openLane = nil } label: {
+                    Text("Back to table").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
             }
         }
     }
@@ -187,13 +207,15 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         }
                     }
                     if let clock = session.turnClock { TurnClockPill(clock: clock) }
-                    Text(status).font(.system(size: 14, weight: .semibold))
+                    // Old and new lines never cross-fade on top of each other.
+                    Text(status).font(.system(size: 14, weight: .semibold)).contentTransition(.identity)
                     Spacer(minLength: 0)
                     if let formula {
                         Text(formula).foregroundStyle(palette.caution).font(.system(size: 13, weight: .heavy))
+                            .contentTransition(.identity)
                     } else if let event {
                         Text(event).font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.secondary).layoutPriority(-1)
+                            .foregroundStyle(palette.secondary).layoutPriority(-1).contentTransition(.identity)
                     }
                     Image(systemName: "clock.arrow.circlepath").font(.subheadline.bold())
                 }.frame(minHeight: 44).contentShape(Rectangle())
@@ -239,7 +261,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     if let payer {
                         Text("Charge $\(payer.amount)").foregroundStyle(palette.caution)
                     } else {
-                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                        Text("\(stats.complete)/\(goal) sets · \(Wording.cards(player.hand.count))")
                         if session.variant == .no_mercy { DebtBadge(player: player) }
                     }
                 }
@@ -277,6 +299,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         .accessibilityLabel(payer?.label ?? "\(player.name). \(automated ? "Bot playing" : disconnected ? "Disconnected" : ""). \(stats.spoken(showLanes: true))")
         .accessibilityHint(payer == nil ? "Show their properties" : "Choose this player to pay rent")
         .accessibilityIdentifier(payer?.identifier ?? "circuit.seat.\(player.id)")
+        .travelSpot("seat:\(player.id)", in: travel)
     }
 
     private func bank(total: Int) -> some View {
@@ -290,9 +313,11 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
     private func deeds(_ player: PlayerState) -> some View {
         let mine = player.id == viewer.id
         let stats = score(player)
+        // Six or more sets stack You over the Bank, leaving the sets more width.
+        let identity = stats.lanes.count >= 6 ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
         return HStack(spacing: 5) {
             if mine {
-                HStack(spacing: 8) {
+                identity {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 3) {
                             Text("You").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(palette.accent)
@@ -301,16 +326,19 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                             }
                             if session.variant == .no_mercy { DebtBadge(player: player) }
                         }
-                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                        Text("\(stats.complete)/\(goal) sets · \(Wording.cards(player.hand.count))")
                             .font(.system(size: 10, weight: .semibold))
                     }
-                    if player.bank.isEmpty {
-                        bank(total: 0)
-                    } else {
-                        Button { ui.showBank = true } label: { bank(total: stats.bank) }
-                            .accessibilityLabel("Bank, \(stats.bank) \(stats.bank == 1 ? "dollar" : "dollars")")
-                            .accessibilityIdentifier("table.bank")
+                    Group {
+                        if player.bank.isEmpty {
+                            bank(total: 0)
+                        } else {
+                            Button { ui.showBank = true } label: { bank(total: stats.bank) }
+                                .accessibilityLabel("Bank, \(stats.bank) \(stats.bank == 1 ? "dollar" : "dollars")")
+                                .accessibilityIdentifier("table.bank")
+                        }
                     }
+                    .travelSpot("bank:\(player.id)", in: travel)
                 }
                 .foregroundStyle(palette.text)
             } else {
@@ -323,56 +351,49 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 }
                 .accessibilityIdentifier("circuit.back")
             }
-            GeometryReader { geo in
-                let count = CGFloat(max(1, stats.lanes.count))
-                let cardWidth = min(80, max(48, (geo.size.width + 5) / count - 5))
-                ScrollView(.horizontal) {
-                    HStack(spacing: 5) {
-                        ForEach(stats.lanes) { lane in
-                            deed(lane, player: player, width: cardWidth)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .overlay {
-                    if stats.lanes.isEmpty {
-                        Text(mine ? "Your properties go here" : "No properties yet")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(palette.secondary)
-                    }
-                }
-            }.frame(height: 64)
+            OwnSetsRail(items: stats.lanes,
+                        emptyText: mine ? "Your properties go here" : "No properties yet",
+                        emptyColor: palette.secondary) { lane, width, compact in
+                deed(lane, player: player, width: width, compact: compact)
+            }
         }
         .buttonStyle(.plain).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.75)
     }
 
-    private func deed(_ lane: TableScoreboard.Score.Lane, player: PlayerState, width: CGFloat) -> some View {
+    private func deed(_ lane: TableScoreboard.Score.Lane, player: PlayerState, width: CGFloat, compact: Bool) -> some View {
         let color = lane.board.color
         var individual = player
         individual.properties[color] = lane.board.entries
         let rent = Engine.getRentAmount(individual, color, session.variant)
+        let glowing = glow?.ownerId == player.id && glow?.color == color && lane.board.isComplete
         return Button {
             if player.id == viewer.id { openLane = lane.board }
             else { ui.inspectedOpponent = player.id }
         } label: {
             VStack(spacing: 0) {
                 Text(color.label).font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundStyle(color.onTint).frame(maxWidth: .infinity, minHeight: 21).background(color.tint)
+                    .foregroundStyle(color.onTint).frame(maxWidth: .infinity, minHeight: compact ? 19 : 21).background(color.tint)
                 HStack(spacing: 2) {
+                    // The rent is never shortened; the progress beside it gives way.
                     Text("$\(rent)").font(.system(size: 17, weight: .heavy, design: .rounded))
+                        .fixedSize().layoutPriority(1)
                     Spacer(minLength: 0)
                     Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
-                }.padding(.horizontal, 5).frame(height: 28)
+                }.padding(.horizontal, 4).frame(height: compact ? 27 : 28)
             }
             .frame(width: width).background(cream).clipShape(RoundedRectangle(cornerRadius: 5))
             .shadow(color: ink.opacity(0.55), radius: 0, y: 1)
             .shadow(color: cream, radius: 0, y: 2)
             .shadow(color: ink.opacity(0.28), radius: 1, y: 4)
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.gold, lineWidth: 3).opacity(glowing ? 1 : 0))
+            .shadow(color: Palette.gold.opacity(glowing ? 0.95 : 0), radius: 4)
         }
+        .accessibilityValue(glowing ? "Just completed" : "")
         .rentSourceOutline(TableRentFlow.pending(game.pending)?.isSource(player, lane.board, session.variant) == true)
         .accessibilityLabel("\(lane.detail). Rent $\(rent)")
         .accessibilityIdentifier("circuit.deed.\(player.id).\(lane.id)")
+        .travelSpot("set:\(player.id):\(lane.id)", in: travel)
     }
 
     private var piles: some View {
@@ -382,12 +403,15 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 Text("Draw \(game.drawPile.count)")
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(game.drawPile.count) cards in the deck")
+            .accessibilityLabel("\(Wording.cards(game.drawPile.count)) in the deck")
             .accessibilityIdentifier("table.deck")
 
             Button { ui.showDiscards = true } label: {
                 VStack(spacing: 3) {
-                    if let card = game.discardPile.last { CardView(cardId: card, variant: session.variant, width: 37) }
+                    if let card = game.discardPile.last {
+                        CardView(cardId: card, variant: session.variant, width: 37)
+                            .opacity(travel.hides(card, in: game) ? 0 : 1)
+                    }
                     else { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.text.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 37, height: 37 * CardView.aspect) }
                     Text("Discard")
                 }
@@ -395,12 +419,24 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Discard pile, \(game.discardPile.count) cards")
+            .accessibilityLabel("Discard pile, \(Wording.cards(game.discardPile.count))")
             .accessibilityHint("Shows every discarded card")
             .accessibilityIdentifier("table.discards")
+            .travelSpot("discard", in: travel)
         }
         .font(.system(size: 10, weight: .bold))
         .foregroundStyle(palette.text)
+    }
+
+    private var playsLeft: Int { Engine.ruleset(game).maxPlaysPerTurn - game.turn.playsUsed }
+
+    private var playsSpent: Bool { session.isViewersPrompt && session.prompt?.kind == .main && playsLeft <= 0 }
+
+    /// "No plays left" or what's still to discard, on the viewer's own turn.
+    private var needsHeadline: String? {
+        guard session.isViewersPrompt, let kind = session.prompt?.kind, kind == .main || kind == .discard else { return nil }
+        let over = kind == .discard ? viewer.hand.count - Engine.ruleset(game).maxHandAtEndTurn : 0
+        return TurnCopy.dockHeadline(playsLeft: playsLeft, toDiscard: over, endingTurn: game.turn.endingTurn == true)
     }
 
     private var dock: some View {
@@ -413,7 +449,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     if !chooser.fromHand {
                         Spacer(minLength: 0)
                         Button { ui.clearSelection() } label: {
-                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                            Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
                         }.accessibilityLabel("Cancel")
                     }
                 }
@@ -430,33 +466,36 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             } else {
                 Text(goalLabel ?? "\(session.variant.label.uppercased()) · \(goal) SETS TO WIN").font(.system(size: 10, weight: .bold)).tracking(0.6)
                     .foregroundStyle(palette.secondary)
-                Text(formula ?? (action?.action.type == .pass_turn ? "Choose a card" : status))
+                Text(formula ?? needsHeadline ?? (action?.action.type == .pass_turn ? "Choose a card" : status))
+                    .contentTransition(.identity)
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(formula == nil ? palette.text : palette.caution)
                 if session.canUndo || (session.showsCoach && session.isViewersPrompt) {
-                    HStack {
+                    HStack(spacing: 8) {
                         if session.canUndo {
-                            Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
+                            Button { session.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                 .accessibilityLabel("Undo").accessibilityIdentifier("action.undo")
-                            Button { session.resetTurn() } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
+                            Button { session.resetTurn() } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                 .accessibilityLabel("Reset turn").accessibilityIdentifier("action.reset")
                         }
                         if session.showsCoach && session.isViewersPrompt {
-                            Button(action: coach) { Image(systemName: "lightbulb.fill").frame(width: 44, height: 44) }
+                            Button(action: coach) { Image(systemName: "lightbulb.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                                 .accessibilityLabel("Coach hint").accessibilityIdentifier("action.coach")
                         }
                     }
+                    .padding(.bottom, 4)
                 }
                 if let action {
                     let draw = action.action.type == .draw_cards
                     Button { actions.perform(action.action) } label: {
                         Label(draw ? "Draw" : endTurnLabel, systemImage: draw ? "arrow.down" : "checkmark")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(draw ? palette.night : palette.text)
-                            .background(draw ? palette.accent : palette.seat, in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(draw || playsSpent ? palette.night : palette.text)
+                            .background(draw || playsSpent ? palette.accent : palette.seat, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.3)))
                     }.accessibilityIdentifier(draw ? "action.draw" : "action.pass")
+                    .oneGentlePulse(when: !draw && playsSpent)
                 }
             }
         }

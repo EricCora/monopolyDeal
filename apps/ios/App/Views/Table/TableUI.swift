@@ -49,7 +49,7 @@ final class TableUI {
     var chooser: ChooserContent?
     var confirmation: RiskyConfirmation?
     var paymentCards: [String] = []
-    var forcedDealGive: Engine.MovableCard?
+    var forcedDealPick: ForcedDealPick?
     var inspectedCard: String?
     var inspectedOpponent: PlayerId?
     var showLog = false
@@ -85,7 +85,7 @@ final class TableUI {
         selectedCardId = nil
         chooser = nil
         paymentCards = []
-        forcedDealGive = nil
+        forcedDealPick = nil
     }
 }
 

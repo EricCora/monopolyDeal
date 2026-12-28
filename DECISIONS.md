@@ -2,6 +2,32 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-28 | Playtest fixes: keep the game, tell the truth, show the table
+
+Three agents played nine games. The [spec](docs/specs/2026-12-27-playtest-ux.md) lists the approved changes. The choices that weren't obvious:
+
+**Starting another game never discards an unfinished one.** A game with a move in it, or a best-of-3 already under way, is parked in a free save slot with its replay log and options, and an Undo bar shows. Ask only when all five slots are full. A parked slot leaves the list when loaded; renaming it or saving over it makes it the player's own. A game already saved exactly as it stands isn't parked twice, and one already counted in history is never counted again. The switch is written as a plan first, so an app closed halfway finishes it on the next launch. If a write failed and the player went on playing, the plan is dropped instead: replaying it would undo their later moves.
+
+**The local turn clock counts only play.** Pause, the opening deal and time away from the table stop it, and what is left survives a relaunch while paused. Each game has its own clock.
+
+**Undo belongs to the person taking the turn.** Automated moves never leave an undo point, on local, Nearby or online tables.
+
+**A loss shows its last set.** It uses the winning reveal without the win sound or confetti, and holds still under reduced motion.
+
+**Prompts say only what is certain.** A counter prompt names a card only when the engine leaves one possible pick; otherwise it lists the candidates, because the response comes before the pick. Only wording on screen changed. Engine events and saved strings stay as they were, so old saves and replays still read. Cancel appears only on the rent target, the one place the engine can take a play back.
+
+**"You" means one person.** It stands in only for a lone human who never picked a name, and never for a spectator.
+
+**Skipping Accept can't give anything away.** It happens only when Accept is the sole legal move and every other seat is a bot. With another person at the table, a missing pause would reveal that you hold no Just Say No. The guided first game always asks, so a new player learns the response.
+
+**The payment sheet asks the engine whether a card completes a rival's set.** It runs the real transfer on a copy rather than counting colors itself.
+
+**Announce plays, never discards.** Announcements follow the public action and the seat that acted. A few bot moves that arrive bundled in one turn-by-turn update stay unannounced; naming the wrong player is worse.
+
+**Card travel copies the card.** The real card is already in its place, hidden until the copy lands, so input and bots never wait. No face ever flies into a hand that isn't the viewer's.
+
+**One guide explains the action cards.** Both apps read `ActionCardGuide.dataset`. The guided first game is an ordinary practice game plus tips, offered once to someone who has never played.
+
 ## 2026-12-14 | Review the decision, not the ending
 
 Offer **Review Match** only from the original result or history of a complete, compatible local game with one human and bots. No live advice, shared-hand or network games, daily challenges or practice results. Selecting a move returns to the position **before** it. **Try another move** uses the existing isolated practice session. Watching a replay normally does not start a review.
@@ -464,6 +490,7 @@ Scores never look at other players' hands.
 - **Why:** Blob allows 2,000 writes and 10,000 uncached reads a month across every turn room. The no-op leave cost two reads and a write each time (the server-side skip also covers older clients that still send it). A typing request started 15 seconds of uncached reads on the web, and on iOS ran a fresh read at once. Each needless iOS reconnect restarted the stream and made an uncached read. After a Render restart the room really is gone, so telling a seated player the code was wrong was misleading. The health ping is one request to Render and touches no storage; Render can take about 50 seconds to wake, so the timeout sits well past that (the "20 seconds" hint text is iOS's existing wording, kept the same on both).
 
 ## 2026-12-02: The game log hides counter windows nobody used and says what $0 payments and debt cards mean
+*Partly superseded on 2026-12-28: after a Just Say No, the log now says how the exchange ended instead of showing "Action resolved after counter chain."*
 - **Decision:** the Game Log (web `gameLog.ts`, iOS `GameLogModel.swift`, same cases from `Fixtures/game-log-cases.json`) hides "Action resolved after counter chain." unless a Just Say No was played in that chain; then it stays, with the Just Say No icon, as do the "canceled" lines. "X paid Y $0 (reason)." reads "X had nothing to pay Y (reason).", without mentioning debt, because the event doesn't record whether a debt chip was issued. "X resolved a received debt card." reads "X kept the <card>." when the line just before is the matching repayment ("Z repaid X with <card>."); it doesn't say banked or placed, because the event doesn't record which. Otherwise lines are unchanged.
 - **Why:** the engine opens a counter window for every target, so report e2q2 (a 4-player No Mercy game) had 9 resolution lines in 46 with no Just Say No played, drawn with its icon, and 3 "paid $0" lines. Only the log's wording changes: engine messages stay, because recorded traces, replays and rooms carry them.
 - **Limit:** some No Mercy actions (e2q2's Yoink!) log no "played" line of their own, so the hidden resolution line was the only sign one was played; the pay line that follows still names it. The real fix is an engine event per action, which is a rule-thread change. The table's latest-event line (web `GameTableScreen.tsx`, iOS `TableView.swift`) still shows the engine's raw last message.

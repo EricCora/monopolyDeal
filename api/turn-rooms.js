@@ -3260,7 +3260,11 @@ function recordMatchAction(state, action, events, automated = false) {
   moves[action.type] = (moves[action.type] ?? 0) + 1;
   if (action.type === "pay_request") {
     const count = new Set(action.cards).size;
-    for (const event of events) if (event.type === "pay") event.paymentAssetCount = count;
+    for (const event of events) {
+      if (event.type !== "pay") continue;
+      event.paymentAssetCount = count;
+      event.paymentCardIds = [...new Set(action.cards)];
+    }
   }
   if (automated && player.controller !== "bot") {
     for (const event of events) event.automatedForPlayerId = player.id;
@@ -3995,22 +3999,26 @@ function beginReplayLog(room, fromCheckpoint) {
   room.replayLog = !fromCheckpoint && room.game ? { initial: structuredClone(room.game), actions: [] } : null;
   room.replayMarks = [];
 }
+function ownsHumanTurn(game, playerId) {
+  const owner = game.players[game.currentPlayerIndex];
+  return owner.id === playerId && owner.controller !== "bot" && getNextPrompt(game).playerId === playerId;
+}
 function applyGameAction(room, game, action, automated = false) {
   const playerId = action.playerId;
-  const shouldSnapshot = isReversibleActionType(action.type) && getNextPrompt(game).playerId === playerId;
-  if (shouldSnapshot) {
-    room.turnSnapshots = appendTurnSnapshot(room.turnSnapshots, structuredClone(game));
-    room.replayMarks = [...room.replayMarks ?? [], room.replayLog?.actions.length ?? 0];
-  }
   const result = applyAction(game, action);
   if (result.error) {
     throw new Error(result.error.code);
+  }
+  const ownMove = !automated && ownsHumanTurn(game, playerId);
+  if (ownMove && isReversibleActionType(action.type)) {
+    room.turnSnapshots = appendTurnSnapshot(room.turnSnapshots, structuredClone(game));
+    room.replayMarks = [...room.replayMarks ?? [], room.replayLog?.actions.length ?? 0];
   }
   recordMatchAction(result.state, action, result.events, automated);
   room.game = result.state;
   room.replayLog?.actions.push(actionAsRecorded(game, result.state, action));
   const nextPromptPlayerId = getNextPrompt(result.state).playerId;
-  if (!shouldRetainTurnSnapshots(result.state, nextPromptPlayerId) || actionRevealedDeckCards(game, result.state, action.type)) {
+  if (!ownMove || game.turnCount !== result.state.turnCount || !shouldRetainTurnSnapshots(result.state, nextPromptPlayerId) || actionRevealedDeckCards(game, result.state, action.type)) {
     room.turnSnapshots = [];
     room.replayMarks = [];
   }
@@ -4511,7 +4519,7 @@ function undoRoomAction(room, playerId, sessionToken, expectedRevision) {
   if (isGameOver(game).done) {
     throw new Error("room_finished");
   }
-  if (getNextPrompt(game).playerId !== playerId) {
+  if (!ownsHumanTurn(game, playerId)) {
     throw new Error("invalid_turn");
   }
   if (room.turnSnapshots.length === 0) {
@@ -4534,7 +4542,7 @@ function resetTurnRoomActions(room, playerId, sessionToken, expectedRevision) {
   if (isGameOver(game).done) {
     throw new Error("room_finished");
   }
-  if (getNextPrompt(game).playerId !== playerId) {
+  if (!ownsHumanTurn(game, playerId)) {
     throw new Error("invalid_turn");
   }
   if (room.turnSnapshots.length === 0) {

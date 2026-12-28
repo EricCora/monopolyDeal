@@ -103,6 +103,9 @@ final class AppModel {
     var path: [AppRoute] = []
     var setup = GameSetup()
     var localMatch: LocalMatch?
+    var undoSwitch: SavedSlot?
+    var pendingSwitch: (() -> Void)?
+    var switchFailed = false
     var onlineMatch: OnlineMatch?
     var activeGame: ActiveGame?
     var savedSlots: [SavedSlot] = []
@@ -110,6 +113,9 @@ final class AppModel {
     var lifetime = LifetimeStats()
     var achievements = AchievementState()
     var dailyChallenge: DailyChallenge
+    /// Home offers a guided first game to someone who has never played here.
+    var firstGameOffer = false
+    var firstGameTips = false
     var pendingJoinCode: String?
     var replayRematchMatch: Double?
     var storedRoom: RoomSession?
@@ -193,6 +199,27 @@ final class AppModel {
         lifetime = store.lifetimeStats()
         achievements = store.achievements()
         dailyChallenge = store.dailyChallenge()
+        // Saves, history or an online room mean this player isn't new. That is remembered, so
+        // deleting them later doesn't bring the offer back.
+        let newPlayer = FirstGameTip.shouldOffer(
+            offered: false, activeGame: activeGame != nil, savedGames: savedSlots.count,
+            finishedGames: history.count + lifetime.players.count,
+            hasRoom: storedRoom != nil && !launch.ignoresStoredRoom)
+        let offered = store.firstGameOffered()
+        if !newPlayer && !offered { store.markFirstGameOffered() }
+        firstGameOffer = newPlayer && !offered && !launch.suppressesFirstGameOffer
+    }
+
+    func dismissFirstGame() {
+        store.markFirstGameOffered()
+        firstGameOffer = false
+    }
+
+    /// An ordinary Easy practice game, with tips.
+    func startFirstGame() {
+        dismissFirstGame()
+        startPractice()
+        firstGameTips = true
     }
 
     func feedback(_ tone: Feedback.Tone) {
@@ -225,7 +252,10 @@ final class AppModel {
 
     // MARK: Local games
 
-    private func open(_ game: GameState, mode: MatchMode, options: MatchOptions = MatchOptions(), log: GameLog?) {
+    func open(_ game: GameState, mode: MatchMode, options: MatchOptions = MatchOptions(), log: GameLog?) {
+        firstGameTips = false
+        // Any game at the table ends the first-game offer for good.
+        dismissFirstGame()
         localMatch?.stop()
         let match = LocalMatch(
             game: game,
@@ -256,10 +286,8 @@ final class AppModel {
     }
 
     private func newGame(players: [PlayerConfig], variant: GameVariant = .classic, seed: Int? = nil, ruleset: Ruleset? = nil, mode: MatchMode, options: MatchOptions = MatchOptions()) {
-        preferences.gamePaused = false
-        preferences.pausedGameId = nil
         let game = Engine.createGame(GameConfig(players: players, seed: seed ?? launch.seed, variant: variant, ruleset: ruleset ?? launch.ruleset))
-        open(game, mode: mode, options: options, log: GameLog(initial: game))
+        switchTo(game, mode: mode, options: options, log: GameLog(initial: game), fresh: true)
     }
 
     func startFromSetup() {
@@ -278,6 +306,14 @@ final class AppModel {
 
     func startDailyChallenge() {
         let challenge = store.dailyChallenge()
+        if let game = store.loadActiveGame(), game.matchMode == .daily_challenge, isCurrentDaily(game.gameState) {
+            resumeActive()
+            return
+        }
+        if let slot = store.savedSlots().first(where: { $0.matchMode == .daily_challenge && isCurrentDaily($0.gameState) }) {
+            loadSlot(slot)
+            return
+        }
         newGame(players: [
             PlayerConfig(id: "p1", name: "You", controller: .human, botDifficulty: .easy),
             PlayerConfig(id: "p2", name: "Daily Rival", controller: .bot, botDifficulty: .easy),
@@ -290,7 +326,12 @@ final class AppModel {
     }
 
     func loadSlot(_ slot: SavedSlot) {
-        openSaved(slot.gameState, mode: slot.matchMode ?? .hot_seat, clearsActive: false)
+        if Engine.isGameOver(slot.gameState).done {
+            openSaved(slot.gameState, mode: slot.matchMode ?? .hot_seat, clearsActive: false)
+        } else {
+            switchTo(slot.gameState, mode: slot.matchMode ?? .hot_seat, options: slot.options ?? store.matchOptions(for: slot.gameState),
+                     log: slot.log ?? store.activeReplay(for: slot.gameState), exchanging: slot.parked == true ? slot : nil)
+        }
     }
 
     private func openSaved(_ game: GameState, mode: MatchMode, clearsActive: Bool) {
@@ -333,6 +374,8 @@ final class AppModel {
         localMatch?.saveNow()
         localMatch?.stop()
         localMatch = nil
+        undoSwitch = nil
+        firstGameTips = false
         reloadStoredData()
     }
 
@@ -349,7 +392,7 @@ final class AppModel {
     func saveToNewSlot() -> Bool {
         guard let match = localMatch, let game = match.game else { return false }
         do {
-            savedSlots = try store.upsertSlot(name: slotName(for: game), state: game, mode: match.mode)
+            savedSlots = try store.upsertSlot(name: slotName(for: game), state: game, mode: match.mode, log: match.log, options: match.options)
             return true
         } catch {
             return false
@@ -358,11 +401,18 @@ final class AppModel {
 
     func overwriteSlot(_ slot: SavedSlot) {
         guard let match = localMatch, let game = match.game else { return }
-        savedSlots = (try? store.upsertSlot(id: slot.id, name: slot.name, state: game, mode: match.mode)) ?? savedSlots
+        savedSlots = (try? store.upsertSlot(id: slot.id, name: slot.name, state: game, mode: match.mode, log: match.log, options: match.options)) ?? savedSlots
+        forgetSwitch(slot)
+    }
+
+    /// Once the player changes the slot themselves, Undo no longer applies to it.
+    private func forgetSwitch(_ slot: SavedSlot) {
+        if undoSwitch?.id == slot.id { undoSwitch = nil }
     }
 
     func renameSlot(_ slot: SavedSlot, name: String) {
         savedSlots = store.renameSlot(id: slot.id, name: name)
+        forgetSwitch(slot)
     }
 
     /// Deletes a slot and returns where it was, so Undo can put it back there.
@@ -370,6 +420,7 @@ final class AppModel {
     func deleteSlot(_ slot: SavedSlot) -> Int {
         let index = savedSlots.firstIndex { $0.id == slot.id } ?? 0
         savedSlots = store.deleteSlot(id: slot.id)
+        forgetSwitch(slot)
         return index
     }
 
@@ -405,6 +456,7 @@ final class AppModel {
         if remember {
             SessionVault.save(session)
             storedRoom = session
+            dismissFirstGame()
         }
         let connection = RoomConnection(client: client, session: session)
         connection.onSessionChange = { [weak self, weak connection] updated in
@@ -788,6 +840,14 @@ struct LaunchOptions {
             && ["127.0.0.1", "localhost"].contains(serverURL?.host ?? "")
     }
     #endif
+    /// UI tests start from empty throwaway folders. Only those that ask for the offer see it.
+    var suppressesFirstGameOffer: Bool {
+        defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true && !defaults.bool(forKey: "firstGameOffer")
+    }
+    /// The keychain's room outlives a throwaway folder, so the offer's own tests leave it out.
+    var ignoresStoredRoom: Bool {
+        defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true && defaults.bool(forKey: "firstGameOffer")
+    }
     var serverURL: URL? { defaults.string(forKey: "serverURL").flatMap(URL.init(string:)) }
     var seed: Int? { defaults.object(forKey: "seed") == nil ? nil : defaults.integer(forKey: "seed") }
     var storeDirectory: URL? {

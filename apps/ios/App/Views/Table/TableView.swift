@@ -14,6 +14,7 @@ struct TableView: View {
 
     @State private var ui = TableUI()
     @State private var feedbackPreviousGame: GameState?
+    @State private var spotlightPreviousGame: GameState?
     @State private var cardFeedback: CardFeedbackCue?
     @AppStorage(GodMode.storageKey) private var godMode = false
     @AppStorage(GodMode.ownerKey) private var godModeOwner = ""
@@ -80,13 +81,14 @@ struct TableView: View {
 
     var body: some View {
         presentedTable
-            .onChange(of: session.game?.discardPile.last) { old, new in
-                showSpotlightIfNeeded(previousTop: old, newTop: new)
-            }
+            .modifier(SmallPhoneRoom())
             .onChange(of: viewerCompleteSets) { old, new in
                 if !ReleaseExperience.cardFeedback { celebrateIfNeeded(old: old, new: new) }
             }
-            .onChange(of: feedbackStamp, initial: true) { updateCardFeedback() }
+            .onChange(of: feedbackStamp, initial: true) {
+                updateSpotlight()
+                updateCardFeedback()
+            }
             .onChange(of: session.isViewersPrompt) { _, yours in
                 if yours { AccessibilityNotification.Announcement("Your move").post() }
             }
@@ -115,7 +117,7 @@ struct TableView: View {
                 }
 
                 if isTurningSideways(geometry.size) {
-                    Color.clear
+                    TableOpening()
                 } else {
                     tableContent(landscape: landscape, wide: wide, size: geometry.size)
                 }
@@ -211,7 +213,7 @@ struct TableView: View {
                 .presentationBackground(.ultraThinMaterial)
         }
         .sheet(isPresented: $ui.showLog) {
-            EventLogSheet(events: session.game?.history ?? [], playerNames: session.game?.players.map(\.name) ?? [], playerNamesByID: Dictionary(uniqueKeysWithValues: session.game?.players.map { ($0.id, $0.name) } ?? []))
+            EventLogSheet(events: session.game?.history ?? [], playerNames: session.game?.players.map(\.name) ?? [], playerNamesByID: Dictionary(uniqueKeysWithValues: session.game?.players.map { ($0.id, $0.name) } ?? []), variant: session.variant, you: youName)
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
         }
@@ -267,7 +269,7 @@ struct TableView: View {
         ui.selectedCardId = nil
         ui.coach = nil
         if case .payment = session.game?.pending {} else { ui.paymentCards = [] }
-        if case .forcedDeal = session.game?.pending {} else { ui.forcedDealGive = nil }
+        if case .forcedDeal = session.game?.pending {} else { ui.forcedDealPick = nil }
     }
 
     // MARK: Layouts
@@ -281,8 +283,9 @@ struct TableView: View {
                     title: turnTitle, status: compactStatusText, formula: armedRentLabel ?? rentBreakdown,
                     event: latestEventText?.text, chooser: useCircuitDock ? ui.chooser : nil,
                     action: drawAction ?? passAction, endTurnLabel: endTurnLabel, extras: extras,
-                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach
+                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach, glow: cardFeedback
                 ) { menuButton } hand: { width in hand(cardWidth: width, landscape: true) }
+                .tableTestFrame()
                 .onAppear(perform: noteTurnedSideways)
             } else {
                 landscapeTable.onAppear(perform: noteTurnedSideways)
@@ -296,6 +299,10 @@ struct TableView: View {
 
         if !session.isReplay && !rentPayersOnTable {
             PromptPanel(session: session, actions: actions, ui: ui)
+        } else if rentPayersOnTable && PromptCopy.canCancelPick(session.game?.pending, canUndo: session.canUndo) {
+            CancelRentButton(session: session)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 6)
         }
 
         toast
@@ -303,7 +310,11 @@ struct TableView: View {
 
     /// A phone that's about to turn the table sideways but is still upright.
     private func isTurningSideways(_ size: CGSize) -> Bool {
-        awaitingTurn && UIDevice.current.userInterfaceIdiom == .phone
+        #if DEBUG
+        // Holds the opening on screen, for tests and screenshots.
+        if UserDefaults.standard.bool(forKey: "previewOpening") { return true }
+        #endif
+        return awaitingTurn && UIDevice.current.userInterfaceIdiom == .phone
             && app.preferences.landscapeTable && size.width <= size.height
     }
 
@@ -458,7 +469,7 @@ struct TableView: View {
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
+                .contentTransition(.identity)
         }
     }
 
@@ -653,7 +664,7 @@ struct TableView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.leading)
-                        .contentTransition(.opacity)
+                        .contentTransition(.identity)
                     if let rentBreakdown { RentModifierLine(breakdown: rentBreakdown).accessibilityHidden(responseInFront) }
                     else if let armedRentLabel { Text(armedRentLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
                     if let dailyGoalLabel { Text(dailyGoalLabel).font(.caption.weight(.heavy)).foregroundStyle(Palette.gold) }
@@ -661,6 +672,7 @@ struct TableView: View {
                         Text(latest.text)
                             .font(.caption.weight(latest.againstYou ? .bold : .regular))
                             .foregroundStyle(rentResult != nil ? Palette.gold : latest.againstYou ? Color(hex: 0xFF9A9E) : .white.opacity(0.62))
+                            .contentTransition(.identity)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -683,10 +695,23 @@ struct TableView: View {
     /// The most recent thing to happen, so you can see what the last player did.
     /// A property taken from you stands out.
     private var latestEventText: (text: String, againstYou: Bool)? {
-        if let rentResult { return (rentResult, false) }
+        if let rentResult { return (Wording.say(rentResult, you: youName), false) }
         guard rentContext == nil, (session.isViewersPrompt || session.thinkingPlayerId != nil), let event = session.game?.history.last else { return nil }
-        let againstYou = event.details?.kind == "property_steal" && event.details?.targetPlayerId == session.viewerId
-        return (displayText(event.message), againstYou)
+        if let loss = lossLine(event) { return (loss, true) }
+        return latestLine.map { ($0, false) }
+    }
+
+    // A spectator is nobody at this table, so no one there is "You" to them.
+    private var youName: String? { session.isSpectating ? nil : session.game.flatMap { Wording.youName($0.players) } }
+
+    /// The newest event worth showing, in the log's words.
+    private var latestLine: String? {
+        session.game.flatMap { GameLogModel.latestLine($0.history, playerNames: $0.players.map(\.name), variant: session.variant, you: youName) }
+    }
+
+    /// Names what a steal cost the viewer, in place of the engine's card-swap line.
+    private func lossLine(_ event: GameEvent) -> String? {
+        session.game.flatMap { PromptCopy.lossLine($0, event: event, viewerId: session.viewerId) }
     }
 
     private var statusIcon: String {
@@ -711,7 +736,7 @@ struct TableView: View {
     private var dailyGoalLabel: String? {
         guard let local = session as? LocalMatch, local.mode == .daily_challenge, let game = local.game else { return nil }
         let challenge = DailyChallenge.current(nil, now: Date(timeIntervalSince1970: game.createdAt / 1000))
-        return "Win by turn \(challenge.targetTurns)"
+        return challenge.goalLine(turn: game.turnCount)
     }
 
     private var compactStatusText: String {
@@ -723,11 +748,19 @@ struct TableView: View {
             if remaining <= 0 { return "End your turn" }
             return "\(remaining) \(remaining == 1 ? "play" : "plays") left"
         case .payment: return "Choose payment"
-        case .response: return "Respond to action"
+        case .response:
+            if case .counter(let request) = game.pending, request.sourcePlayerId == session.viewerId { return "Answer the block" }
+            return "Respond to action"
         case .debt: return "Choose debt repayment"
-        case .discard: return "Discard to end turn"
+        case .discard: return discardStatus(compact: true)
         default: return statusText
         }
+    }
+
+    private func discardStatus(compact: Bool) -> String {
+        guard let game = session.game else { return "" }
+        let over = (session.viewer?.hand.count ?? 0) - Engine.ruleset(game).maxHandAtEndTurn
+        return TurnCopy.discardStatus(toDiscard: over, endingTurn: game.turn.endingTurn == true, compact: compact)
     }
 
     private var statusText: String {
@@ -742,7 +775,7 @@ struct TableView: View {
             return "\(session.playerName(thinking)) is thinking…"
         }
         if !session.isViewersPrompt {
-            if rentResult == nil, let last = game.history.last, session.viewerId != nil { return displayText(last.message) }
+            if rentResult == nil, let last = game.history.last, session.viewerId != nil { return lossLine(last) ?? latestLine ?? "" }
             return "Waiting for \(session.playerName(prompt.playerId))."
         }
         switch prompt.kind {
@@ -751,11 +784,11 @@ struct TableView: View {
             let remaining = Engine.ruleset(game).maxPlaysPerTurn - game.turn.playsUsed
             return remaining > 0 ? "Play up to \(remaining) more card\(remaining == 1 ? "" : "s"), or end your turn." : "No plays left. End your turn."
         case .discard:
-            let over = (session.viewer?.hand.count ?? 0) - Engine.ruleset(game).maxHandAtEndTurn
-            return "Discard \(over) card\(over == 1 ? "" : "s") to end your turn."
+            return discardStatus(compact: false)
         case .debt:
             return "Repay your debt: tap a card from your hand."
         default:
+            if let headline = PromptCopy.selectionHeadline(game.pending) { return headline }
             // Engine prompts start with the player's name, which reads oddly on your own screen.
             let name = "\(session.playerName(prompt.playerId)): "
             let text = prompt.text.hasPrefix(name) ? String(prompt.text.dropFirst(name.count)) : prompt.text
@@ -799,7 +832,7 @@ struct TableView: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
             if session.canUndo {
                 Button { session.undo() } label: {
                     Label("Undo", systemImage: "arrow.uturn.backward")
@@ -880,6 +913,8 @@ struct TableView: View {
             let hint = await Task.detached(priority: .userInitiated) {
                 Coach.hint(game, playerId: prompt.playerId, legalActions: legal, hard: hard)
             }.value
+            guard session.showsCoach, session.isViewersPrompt, session.prompt == prompt,
+                  session.game?.updatedAt == game.updatedAt else { return }
             withAnimation(.snappy) { ui.coach = hint }
         }
     }
@@ -890,38 +925,40 @@ struct TableView: View {
         session.viewer.map { Engine.countCompleteSets($0, session.variant) } ?? 0
     }
 
-    /// Shows the card someone else just played. Reduce Effects leaves this out, and the
-    /// status line still says what happened.
-    private func showSpotlightIfNeeded(previousTop: String?, newTop: String?) {
-        guard let newTop, newTop != previousTop,
-              let game = session.game, let card = Catalog.lookup(newTop, session.variant),
-              card.kind == .action else { return }
-        if card.actionKind == .just_say_no {
-            guard let actor = school?.counterActor(for: newTop) ?? actorOfLatestPlay(in: game) else { return }
-            stampJustSayNo(by: session.playerName(actor))
+    /// Shows the card someone else just played, attributed from the event log rather than the
+    /// discard pile. Discards never announce a play. Reduced effects or Reduce Motion show a
+    /// small static chip instead of an animated enlarged card.
+    private func updateSpotlight() {
+        let previous = spotlightPreviousGame
+        spotlightPreviousGame = session.game
+        guard let game = session.game,
+              let cue = PlaySpotlightResolver.resolve(
+                before: previous,
+                after: game,
+                viewerId: session.viewerId,
+                schoolCounterActor: school?.counterActor(for: game.discardPile.last ?? "")
+              ) else { return }
+        if cue.isJustSayNo && cardsAnimate {
+            stampJustSayNo(by: cue.playerName)
             return
         }
-        guard let actor = actorOfLatestPlay(in: game), actor != session.viewerId else { return }
-        // A card played on you already comes up large, waiting for your answer.
-        if case .counter(let request) = game.pending, request.awaitingPlayerId == session.viewerId { return }
-        let spotlight = PlaySpotlight(cardId: newTop, playerName: session.playerName(actor))
+        guard let card = Catalog.lookup(cue.cardId, session.variant) else { return }
+        let spotlight = PlaySpotlight(cardId: cue.cardId, playerName: cue.playerName)
         AccessibilityNotification.Announcement("\(spotlight.playerName) played \(CardText.spokenName(card))").post()
-        guard !app.preferences.reducedEffects else { return }
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.72)) {
+        withAnimation(cardsAnimate ? .spring(response: 0.34, dampingFraction: 0.72) : nil) {
             ui.spotlight = spotlight
         }
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             guard ui.spotlight?.id == spotlight.id else { return }
-            withAnimation(.easeOut(duration: 0.25)) { ui.spotlight = nil }
+            withAnimation(cardsAnimate ? .easeOut(duration: 0.25) : nil) { ui.spotlight = nil }
         }
     }
 
     private func stampJustSayNo(by name: String) {
         let stamp = JustSayNoStamp(playerName: name)
         AccessibilityNotification.Announcement("Just Say No, from \(name)").post()
-        guard !app.preferences.reducedEffects else { return }
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.55)) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.55)) {
             ui.noStamp = stamp
         }
         Task {
@@ -929,12 +966,6 @@ struct TableView: View {
             guard ui.noStamp?.id == stamp.id else { return }
             withAnimation(.easeOut(duration: 0.25)) { ui.noStamp = nil }
         }
-    }
-
-    /// A Just Say No comes from whoever is in the chain. Anything else, from the current player.
-    private func actorOfLatestPlay(in game: GameState) -> PlayerId? {
-        if case .counter(let request) = game.pending, let last = request.chain.last { return last.playerId }
-        return game.players[game.currentPlayerIndex].id
     }
 
     private func celebrateIfNeeded(old: Int, new: Int) {
@@ -974,10 +1005,14 @@ struct TableView: View {
     @ViewBuilder
     private func tableMoments(wide: Bool, landscape: Bool, height: CGFloat) -> some View {
         VStack(spacing: 0) {
+            if landscape {
+                Spacer().frame(height: 52)
+            }
             ZStack {
                 if !responseInFront, let spotlight = ui.spotlight {
-                    PlaySpotlightView(spotlight: spotlight, variant: session.variant, width: wide ? 260 : min(210, height * 0.22))
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                    let spotlightWidth = PlaySpotlightResolver.cardWidth(wide: wide, landscape: landscape, height: height)
+                    PlaySpotlightView(spotlight: spotlight, variant: session.variant, width: spotlightWidth, compactChip: !cardsAnimate)
+                        .transition(cardsAnimate ? .scale(scale: 0.6).combined(with: .opacity) : .identity)
                 }
                 if !responseInFront, let stamp = ui.noStamp {
                     JustSayNoStampView(stamp: stamp)
@@ -985,13 +1020,14 @@ struct TableView: View {
                 }
                 if !responseInFront, ReleaseExperience.cardFeedback, let cue = cardFeedback {
                     CardFeedbackBadge(cue: cue)
-                        // The overlay is centered in the top 70% of the screen. Keep
-                        // set completion above the cards, not over the set just made.
-                        .offset(y: landscape && cue.kind == .complete ? min(0, 34 - height * 0.35) : 0)
+                        // Sideways, a set's badge sits just below the header: clear of
+                        // the timer and plays left above, and of the glowing tile below.
+                        .padding(.top, landscape && cue.kind == .complete && extras != nil ? 49 : 0)
+                        .frame(maxHeight: .infinity, alignment: landscape && cue.kind == .complete ? .top : .center)
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
                         .task(id: cue.id) {
-                            do { try await Task.sleep(for: .milliseconds(cue.kind == .transfer ? 1550 : 1250)) }
+                            do { try await Task.sleep(for: cue.hold) }
                             catch { return }
                             guard cardFeedback?.id == cue.id else { return }
                             withAnimation(cardsAnimate ? .easeOut(duration: 0.12) : nil) { cardFeedback = nil }
@@ -1018,7 +1054,7 @@ struct TableView: View {
             }
             .frame(maxHeight: .infinity)
             // Keep clear of the hand and any prompt panel below.
-            Spacer().frame(height: height * 0.3)
+            Spacer().frame(height: landscape ? max(150, height * 0.37) : height * 0.3)
         }
         .allowsHitTesting(false)
     }
@@ -1028,22 +1064,11 @@ struct TableView: View {
     @ViewBuilder
     private var toast: some View {
         if let notice = ui.notice {
-            Label(notice, systemImage: "info.circle.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .dealGlass(tint: Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .padding(.bottom, 200)
-                .padding(.horizontal, 20)
-                .transition(.opacity)
-                .onTapGesture { ui.notice = nil }
-                .task(id: notice) {
-                    AccessibilityNotification.Announcement(notice).post()
-                    try? await Task.sleep(for: .seconds(3.5))
-                    ui.notice = nil
-                }
-                .accessibilityIdentifier("table.notice")
+            // The sideways circuit table anchors its own notice to the hand.
+            if !(isLandscape(tableSize) && circuitPlay) {
+                TableNotice(notice: notice, ui: ui)
+                    .padding(.bottom, 200)
+            }
         } else if session.prompt?.kind != .payment, let message = session.errorMessage {
             Text(message)
                 .font(.subheadline.weight(.semibold))
@@ -1202,8 +1227,13 @@ struct CoachBubble: View {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(SoftWhite(0.8))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Close hint")
+                // A full-size target without a taller header.
+                .padding(.vertical, -14)
+                .padding(.trailing, -12)
             }
             Text(hint.topActionLabel)
                 .font(.subheadline.weight(.bold))
@@ -1233,5 +1263,20 @@ extension TableView {
         }
         GodMode.toggled(godMode)
         ui.godModeCue = (godMode, (ui.godModeCue?.token ?? 0) + 1)
+    }
+}
+
+/// Simulator checks can give the table the room of a smaller iPhone.
+private struct SmallPhoneRoom: ViewModifier {
+    func body(content: Content) -> some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if let size = ClubFixture.phoneContent {
+            content.frame(maxWidth: size.width, maxHeight: size.height)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

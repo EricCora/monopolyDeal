@@ -237,7 +237,7 @@
 .play-chooser .play-option.is-effect .action-color-token { text-decoration: underline; text-underline-offset: 3px; }
 .game-table-screen .play-chooser-head h3 { font-family: var(--font-rounded); font-weight: 900; color: var(--paper); }
 .game-table-screen:is(.is-landscape, :has(.poker-table.is-desk)) .card-feedback-cue[data-card-feedback="complete"] {
-  top: max(8px, var(--safe-top));
+  top: calc(var(--safe-top) + 56px);
   translate: -50% 0;
   max-width: 36vw;
   background: var(--navy);

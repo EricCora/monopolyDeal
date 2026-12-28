@@ -1,0 +1,223 @@
+{
+ "note": "Any action or building card can instead go to your Bank as money, for the value in its corner.",
+ "classic": [
+  {
+   "name": "Pass Go",
+   "cards": [
+    "pass_go"
+   ],
+   "text": "Draw 2 cards."
+  },
+  {
+   "name": "Rent (two colors)",
+   "cards": [
+    "rent_brown_light_blue",
+    "rent_pink_orange",
+    "rent_red_yellow",
+    "rent_green_dark_blue",
+    "rent_railroad_utility"
+   ],
+   "text": "Pick one of the card's two colors where you have property. Every other player pays you that color's rent. A color made of only any-color Wilds can't be charged."
+  },
+  {
+   "name": "Rent (Any Color)",
+   "cards": [
+    "rent_color"
+   ],
+   "text": "Pick any color where you have property, then one player to pay that color's rent. A color made of only any-color Wilds can't be charged."
+  },
+  {
+   "name": "Double Rent",
+   "cards": [
+    "double_rent"
+   ],
+   "text": "Play it before a Rent card in the same turn to double that rent. Both cards use a play. Two of them make it four times."
+  },
+  {
+   "name": "Debt Collector",
+   "cards": [
+    "debt_collector"
+   ],
+   "text": "One player you choose pays you $5."
+  },
+  {
+   "name": "It's My Birthday",
+   "cards": [
+    "its_my_birthday"
+   ],
+   "text": "Every other player pays you $2."
+  },
+  {
+   "name": "Sly Deal",
+   "cards": [
+    "sly_deal"
+   ],
+   "text": "Take one property from a player. It can't come from a complete set."
+  },
+  {
+   "name": "Forced Deal",
+   "cards": [
+    "forced_deal"
+   ],
+   "text": "Swap one of your properties for one of another player's. Neither can come from a complete set."
+  },
+  {
+   "name": "Deal Breaker",
+   "cards": [
+    "deal_breaker"
+   ],
+   "text": "Take a player's complete set, with any House and Hotel on it."
+  },
+  {
+   "name": "House",
+   "cards": [
+    "house"
+   ],
+   "text": "Add it to a complete set for $3 more rent. Not on Railroads or Utilities."
+  },
+  {
+   "name": "Hotel",
+   "cards": [
+    "hotel"
+   ],
+   "text": "Add it to a complete set that has a House for $4 more rent. Not on Railroads or Utilities."
+  },
+  {
+   "name": "Just Say No",
+   "cards": [
+    "just_say_no"
+   ],
+   "text": "Cancel an action or rent aimed at you, or cancel another player's Just Say No. It doesn't use one of your plays."
+  }
+ ],
+ "noMercy": [
+  {
+   "name": "Pass Go, Go Go!",
+   "cards": [
+    "pass_go_go_go"
+   ],
+   "text": "Draw until you hold 7 cards."
+  },
+  {
+   "name": "Rent (two colors)",
+   "cards": [
+    "rent_brown_light_blue",
+    "rent_pink_orange",
+    "rent_red_yellow",
+    "rent_green_dark_blue",
+    "rent_railroad_utility"
+   ],
+   "text": "Pick one of the card's two colors where you have property. Every other player pays you that color's rent. A color made of only Every-color Wilds can't be charged."
+  },
+  {
+   "name": "Rent (Any Color)",
+   "cards": [
+    "rent_any_color"
+   ],
+   "text": "Pick any color where you have property. Every other player pays you that color's rent. A color made of only Every-color Wilds can't be charged."
+  },
+  {
+   "name": "Double Rent",
+   "cards": [
+    "double_rent_brown_light_blue",
+    "double_rent_pink_orange",
+    "double_rent_red_yellow",
+    "double_rent_green_dark_blue",
+    "double_rent_railroad_utility",
+    "double_rent_any_color"
+   ],
+   "text": "A rent card of its own: pick one of its colors where you have property, and every other player pays you twice the rent. A color made of only Every-color Wilds can't be charged."
+  },
+  {
+   "name": "Deal Breaker",
+   "cards": [
+    "deal_breaker"
+   ],
+   "text": "Take a player's complete set, with any Shack on it."
+  },
+  {
+   "name": "Forced Debt",
+   "cards": [
+    "forced_debt"
+   ],
+   "text": "A player you choose gives you a debt chip. After a later draw they must repay you with one card from their hand, which uses one of their 3 plays. A player with no chips left can't be picked."
+  },
+  {
+   "name": "Go Again",
+   "cards": [
+    "go_again"
+   ],
+   "text": "Start a new turn right away: draw again, then play up to 3 more cards. It can't be blocked."
+  },
+  {
+   "name": "Heist",
+   "cards": [
+    "heist"
+   ],
+   "text": "Take one card you choose from every other player's Bank."
+  },
+  {
+   "name": "Market Crash",
+   "cards": [
+    "market_crash"
+   ],
+   "text": "Take one property you choose from every other player, even from a complete set."
+  },
+  {
+   "name": "Repossession",
+   "cards": [
+    "repossession"
+   ],
+   "text": "A player you choose keeps one property and hands each of their others to players they choose."
+  },
+  {
+   "name": "Shack",
+   "cards": [
+    "shack"
+   ],
+   "text": "Put it on one of your properties for $5 more rent. It moves with that property. A complete set holds only one."
+  },
+  {
+   "name": "Super Sly Deal",
+   "cards": [
+    "super_sly_deal"
+   ],
+   "text": "Name a color. Take every property of that color from all other players, complete sets too, plus every Wild that could be that color."
+  },
+  {
+   "name": "Tax Collector",
+   "cards": [
+    "tax_collector"
+   ],
+   "text": "A player you choose keeps one Bank card and hands each of the others to players they choose."
+  },
+  {
+   "name": "Tough Luck",
+   "cards": [
+    "tough_luck"
+   ],
+   "text": "Choose money, property or action cards, then take every card of that kind from a player's hand. Buildings count as actions."
+  },
+  {
+   "name": "Unfair Trade",
+   "cards": [
+    "unfair_trade"
+   ],
+   "text": "Swap your whole Bank with another player's. You need at least one card in your Bank."
+  },
+  {
+   "name": "Yoink!",
+   "cards": [
+    "yoink"
+   ],
+   "text": "A player you choose pays you $10."
+  },
+  {
+   "name": "Just Say No",
+   "cards": [
+    "just_say_no"
+   ],
+   "text": "Cancel an action or rent aimed at you, or cancel another player's Just Say No. It doesn't use one of your plays. When a card hits everyone, each player answers for themselves."
+  }
+ ]
+}

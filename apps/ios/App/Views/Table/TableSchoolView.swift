@@ -6,6 +6,7 @@ import SwiftUI
 struct TableSchoolView: View {
     @Environment(AppModel.self) private var app
     @State private var puzzle: SchoolPuzzle?
+    @State private var finished: Set<String> = []
 
     var body: some View {
         ZStack {
@@ -16,11 +17,13 @@ struct TableSchoolView: View {
                     Button {
                         puzzle = item
                     } label: {
-                        HomeRow(title: item.title, detail: item.instruction, icon: "book", accent: app.preferences.tableStyle.accent)
+                        HomeRow(title: item.title, detail: item.instruction,
+                                icon: finished.contains(item.id) ? "checkmark.circle.fill" : "book", accent: app.preferences.tableStyle.accent)
                     }
                     .buttonStyle(HomePressStyle())
                     .glassPanel(cornerRadius: 16)
                     .accessibilityIdentifier("school.\(item.id)")
+                    .accessibilityValue(finished.contains(item.id) ? "Finished" : "")
                 }
             }
             .padding()
@@ -30,23 +33,31 @@ struct TableSchoolView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
 
-        .fullScreenCover(item: $puzzle) { item in
+        .onAppear { finished = app.store.finishedLessons() }
+        .fullScreenCover(item: $puzzle, onDismiss: { finished = app.store.finishedLessons() }) { item in
             SchoolTableView(puzzle: item) { puzzle = nil }
         }
     }
 }
 
 private struct SchoolTableView: View {
+    @Environment(AppModel.self) private var app
+    private let lesson: String
     @State private var session: SchoolSession
     let onLeave: () -> Void
 
     init(puzzle: SchoolPuzzle, onLeave: @escaping () -> Void) {
         _session = State(initialValue: SchoolSession(puzzle))
         self.onLeave = onLeave
+        lesson = puzzle.id
     }
 
     var body: some View {
         TableView(session: session, extras: nil, onLeave: onLeave)
+            // A lesson is finished once its explanation shows.
+            .onChange(of: session.why) { _, why in
+                if why != nil { app.store.markLessonFinished(lesson) }
+            }
             .overlay(alignment: .bottom) {
                 if let why = session.why {
                     VStack(alignment: .leading, spacing: 10) {

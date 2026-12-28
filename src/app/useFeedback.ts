@@ -1,13 +1,13 @@
 import { useCallback, useRef } from 'react';
 
-export type FeedbackTone = 'tap' | 'success' | 'error' | 'turn' | 'win' | 'set' | 'steal';
+export type FeedbackTone = 'tap' | 'success' | 'error' | 'turn' | 'win' | 'set' | 'steal' | 'undo' | 'loss' | 'bot';
 
 interface UseFeedbackOptions {
   soundEnabled: boolean;
   hapticsEnabled: boolean;
 }
 
-const VIBRATION: Record<FeedbackTone, number | number[]> = {
+export const VIBRATION: Record<FeedbackTone, number | number[]> = {
   tap: 8,
   success: 16,
   error: [18, 25, 18],
@@ -15,6 +15,10 @@ const VIBRATION: Record<FeedbackTone, number | number[]> = {
   win: [16, 30, 16, 30, 40],
   set: [14, 38, 23],
   steal: [22, 38, 14],
+  undo: [6, 50, 6],
+  loss: [35, 90, 55],
+  // A bot's routine move is felt by nobody.
+  bot: 0,
 };
 
 // Frequency in hertz and length in seconds for each note.
@@ -26,7 +30,12 @@ const NOTES: Record<FeedbackTone, Array<[number, number]>> = {
   win: [[660, 0.08], [880, 0.08], [1175, 0.16]],
   set: [[660, 0.055], [990, 0.10]],
   steal: [[470, 0.065], [315, 0.12]],
+  undo: [[520, 0.045], [390, 0.06]],
+  loss: [[392, 0.14], [330, 0.14], [262, 0.26]],
+  bot: [[520, 0.04]],
 };
+
+const VOLUME: Partial<Record<FeedbackTone, number>> = { tap: 0.025, bot: 0.015, undo: 0.035 };
 
 export function useFeedback({ soundEnabled, hapticsEnabled }: UseFeedbackOptions) {
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -47,7 +56,7 @@ export function useFeedback({ soundEnabled, hapticsEnabled }: UseFeedbackOptions
       const gain = ctx.createGain();
       oscillator.type = tone === 'error' ? 'square' : 'triangle';
       oscillator.frequency.value = frequency;
-      gain.gain.value = tone === 'tap' ? 0.025 : 0.05;
+      gain.gain.value = VOLUME[tone] ?? 0.05;
       oscillator.connect(gain);
       gain.connect(ctx.destination);
       oscillator.start(start);

@@ -68,6 +68,8 @@ struct HandFan: View {
     var ui: TableUI
     var cardWidth: CGFloat
     var space: Namespace.ID
+    /// Set on the circuit table, which flies cards itself.
+    @Environment(\.cardTravel) private var travel
 
     var animatesDeal = true
     /// Keep the arc bounded in the shorter landscape layout.
@@ -92,6 +94,7 @@ struct HandFan: View {
     private static let moveTolerance: CGFloat = 12
     private static let focusScale: CGFloat = 1.5
 
+    private var shakes: Bool { !reduceMotion && !app.preferences.reducedEffects }
     private var allCards: [String] { session.viewer?.hand ?? [] }
     private var cards: [String] { dealtCount.map { Array(allCards.prefix($0)) } ?? allCards }
     private var sideMargin: CGFloat { isFanned ? 6 : 17 }
@@ -242,8 +245,11 @@ struct HandFan: View {
 
     /// Deals a new game's first hand one card at a time.
     private func dealOpeningHand() async {
+        // Behind the pass-the-phone screen there is no hand yet. It is dealt when the player shows it.
+        guard session.viewerId != nil else { return }
         guard animatesDeal, session.game?.history.isEmpty == true, !allCards.isEmpty else {
             dealtCount = nil
+            session.tableReady()
             return
         }
         dealtCount = 0
@@ -253,6 +259,9 @@ struct HandFan: View {
             withAnimation(.snappy(duration: 0.34)) { dealtCount = index }
         }
         dealtCount = nil
+        // The last card is still landing.
+        try? await Task.sleep(for: .milliseconds(340))
+        session.tableReady()
     }
 
     @ViewBuilder
@@ -290,10 +299,22 @@ struct HandFan: View {
                     + (isFocused ? -18 : (isFanned ? -6 : restingDrop))
             )
             .modifier(ShakeEffect(animatableData: ui.shakeCardId == cardId ? ui.shakeToken : 0))
+            // The token changes outside any animation, so the shake brings its own.
+            .animation(ui.shakeCardId == cardId && shakes ? .linear(duration: 0.3) : nil, value: ui.shakeToken)
+            .overlay {
+                if ui.shakeCardId == cardId && ui.notice != nil && !shakes {
+                    RoundedRectangle(cornerRadius: cardWidth * 0.09, style: .continuous)
+                        .strokeBorder(Palette.gold, lineWidth: 3)
+                }
+            }
+            // Waits, out of sight with its outlines, for the travelling copy (an Undo).
+            .opacity(travel?.hides(cardId, in: session.game) == true ? 0.001 : 1)
+            .travelSpot("card:\(cardId)", in: travel)
             .zIndex(isFocused ? 200 : (isDragging || selected ? 100 : Double(index)))
             .transition(.asymmetric(
-                insertion: .offset(x: 120, y: -360).combined(with: .scale(scale: 0.4)).combined(with: .opacity),
-                removal: .opacity
+                insertion: travel?.hides(cardId, in: session.game) == true
+                    ? .identity : .offset(x: 120, y: -360).combined(with: .scale(scale: 0.4)).combined(with: .opacity),
+                removal: travel == nil ? .opacity : .identity
             ))
             .animation(.snappy(duration: 0.28), value: selected)
             .accessibilityElement(children: .combine)
@@ -590,11 +611,11 @@ extension OpponentSummary {
         var parts = [
             player.name,
             "\(Engine.countCompleteSets(player, variant)) of \(needed) sets complete",
-            "\(player.hand.count) cards in hand",
+            "\(Wording.cards(player.hand.count)) in hand",
             "Bank \(Engine.totalBankValue(player, variant)) dollars",
         ]
         if let scoreboard {
-            parts = [player.name, scoreboard.spoken(showLanes: true), "\(player.hand.count) cards in hand"]
+            parts = [player.name, scoreboard.spoken(showLanes: true), "\(Wording.cards(player.hand.count)) in hand"]
         }
         if variant == .no_mercy, let debts = player.debts?.count, debts > 0 { parts.append("\(debts) debts owed") }
         if let connection, !connection.connected { parts.append("disconnected") }
@@ -911,22 +932,39 @@ struct DiscardBrowser: View {
     }
 }
 
-/// The card another player just played, large enough to read across the table.
+/// The card another player just played, sized to stay inside the table.
+/// Under Reduce Motion or Reduce Effects it renders as a small static chip.
 struct PlaySpotlightView: View {
     var spotlight: PlaySpotlight
     var variant: GameVariant
     var width: CGFloat
+    var compactChip = false
+
+    private var cardName: String {
+        Catalog.lookup(spotlight.cardId, variant)?.name ?? "a card"
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text("\(spotlight.playerName) played")
-                .font(.subheadline.weight(.heavy))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .dealGlass(in: Capsule())
-            CardView(cardId: spotlight.cardId, variant: variant, width: width)
-                .shadow(color: .black.opacity(0.55), radius: 22, y: 12)
+        Group {
+            if compactChip {
+                Text("\(spotlight.playerName) played \(cardName)")
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .dealGlass(in: Capsule())
+            } else {
+                VStack(spacing: 6) {
+                    Text("\(spotlight.playerName) played")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .dealGlass(in: Capsule())
+                    CardView(cardId: spotlight.cardId, variant: variant, width: width)
+                        .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
+                }
+            }
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -938,8 +976,11 @@ struct EventLogSheet: View {
     var events: [GameEvent]
     var playerNames: [String]
     var playerNamesByID: [PlayerId: String] = [:]
+    var variant: GameVariant = .classic
+    var you: String?
 
     @State private var filter = Filter.all
+    @Environment(\.dismiss) private var dismiss
 
     private enum Filter: String, CaseIterable {
         case all = "All", actions = "Actions", money = "Money", property = "Property"
@@ -955,7 +996,7 @@ struct EventLogSheet: View {
     }
 
     private var turns: [LogTurn] {
-        GameLogModel.turns(events, playerNames: playerNames, playerNamesByID: playerNamesByID).compactMap { turn in
+        GameLogModel.turns(events, playerNames: playerNames, playerNamesByID: playerNamesByID, variant: variant, you: you).compactMap { turn in
             var next = turn
             next.entries = turn.entries.filter(filter.allows)
             return next.entries.isEmpty ? nil : next
@@ -982,8 +1023,27 @@ struct EventLogSheet: View {
                     ContentUnavailableView("Nothing yet", systemImage: "list.bullet")
                 }
             }
-            .navigationTitle("Game Log")
-            .navigationBarTitleDisplayMode(.inline)
+            // A landscape phone has no sheet to swipe down, so it needs a button. The navigation
+            // bar there holds only a 36pt one, so the sheet has its own header.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                ZStack {
+                    Text("Game Log").font(.headline).accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Text("Done").font(.body.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44)
+                                .padding(.horizontal, 6)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("log.done")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .background(.bar)
+            }
+            .toolbar(.hidden, for: .navigationBar)
         }
         .accessibilityIdentifier("log")
     }
@@ -1091,7 +1151,7 @@ struct BankFan: View {
                     .padding(.trailing, CGFloat(cards.count - 1) * 9)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Spread out all \(cards.count) bank cards")
+                .accessibilityLabel(cards.count == 1 ? "Spread out the bank card" : "Spread out all \(cards.count) bank cards")
                 .accessibilityIdentifier("bank.pile")
             }
         }

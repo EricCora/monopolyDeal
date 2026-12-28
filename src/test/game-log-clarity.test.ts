@@ -27,7 +27,7 @@ describe('the game log shows what happened', () => {
     expect(shown.find((entry) => entry.message.startsWith('Ann placed'))?.id).toBe('2');
     const chain = fixture.cases[1];
     const resolved = buildLogTurns(events(chain.events), chain.playerNames)[0].entries
-      .find((entry) => entry.message === 'Action resolved after counter chain.');
+      .find((entry) => entry.message === 'Just Say No was overruled. The action went through.');
     expect(resolved?.icon).toBe('just_say_no');
   });
 

@@ -1,3 +1,5 @@
+import type { GameReplayLog } from './replays';
+import type { LocalMatchOptions } from './gameSwitch';
 import { clearPracticeResults } from './replays';
 import { normalizeGameState, PROPERTY_COLORS } from '../engine/core';
 import type { GameState } from '../engine';
@@ -32,6 +34,10 @@ export interface SavedGameV1 {
 }
 
 export interface SavedGameSlotV1 {
+  log?: GameReplayLog | null;
+  match?: LocalMatchOptions;
+  /** Set aside by switching games, not saved by hand: loading it takes it back out of the list. */
+  parked?: boolean;
   id: string;
   name: string;
   createdAt: number;
@@ -131,6 +137,7 @@ function sanitizeSavedGameSlots(rawSlots: unknown): SavedGameSlotV1[] {
       const updatedAt = Number(candidate.updatedAt);
       sanitized.push({
         id: candidate.id,
+        log: candidate.log, match: candidate.match, parked: candidate.parked === true || undefined,
         name: candidate.name,
         createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
         updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
@@ -177,7 +184,7 @@ function nextSlotId(): string {
   return `slot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function upsertSavedGameSlot(input: { id?: string; name?: string; gameState: GameState; matchMode?: MatchMode }): SavedGamesCollectionV1 {
+export function upsertSavedGameSlot(input: Omit<SavedGameSlotV1, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { id?: string; name?: string }): SavedGamesCollectionV1 {
   const current = loadSavedGames();
   const now = Date.now();
   if (input.id) {
@@ -190,6 +197,7 @@ export function upsertSavedGameSlot(input: { id?: string; name?: string; gameSta
               ...slot,
               name: input.name?.trim() || slot.name,
               updatedAt: now,
+              log: input.log, match: input.match, parked: undefined,
               gameState: normalizeGameState(input.gameState),
               matchMode: normalizeMatchMode(input.matchMode, slot.matchMode ?? 'hot_seat'),
             }
@@ -206,6 +214,7 @@ export function upsertSavedGameSlot(input: { id?: string; name?: string; gameSta
 
   const nextSlot: SavedGameSlotV1 = {
     id: nextSlotId(),
+    log: input.log, match: input.match,
     name: input.name?.trim() || saveSlotNameFallback(),
     createdAt: now,
     updatedAt: now,
@@ -251,7 +260,7 @@ export function renameSavedGameSlot(id: string, name: string): SavedGamesCollect
   const now = Date.now();
   const next: SavedGamesCollectionV1 = {
     version: 1,
-    slots: current.slots.map((slot) => (slot.id === id ? { ...slot, name: trimmed, updatedAt: now } : slot)),
+    slots: current.slots.map((slot) => (slot.id === id ? { ...slot, name: trimmed, parked: undefined, updatedAt: now } : slot)),
   };
   saveSavedGames(next);
   return loadSavedGames();

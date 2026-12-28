@@ -5,7 +5,7 @@ import UIKit
 /// Haptics and short system sounds, each gated by a setting.
 @MainActor
 enum Feedback {
-    enum Tone { case tap, success, error, turn, win, set, steal }
+    enum Tone { case tap, success, error, turn, win, set, steal, undo, loss, bot }
 
     static func play(_ tone: Tone, haptics: Bool, sound: Bool) {
         if haptics {
@@ -17,6 +17,17 @@ enum Feedback {
             case .win: UINotificationFeedbackGenerator().notificationOccurred(.success)
             case .set: UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
             case .steal: UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+            case .undo: UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
+            case .loss:
+                // Two soft taps, the second fainter, unlike any single tap in play.
+                let generator = UIImpactFeedbackGenerator(style: .soft)
+                generator.impactOccurred(intensity: 1)
+                Task {
+                    try? await Task.sleep(for: .milliseconds(220))
+                    generator.impactOccurred(intensity: 0.5)
+                }
+            // A bot's routine move is heard faintly and not felt.
+            case .bot: break
             }
         }
         if sound {
@@ -28,6 +39,9 @@ enum Feedback {
             case .win: AudioServicesPlaySystemSound(1025)
             case .set: AudioServicesPlaySystemSound(1114)
             case .steal: AudioServicesPlaySystemSound(1155)
+            case .undo: AudioServicesPlaySystemSound(1156)
+            case .loss: AudioServicesPlaySystemSound(1024)
+            case .bot: AudioServicesPlaySystemSound(1104)
             }
         }
     }

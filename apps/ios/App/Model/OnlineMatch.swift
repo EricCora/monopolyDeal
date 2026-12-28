@@ -66,11 +66,11 @@ final class OnlineMatch: TableSession {
         view?.secondsUntilRejoinDeadline.map { Date.now.addingTimeInterval($0) }
     }
     var title: String { "Room \(connection.session.roomCode)" }
-    var showsCoach: Bool { preferences().coachEnabled }
+    var showsCoach: Bool { preferences().coachEnabled && humanTurn }
 
     /// The server keeps a snapshot for each step of the turn, and lets only that turn's player use them.
     var canUndo: Bool {
-        guard let view, let game, view.turnSnapshotCount > 0, !view.paused else { return false }
+        guard humanTurn, let view, let game, view.turnSnapshotCount > 0, !view.paused else { return false }
         return game.players[game.currentPlayerIndex].id == view.yourPlayerId
     }
 
@@ -114,10 +114,12 @@ final class OnlineMatch: TableSession {
     }
 
     func undo() {
+        onFeedback(.undo)
         Task { await connection.run(retryIfStale: false) { client, session, revision in try await client.undo(session, expectedRevision: revision) } }
     }
 
     func resetTurn() {
+        onFeedback(.undo)
         Task { await connection.run(retryIfStale: false) { client, session, revision in try await client.resetTurn(session, expectedRevision: revision) } }
     }
 
@@ -188,7 +190,7 @@ final class OnlineMatch: TableSession {
         newUnlocks = Unlockables.newlyUnlocked(before: before, after: store.achievements().counters)
         // Kept now, so this game can be watched from the history later.
         if view.replayAvailable == true { Task { _ = await fetchReplay() } }
-        onFeedback(.win)
+        onFeedback(game.winnerId == view.yourPlayerId ? .win : .loss)
     }
 }
 

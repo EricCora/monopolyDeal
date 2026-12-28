@@ -89,7 +89,8 @@ function normalizeCardLabel(label: string): string | null {
 }
 
 function isImpactfulEvent(event: GameEvent): boolean {
-  return IMPACTFUL_EVENT_TYPES.has(event.type);
+  // Ends every response window, so it says nothing about the game.
+  return IMPACTFUL_EVENT_TYPES.has(event.type) && event.message !== 'Action resolved after counter chain.';
 }
 
 function addCardMention(target: string[], seen: Set<string>, label: string): void {
@@ -217,7 +218,8 @@ function selectWinningMoveEvent(events: GameEvent[], winnerName?: string): Event
 function selectMomentumShiftEvent(events: GameEvent[], winningMoveIndex: number): GameEvent | null {
   const maxIndex = winningMoveIndex >= 0 ? Math.min(winningMoveIndex - 1, events.length - 1) : events.length - 1;
   for (let index = maxIndex; index >= 0; index -= 1) {
-    if (isImpactfulEvent(events[index])) return events[index];
+    // Banking is routine; it never turned a game.
+    if (isImpactfulEvent(events[index]) && events[index].type !== 'bank') return events[index];
   }
   if (winningMoveIndex >= 0 && winningMoveIndex < events.length) return events[winningMoveIndex];
   return events.length > 0 ? events[events.length - 1] : null;

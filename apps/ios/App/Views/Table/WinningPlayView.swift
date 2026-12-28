@@ -16,6 +16,7 @@ struct WinningPlay: Equatable {
     }
 
     var winner: String
+    var botWon: Bool
     var variant: GameVariant
     var previousCompleteSets: Int
     var completeSets: Int
@@ -51,6 +52,7 @@ struct WinningPlay: Equatable {
             : nil
 
         self.winner = winner.name
+        botWon = winner.controller == .bot
         self.variant = variant
         previousCompleteSets = Engine.countCompleteSets(previous, variant)
         completeSets = finalCount
@@ -83,7 +85,7 @@ struct WinningPlay: Equatable {
         }
     }
 
-    var headline: String { winner == "You" ? "You win!" : "\(winner) wins!" }
+    var headline: String { botWon ? "\(winner) wins" : winnerHeadline(winner) }
     func score(at count: Int) -> String {
         if completeSets >= neededSets { return "\(count) of \(neededSets) sets" }
         return "\(count) complete \(count == 1 ? "set" : "sets")"
@@ -117,7 +119,7 @@ struct WinningPlayView: View {
                     .onTapGesture(perform: onFinish)
                     .accessibilityHidden(true)
                 VStack(spacing: compact ? 4 : 7) {
-                    Label(play.caption, systemImage: "trophy.fill")
+                    Label(play.caption, systemImage: play.botWon ? "flag.checkered" : "trophy.fill")
                         .font(.subheadline.weight(.heavy))
                         .foregroundStyle(Palette.gold)
                         .multilineTextAlignment(.center)

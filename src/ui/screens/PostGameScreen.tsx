@@ -1,3 +1,5 @@
+import { shownEvents } from '../table/gameLog';
+import { personalize, sayAs, youName } from '../table/wording';
 import { ChristmasScene } from '../christmas/ChristmasScene';
 import { useMemo, useState, type RefObject } from 'react';
 import { formatPropertyColor } from '../../cards/catalog';
@@ -54,7 +56,7 @@ function RecapRow({ icon, title, children }: { icon: IconName; title: string; ch
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export function PostGameScreen({
-  postGameSummary,
+  postGameSummary: seatedSummary,
   game,
   celebrationEnabled,
   reduceCelebrationEffects,
@@ -80,11 +82,15 @@ export function PostGameScreen({
   onOpenStats,
   onGoHome,
 }: PostGameScreenProps) {
+  const you = game ? youName(game.players) : null;
+  // The only human who never picked a name is "You" on this screen.
+  const postGameSummary = game ? personalize(seatedSummary, game.players) : seatedSummary;
   const endedLabel = new Date(postGameSummary.endedAt).toLocaleString();
-  const timelineEvents = useMemo(() => replayEvents.slice(), [replayEvents]);
+  const timelineEvents = useMemo(() => shownEvents(replayEvents, game?.players.map((player) => player.name) ?? [], game?.variant ?? 'classic'), [replayEvents, game]);
   const [timelineIndex, setTimelineIndex] = useState(() => Math.max(0, timelineEvents.length - 1));
   const timelineEvent = timelineEvents[timelineIndex] ?? null;
   const winner = postGameSummary.winnerName;
+  const champion = series?.winnerId ? postGameSummary.players.find((row) => row.playerId === series.winnerId)?.name ?? 'Someone' : null;
   const winningPlayer = game?.players.find((player) => player.id === postGameSummary.winnerId);
   const winningSets = winningPlayer ? boardLanes(winningPlayer, game?.variant ?? 'classic').filter((lane) => lane.isComplete) : [];
   const defeat = winningPlayer?.controller === 'bot';
@@ -120,8 +126,8 @@ export function PostGameScreen({
 
       {series ? (
         <p className="series-score postgame-series">
-          {series.winnerId
-            ? `${postGameSummary.players.find((row) => row.playerId === series.winnerId)?.name ?? 'Someone'} takes the series: `
+          {champion
+            ? `${champion} ${champion === 'You' ? 'take' : 'takes'} the series: `
             : `Best of ${series.bestOf}, game ${series.gameNumber}: `}
           {postGameSummary.players.map((row) => `${row.name} ${series.wins[row.playerId] ?? 0}`).join(', ')}
         </p>
@@ -225,7 +231,7 @@ export function PostGameScreen({
                 <button type="button" className="secondary-button" onClick={() => setTimelineIndex((prev) => Math.max(0, prev - 1))} disabled={timelineIndex <= 0}>Previous</button>
                 <button type="button" className="secondary-button" onClick={() => setTimelineIndex((prev) => Math.min(timelineEvents.length - 1, prev + 1))} disabled={timelineIndex >= timelineEvents.length - 1}>Next</button>
               </div>
-              <p><strong>{timelineEvent.type}</strong> at {new Date(timelineEvent.timestamp).toLocaleTimeString()}: {timelineEvent.message}</p>
+              <p><strong>{timelineEvent.type}</strong> at {new Date(timelineEvent.timestamp).toLocaleTimeString()}: {sayAs(timelineEvent.message, you)}</p>
             </>
           ) : (
             <p>No replay events available for this match.</p>

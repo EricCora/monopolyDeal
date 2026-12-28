@@ -46,7 +46,7 @@
         ["action", "Ann played Sly Deal on Bo."],
         ["counter", "Bo played Just Say No."],
         ["counter", "Ann played Just Say No."],
-        ["counter", "Action resolved after counter chain."],
+        ["counter", "Just Say No was overruled. The action went through."],
         ["action", "Ann played Debt Collector on Bo."],
         ["pay", "Bo paid Ann $5 (Debt Collector)."],
         ["action", "Ann played Deal Breaker on Bo."],

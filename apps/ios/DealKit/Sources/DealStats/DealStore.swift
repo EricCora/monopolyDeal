@@ -15,6 +15,10 @@ public struct SavedSlot: Codable, Hashable, Sendable, Identifiable {
     public var updatedAt: Double
     public var gameState: GameState
     public var matchMode: MatchMode?
+    public var log: GameLog?
+    public var options: MatchOptions?
+    /// Set aside by switching games, not saved by hand: loading it takes it back out of the list.
+    public var parked: Bool?
 }
 
 private struct RecoverableSavedSlots: Decodable {
@@ -64,6 +68,9 @@ public struct Preferences: Codable, Hashable, Sendable {
     public var onlineName = ""
     public var gamePaused = false
     public var pausedGameId: String?
+    /// What was on the turn clock when the game was paused, in seconds, so closing the app doesn't refill it.
+    public var pausedClockUsed: Double?
+    public var pausedClockRemaining: Double?
     /// On a phone, the game table turns sideways. Off keeps it upright.
     public var landscapeTable = true
 
@@ -71,7 +78,7 @@ public struct Preferences: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case tableStyle, cardBack, reducedEffects, confirmRiskyActions, soundEnabled, hapticsEnabled, coachEnabled
-        case hardCoach, customRulesEnabled, onlineName, gamePaused, pausedGameId, landscapeTable
+        case hardCoach, customRulesEnabled, onlineName, gamePaused, pausedGameId, pausedClockUsed, pausedClockRemaining, landscapeTable
     }
 
     /// Every field falls back to its default, so a newer build can add settings freely.
@@ -89,6 +96,8 @@ public struct Preferences: Codable, Hashable, Sendable {
         onlineName = (try? c.decodeIfPresent(String.self, forKey: .onlineName)) ?? ""
         gamePaused = (try? c.decodeIfPresent(Bool.self, forKey: .gamePaused)) ?? false
         pausedGameId = try? c.decodeIfPresent(String.self, forKey: .pausedGameId)
+        pausedClockUsed = try? c.decodeIfPresent(Double.self, forKey: .pausedClockUsed)
+        pausedClockRemaining = try? c.decodeIfPresent(Double.self, forKey: .pausedClockRemaining)
         landscapeTable = (try? c.decodeIfPresent(Bool.self, forKey: .landscapeTable)) ?? true
     }
 }
@@ -108,6 +117,7 @@ public final class DealStore: @unchecked Sendable {
     public init(directory: URL) {
         self.directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? recoverSwitch()
     }
 
     public static func defaultDirectory() -> URL {
@@ -115,7 +125,7 @@ public final class DealStore: @unchecked Sendable {
         return base.appendingPathComponent("MonopolyDeal", isDirectory: true)
     }
 
-    private func url(_ name: String) -> URL { directory.appendingPathComponent("\(name).v1.json") }
+    func url(_ name: String) -> URL { directory.appendingPathComponent("\(name).v1.json") }
 
     private func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         guard let data = try? Data(contentsOf: url(name)) else { return nil }
@@ -164,7 +174,7 @@ public final class DealStore: @unchecked Sendable {
     }
 
     @discardableResult
-    public func upsertSlot(id: String? = nil, name: String, state: GameState, mode: MatchMode) throws -> [SavedSlot] {
+    public func upsertSlot(id: String? = nil, name: String, state: GameState, mode: MatchMode, log: GameLog? = nil, options: MatchOptions? = nil) throws -> [SavedSlot] {
         var slots = savedSlots()
         let now = Self.nowMs()
         if let id, let index = slots.firstIndex(where: { $0.id == id }) {
@@ -173,9 +183,12 @@ public final class DealStore: @unchecked Sendable {
             slots[index].updatedAt = now
             slots[index].gameState = Engine.normalizeGameState(state)
             slots[index].matchMode = mode
+            slots[index].log = log
+            slots[index].options = options
+            slots[index].parked = nil
         } else {
             if slots.count >= Self.maxSavedSlots { throw SaveError.slotsFull }
-            slots.append(SavedSlot(id: "slot_\(Int(now))_\(UUID().uuidString.prefix(6))", name: name, createdAt: now, updatedAt: now, gameState: Engine.normalizeGameState(state), matchMode: mode))
+            slots.append(SavedSlot(id: "slot_\(Int(now))_\(UUID().uuidString.prefix(6))", name: name, createdAt: now, updatedAt: now, gameState: Engine.normalizeGameState(state), matchMode: mode, log: log, options: options))
         }
         save(slots, "savedGames")
         return savedSlots()
@@ -187,6 +200,7 @@ public final class DealStore: @unchecked Sendable {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let index = slots.firstIndex(where: { $0.id == id }), !trimmed.isEmpty {
             slots[index].name = trimmed
+            slots[index].parked = nil
             slots[index].updatedAt = Self.nowMs()
             save(slots, "savedGames")
         }
@@ -238,7 +252,12 @@ public final class DealStore: @unchecked Sendable {
     @discardableResult
     public func record(_ match: MatchRecord) -> RecordedMatch {
         var history = matchHistory()
-        guard !history.contains(where: { $0.id == match.id }) else {
+        // A local game finished again from an old save starts at the same moment but ends at
+        // another, and never counts twice.
+        guard !history.contains(where: {
+            $0.id == match.id || (match.surface == .local && $0.surface == .local
+                && $0.startedAt == match.startedAt && $0.endedAt != match.endedAt)
+        }) else {
             return RecordedMatch(lifetime: lifetimeStats(), unlocked: [])
         }
         history.insert(match, at: 0)
@@ -313,4 +332,14 @@ public final class DealStore: @unchecked Sendable {
 
     public func preferences() -> Preferences { load(Preferences.self, "preferences") ?? Preferences() }
     public func savePreferences(_ preferences: Preferences) { save(preferences, "preferences") }
+
+    // MARK: First game
+
+    public func firstGameOffered() -> Bool { load(Bool.self, "firstGameOffered") ?? false }
+    public func markFirstGameOffered() { save(true, "firstGameOffered") }
+
+    // MARK: Table School
+
+    public func finishedLessons() -> Set<String> { load(Set<String>.self, "finishedLessons") ?? [] }
+    public func markLessonFinished(_ id: String) { save(finishedLessons().union([id]), "finishedLessons") }
 }
