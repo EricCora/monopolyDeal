@@ -30,6 +30,40 @@ struct PromptPanel: View {
     var actions: TableActions
     var ui: TableUI
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    /// What a skipped Accept let happen, shown for a few seconds.
+    @State private var skipNotice: String?
+    /// The answer already sent, so it is never sent twice, and the one to ask about after all.
+    @State private var skipSent: Int?
+    @State private var skipRefused: Int?
+
+    /// The response to give without asking. Nil once the table has refused it.
+    private var skip: Action? {
+        guard !session.isReplay, !session.isSpectating, session.isViewersPrompt,
+              let game = session.game, let viewerId = session.viewerId, skipRefused != game.history.count else { return nil }
+        return SkipAccept.action(game, viewerId: viewerId, legal: session.legalActions)
+    }
+
+    private struct SkipKey: Equatable {
+        var move: Int
+        var ready: Bool
+    }
+
+    /// Pausing, leaving the app or anything else changing the table restarts or cancels the wait.
+    private func answerAfterAMoment(_ action: Action) async {
+        guard let game = session.game, let viewerId = session.viewerId, case .counter(let request) = game.pending else { return }
+        let move = game.history.count
+        skipNotice = SkipAccept.notice(request, game: game, viewerId: viewerId)
+        guard !session.isPaused, scenePhase == .active, !session.actionInFlight else { return }
+        if skipSent != move {
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            skipSent = move
+            actions.perform(action)
+        }
+        try? await Task.sleep(for: .seconds(4))
+        if !Task.isCancelled { skipRefused = move }
+    }
 
     private var isPropertyPick: Bool {
         switch session.game?.pending {
@@ -38,9 +72,17 @@ struct PromptPanel: View {
         }
     }
 
+    @ViewBuilder
     var body: some View {
         Group {
-            if session.isViewersPrompt, !session.isPaused, case .counter(let request)? = session.game?.pending {
+            if let skip {
+                // No panel: the notice says what happened while the answer goes in.
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .task(id: SkipKey(move: session.game?.history.count ?? 0, ready: !session.isPaused && scenePhase == .active && !session.actionInFlight)) {
+                        await answerAfterAMoment(skip)
+                    }
+            } else if session.isViewersPrompt, !session.isPaused, case .counter(let request)? = session.game?.pending {
                 CounterPanel(session: session, actions: actions, request: request)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if session.isViewersPrompt, !session.isPaused, case .payment(let request)? = session.game?.pending {
@@ -87,6 +129,26 @@ struct PromptPanel: View {
             }
         }
         .animation(.snappy(duration: 0.32), value: session.prompt)
+
+        // Its own layer, so it stays up after the response it reports has gone through.
+        if let skipNotice {
+            VStack {
+                Label(skipNotice, systemImage: "info.circle")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .glassPanel(cornerRadius: 18, tint: Color.black.opacity(0.6))
+                    .padding(.top, 54)
+                    .accessibilityIdentifier("skip.notice")
+                Spacer()
+            }
+            .allowsHitTesting(false)
+            .task(id: skipNotice) {
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { self.skipNotice = nil }
+            }
+        }
     }
 
     private var panelContent: AnyView? {
