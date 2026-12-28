@@ -53,6 +53,7 @@ struct RootView: View {
                     }
                 }
         }
+        .modifier(GameSwitchQuestion())
         .tint(app.preferences.tableStyle.accent)
         .environment(\.cardBackStyle, app.preferences.cardBack)
         .fullScreenCover(item: $app.replayToWatch) { request in

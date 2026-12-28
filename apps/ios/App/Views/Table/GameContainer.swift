@@ -78,6 +78,8 @@ struct LocalGameView: View {
                 .zIndex(10)
             }
         }
+        .overlay(alignment: .top) { if !match.isGameOver { GameSwitchBar() } }
+        .modifier(GameSwitchQuestion())
         .animation(.easeInOut(duration: 0.25), value: match.shouldShowShield)
         .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeInOut(duration: 0.2), value: match.winningPlay == nil && match.summary != nil)
         .fullScreenCover(item: $replay) { request in

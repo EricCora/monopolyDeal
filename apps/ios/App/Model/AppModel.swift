@@ -103,6 +103,9 @@ final class AppModel {
     var path: [AppRoute] = []
     var setup = GameSetup()
     var localMatch: LocalMatch?
+    var undoSwitch: SavedSlot?
+    var pendingSwitch: (() -> Void)?
+    var switchFailed = false
     var onlineMatch: OnlineMatch?
     var activeGame: ActiveGame?
     var savedSlots: [SavedSlot] = []
@@ -225,7 +228,7 @@ final class AppModel {
 
     // MARK: Local games
 
-    private func open(_ game: GameState, mode: MatchMode, options: MatchOptions = MatchOptions(), log: GameLog?) {
+    func open(_ game: GameState, mode: MatchMode, options: MatchOptions = MatchOptions(), log: GameLog?) {
         localMatch?.stop()
         let match = LocalMatch(
             game: game,
@@ -256,10 +259,8 @@ final class AppModel {
     }
 
     private func newGame(players: [PlayerConfig], variant: GameVariant = .classic, seed: Int? = nil, ruleset: Ruleset? = nil, mode: MatchMode, options: MatchOptions = MatchOptions()) {
-        preferences.gamePaused = false
-        preferences.pausedGameId = nil
         let game = Engine.createGame(GameConfig(players: players, seed: seed ?? launch.seed, variant: variant, ruleset: ruleset ?? launch.ruleset))
-        open(game, mode: mode, options: options, log: GameLog(initial: game))
+        switchTo(game, mode: mode, options: options, log: GameLog(initial: game), fresh: true)
     }
 
     func startFromSetup() {
@@ -278,6 +279,14 @@ final class AppModel {
 
     func startDailyChallenge() {
         let challenge = store.dailyChallenge()
+        if let game = store.loadActiveGame(), game.matchMode == .daily_challenge, isCurrentDaily(game.gameState) {
+            resumeActive()
+            return
+        }
+        if let slot = store.savedSlots().first(where: { $0.matchMode == .daily_challenge && isCurrentDaily($0.gameState) }) {
+            loadSlot(slot)
+            return
+        }
         newGame(players: [
             PlayerConfig(id: "p1", name: "You", controller: .human, botDifficulty: .easy),
             PlayerConfig(id: "p2", name: "Daily Rival", controller: .bot, botDifficulty: .easy),
@@ -290,7 +299,12 @@ final class AppModel {
     }
 
     func loadSlot(_ slot: SavedSlot) {
-        openSaved(slot.gameState, mode: slot.matchMode ?? .hot_seat, clearsActive: false)
+        if Engine.isGameOver(slot.gameState).done {
+            openSaved(slot.gameState, mode: slot.matchMode ?? .hot_seat, clearsActive: false)
+        } else {
+            switchTo(slot.gameState, mode: slot.matchMode ?? .hot_seat, options: slot.options ?? store.matchOptions(for: slot.gameState),
+                     log: slot.log ?? store.activeReplay(for: slot.gameState), exchanging: slot.parked == true ? slot : nil)
+        }
     }
 
     private func openSaved(_ game: GameState, mode: MatchMode, clearsActive: Bool) {
@@ -333,6 +347,7 @@ final class AppModel {
         localMatch?.saveNow()
         localMatch?.stop()
         localMatch = nil
+        undoSwitch = nil
         reloadStoredData()
     }
 
@@ -349,7 +364,7 @@ final class AppModel {
     func saveToNewSlot() -> Bool {
         guard let match = localMatch, let game = match.game else { return false }
         do {
-            savedSlots = try store.upsertSlot(name: slotName(for: game), state: game, mode: match.mode)
+            savedSlots = try store.upsertSlot(name: slotName(for: game), state: game, mode: match.mode, log: match.log, options: match.options)
             return true
         } catch {
             return false
@@ -358,7 +373,7 @@ final class AppModel {
 
     func overwriteSlot(_ slot: SavedSlot) {
         guard let match = localMatch, let game = match.game else { return }
-        savedSlots = (try? store.upsertSlot(id: slot.id, name: slot.name, state: game, mode: match.mode)) ?? savedSlots
+        savedSlots = (try? store.upsertSlot(id: slot.id, name: slot.name, state: game, mode: match.mode, log: match.log, options: match.options)) ?? savedSlots
     }
 
     func renameSlot(_ slot: SavedSlot, name: String) {

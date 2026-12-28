@@ -1,0 +1,30 @@
+.switch-bar, .switch-question {
+  color: white;
+  background: #102935;
+  border: 1px solid #ffffff40;
+  border-radius: 18px;
+  box-shadow: 0 5px 20px #0005;
+}
+.switch-bar {
+  position: fixed;
+  z-index: 1100;
+  top: max(env(safe-area-inset-top), 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 1px 3px 1px 16px;
+  font-size: 14px;
+}
+.switch-question { margin: auto; max-width: min(90vw, 420px); padding: 22px; }
+.switch-question::backdrop { background: #0009; }
+.switch-bar button, .switch-question button {
+  color: #ffe395;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 700;
+  background: transparent;
+  border: 0;
+}
+.switch-question button:last-child:not(:first-of-type) { color: #ffb4a9; }

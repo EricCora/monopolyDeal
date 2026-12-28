@@ -1,3 +1,5 @@
+import { autoSlotName, LOCAL_MATCH_KEY, NO_MATCH_OPTIONS, recoverSwitch, switchGame, type GameTarget, type LocalMatchOptions } from './persistence/gameSwitch';
+import { GameSwitchBar } from './ui/GameSwitchBar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatPropertyColor, getCardDefinition, isEveryColorWild, type GameVariant, type PropertyColor } from './cards/catalog';
 import { propertySets, isCompletePropertySet } from './engine/core';
@@ -96,7 +98,7 @@ import { newlyUnlocked } from './ui/unlockables';
 import { orderRentChoices } from './ui/table/rentChoices';
 import { forcedDealTap, type ForcedDealPick } from './ui/table/rivalSets';
 import { autoSelectPayment, paymentCardValue, paymentSelection } from './ui/paymentSelection';
-import { loadActiveReplay, loadReplays, saveActiveReplay, savePracticeResult, saveReplay, type GameReplayLog } from './persistence/replays';
+import { loadReplays, saveActiveReplay, savePracticeResult, saveReplay, type GameReplayLog } from './persistence/replays';
 import { practiceLabel, type PracticeDecision } from './replay/practice';
 import { fetchMultiplayerReplay } from './network/roomFeatures';
 import { isTurnRoomCode } from './network/roomRouting';
@@ -131,24 +133,6 @@ type Screen = 'home' | 'setup' | 'game' | 'stats' | 'settings' | 'saved_games' |
 const DEFAULT_SPEED_SECONDS = 45;
 /** After a timed-out move, how soon the bot takes any next step of the same turn. */
 const TIMED_OUT_STEP_MS = 1_500;
-const LOCAL_MATCH_KEY = 'monopolyDeal.localMatch.v1';
-
-interface LocalMatchOptions {
-  speed: boolean;
-  speedSeconds?: number;
-  series: { bestOf: 1 | 3; wins: Record<string, number>; gameNumber: number; winnerId?: string } | null;
-}
-
-const NO_MATCH_OPTIONS: LocalMatchOptions = { speed: false, series: null };
-
-function loadLocalMatch(gameCreatedAt: number): LocalMatchOptions {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(LOCAL_MATCH_KEY) ?? 'null') as (LocalMatchOptions & { gameCreatedAt: number }) | null;
-    return parsed?.gameCreatedAt === gameCreatedAt ? { speed: parsed.speed, speedSeconds: parsed.speedSeconds, series: parsed.series } : NO_MATCH_OPTIONS;
-  } catch {
-    return NO_MATCH_OPTIONS;
-  }
-}
 type SavedGamesBackScreen = 'home' | 'game';
 type DevSeedStatus = 'seeded' | 'already-populated' | 'reseeded' | null;
 const DEFAULT_SETUP_RULES = {
@@ -270,13 +254,6 @@ function gameIdentity(game: GameState): string {
   return `${game.createdAt}`;
 }
 
-function autoSlotName(game: GameState): string {
-  const names = game.players.map((player) => player.name);
-  const prefix = names.length > 1 ? `${names[0]} vs ${names.slice(1).join(', ')}` : names[0] ?? 'Saved Game';
-  const trimmed = prefix.length > 54 ? `${prefix.slice(0, 54)}...` : prefix;
-  return `${trimmed} - Turn ${game.turnCount}`;
-}
-
 function sanitizeRuleset(input: SetupViewModel['customRules']): SetupViewModel['customRules'] {
   const winCompleteSets = Number.isFinite(input.winCompleteSets) ? Math.min(5, Math.max(2, Math.round(input.winCompleteSets))) : DEFAULT_SETUP_RULES.winCompleteSets;
   const maxHandAtEndTurn = Number.isFinite(input.maxHandAtEndTurn) ? Math.min(12, Math.max(4, Math.round(input.maxHandAtEndTurn))) : DEFAULT_SETUP_RULES.maxHandAtEndTurn;
@@ -285,6 +262,9 @@ function sanitizeRuleset(input: SetupViewModel['customRules']): SetupViewModel['
 }
 
 function App() {
+  const [switchError, setSwitchError] = useState(() => !recoverSwitch());
+  const [pendingSwitch, setPendingSwitch] = useState<GameTarget | null>(null);
+  const [undoSwitch, setUndoSwitch] = useState<SavedGameSlotV1 | null>(null);
   const [sharedFinalPlay, setSharedFinalPlay] = useState(() => window.location.pathname === FINAL_PLAY_PATH);
   const [finalPlay, setFinalPlay] = useState<FinalPlay | null>(() => (
     window.location.pathname === FINAL_PLAY_PATH ? parseFinalPlay(window.location.hash) : null
@@ -367,10 +347,7 @@ function App() {
 
   useEffect(() => {
     if (!localGame || isGameOver(localGame).done) return;
-    const handle = window.setTimeout(() => {
-      saveActiveGame(localGame, localMatchMode);
-    }, 220);
-    return () => window.clearTimeout(handle);
+    saveActiveGame(localGame, localMatchMode);
   }, [localGame, localMatchMode]);
 
   useEffect(() => {
@@ -1239,14 +1216,32 @@ function App() {
     await joinMultiplayerRoom();
   }, [joinMultiplayerRoom]);
 
-  const openGame = useCallback((nextGame: GameState, match = loadLocalMatch(nextGame.createdAt)) => {
+  const openGame = useCallback((target: GameTarget, discard = false) => {
+    let outcome;
+    try {
+      outcome = switchGame(target, discard);
+    } catch {
+      setSwitchError(true);
+      return;
+    }
+    if (!outcome) {
+      setPendingSwitch(target);
+      return;
+    }
+    const { gameState: nextGame, matchMode, match, log, undo } = outcome;
+    setPendingSwitch(null);
+    setUndoSwitch(undo);
+    setSavedSlots(loadSavedGames().slots);
+    setLocalMatchMode(matchMode);
+    if (target.fresh && nextGame === target.gameState) {
+      setUiPreferences(prev => ({ ...prev, gamePaused: false, pausedGameId: null }));
+      setRecentAchievementUnlocks([]);
+      setNewUnlocks([]);
+      recordGrowthMetric('game_started');
+    }
     finalizedMatchRef.current = null;
-    const isFreshGame = nextGame.history.length === 0;
-    replayLogRef.current = isFreshGame
-      ? { initial: structuredClone(nextGame), actions: [] }
-      : loadActiveReplay(nextGame);
+    replayLogRef.current = log;
     replayMarksRef.current = [];
-    saveActiveReplay(replayLogRef.current);
     setLocalMatch(match);
     setLocalGame(nextGame);
     setPostGameSummary(null);
@@ -1258,7 +1253,10 @@ function App() {
     setSelectedCardId(null);
     setSelectedPaymentCards([]);
     setTurnSnapshots([]);
-  }, []);
+    setForcedDealSelection(null);
+    setRiskyActionConfirmation(null);
+    setTableActionHint(null);
+  }, [recordGrowthMetric]);
 
   const startGameWithPlayers = useCallback((players: PlayerConfig[], options?: { seed?: number; ruleset?: GameConfig['ruleset']; mode?: MatchMode; variant?: GameConfig['variant']; match?: LocalMatchOptions }) => {
     const config: GameConfig = { players, deckVersion: 'v1' };
@@ -1266,13 +1264,8 @@ function App() {
     if (typeof options?.seed === 'number') config.seed = options.seed;
     if (options?.ruleset) config.ruleset = options.ruleset;
     const nextGame = createGame(config);
-    setUiPreferences((prev) => ({ ...prev, gamePaused: false, pausedGameId: null }));
-    setLocalMatchMode(options?.mode ?? 'hot_seat');
-    setRecentAchievementUnlocks([]);
-    setNewUnlocks([]);
-    openGame(nextGame, options?.match ?? NO_MATCH_OPTIONS);
-    recordGrowthMetric('game_started');
-  }, [openGame, recordGrowthMetric]);
+    openGame({ gameState: nextGame, matchMode: options?.mode ?? 'hot_seat', match: options?.match ?? NO_MATCH_OPTIONS, fresh: true });
+  }, [openGame]);
 
   const startNewGame = () => {
     const names = startingSeatNames(setup.playerNames.slice(0, setup.playerCount).map((name, index) => ({
@@ -1297,7 +1290,6 @@ function App() {
   };
 
   const openHotSeatSetup = useCallback(() => {
-    setLocalMatchMode('hot_seat');
     setScreen('setup');
     setError(null);
   }, []);
@@ -1360,7 +1352,7 @@ function App() {
       clearActiveGame();
       return;
     }
-    openGame(saved.gameState);
+    openGame({ ...saved, resume: true });
   };
 
   const loadSavedSlotGame = (slotId: string) => {
@@ -1369,8 +1361,8 @@ function App() {
       setError('Saved slot no longer exists.');
       return;
     }
-    setLocalMatchMode(slot.matchMode ?? 'hot_seat');
     if (isGameOver(slot.gameState).done) {
+      setLocalMatchMode(slot.matchMode ?? 'hot_seat');
       const loadedLifetime = loadLifetimeStats();
       setLifetime(loadedLifetime);
       setLocalGame(slot.gameState);
@@ -1379,14 +1371,14 @@ function App() {
       setError(null);
       return;
     }
-    openGame(slot.gameState);
+    openGame(slot.parked ? { ...slot, exchangeId: slot.id } : slot);
   };
 
   const saveCurrentToNewSlot = () => {
     if (!game || isGameOver(game).done) return;
     try {
       const next = upsertSavedGameSlot({
-        name: autoSlotName(game),
+        name: autoSlotName(game), match: localMatch, log: replayLogRef.current,
         gameState: game,
         matchMode: localMatchMode,
       });
@@ -1410,7 +1402,7 @@ function App() {
     const existing = savedSlots.find((slot) => slot.id === slotId);
     const next = upsertSavedGameSlot({
       id: slotId,
-      name: existing?.name ?? autoSlotName(game),
+      name: existing?.name ?? autoSlotName(game), match: localMatch, log: replayLogRef.current,
       gameState: game,
       matchMode: localMatchMode,
     });
@@ -1483,9 +1475,11 @@ function App() {
       mode: localMatchMode,
       surface: 'local',
     });
-    const nextLifetime = appendMatchRecord(matchRecord);
+    // A checkpoint of a game already counted can be finished again, but never counts twice.
+    const counted = loadMatchHistory().some(record => record.surface === 'local' && record.startedAt === nextState.createdAt);
+    const nextLifetime = counted ? loadLifetimeStats() : appendMatchRecord(matchRecord);
     const previousAchievementState = loadAchievementState();
-    const nextAchievementState = applyMatchToAchievementState(previousAchievementState, matchRecord);
+    const nextAchievementState = counted ? previousAchievementState : applyMatchToAchievementState(previousAchievementState, matchRecord);
     saveAchievementState(nextAchievementState);
     setAchievementState(nextAchievementState);
     setNewUnlocks(newlyUnlocked(previousAchievementState.counters, nextAchievementState.counters));
@@ -1508,7 +1502,7 @@ function App() {
     });
     setRecentAchievementUnlocks(getNewAchievementUnlocks(previousAchievementState, nextAchievementState));
     const challengeForToday = ensureTodayDailyChallenge(loadDailyChallenge());
-    const nextChallenge = applyMatchToDailyChallenge(challengeForToday, matchRecord);
+    const nextChallenge = counted ? challengeForToday : applyMatchToDailyChallenge(challengeForToday, matchRecord);
     saveDailyChallenge(nextChallenge);
     setDailyChallenge(nextChallenge);
     setPostGameSummary(buildPostGameSummary(nextState, nextLifetime));
@@ -1521,7 +1515,7 @@ function App() {
     if (reveal) setWinReveal(reveal);
     else setScreen('game_over');
     clearActiveGame();
-    recordGrowthMetric('game_completed');
+    if (!counted) recordGrowthMetric('game_completed');
   }, [appendMatchRecord, localMatchMode, recordGrowthMetric]);
 
   const runAction = useCallback((action: Action, automated = false) => {
@@ -2146,8 +2140,6 @@ function App() {
   );
 
   const goHome = useCallback(() => {
-    clearActiveGame();
-    setUiPreferences((prev) => ({ ...prev, gamePaused: false, pausedGameId: null }));
     setLocalGame(null);
     setPostGameSummary(null);
     setScreen('home');
@@ -2377,6 +2369,18 @@ function App() {
       tableStyle={uiPreferences.tableStyle}
       cardBack={uiPreferences.cardBack}
     >
+      <GameSwitchBar
+        full={!!pendingSwitch} failed={switchError}
+        onCancel={() => { setPendingSwitch(null); setSwitchError(false); }}
+        onDiscard={() => pendingSwitch && openGame(pendingSwitch, true)}
+        slot={screen === 'game' && !isRetry && !winReveal ? undoSwitch : null}
+        onUndo={() => {
+          if (!undoSwitch) return;
+          openGame({ ...undoSwitch, exchangeId: undoSwitch.id });
+          setUndoSwitch(null);
+        }}
+        onDismiss={() => setUndoSwitch(null)}
+      />
       {finalPlay ? (
         <FinalPlayView
           replay={finalPlay}
