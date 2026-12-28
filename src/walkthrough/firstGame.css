@@ -23,7 +23,7 @@
 }
 
 /* A strip of its own at the top: the table starts underneath. */
-.game-table-screen {
+body .game-table-screen {
   top: var(--first-game-tip-space, 0px);
 }
 
