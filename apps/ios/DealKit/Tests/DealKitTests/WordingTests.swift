@@ -80,7 +80,7 @@ final class WordingTests: XCTestCase {
         var state = game()
         state.winnerId = "p1"
         state.history = events([
-            ("action", "Player 1 played Deal Breaker on Bo."),
+            ("deal_breaker", "Player 1 played Deal Breaker on Bo."),
             ("bank", "Player 1 banked $2."),
             ("counter", "Action resolved after counter chain."),
             ("bank", "Bo banked $1."),
