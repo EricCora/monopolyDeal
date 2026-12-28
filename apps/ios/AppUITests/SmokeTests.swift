@@ -104,6 +104,9 @@ final class GameplayUITests: XCTestCase {
         app.buttons["action.pass"].tap()
         let reveal = app.descendants(matching: .any)["winningPlay.reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 6))
+        // VoiceOver combines the headline with the changing score.
+        let headline = reveal.label.prefix { $0 != "," && !$0.isNewline && !$0.isNumber }
+        XCTAssertEqual(String(headline).trimmingCharacters(in: .whitespaces), "House Bot wins")
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "bot-winning-set"
         shot.lifetime = .keepAlways
