@@ -2614,6 +2614,7 @@ function App() {
           dailyGoal={localDailyGoal}
           forceInputBlocked={Boolean(winReveal)}
           isRetry={isRetry}
+          teaching={firstGameTipsOn}
           practice={practiceOrigin ? {
             label: practiceLabel(practiceOrigin.choice),
             originalWin: practiceOrigin.source.viewerWon === true,

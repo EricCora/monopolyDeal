@@ -31,6 +31,7 @@ struct PromptPanel: View {
     var ui: TableUI
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppModel.self) private var app
     /// What a skipped Accept let happen, shown for a few seconds.
     @State private var skipNotice: String?
     /// The answer already sent, so it is never sent twice, and the one to ask about after all.
@@ -40,9 +41,10 @@ struct PromptPanel: View {
     @State private var skipAsked: String?
     @State private var skipFrom = 0
 
-    /// The response to give without asking. Nil once the table has refused it.
+    /// The response to give without asking. Nil once the table has refused it, and in the
+    /// guided first game, where the player learns from every response.
     private var skip: Action? {
-        guard !session.isReplay, !session.isSpectating, session.isViewersPrompt,
+        guard !app.firstGameTips, !session.isReplay, !session.isSpectating, session.isViewersPrompt,
               let game = session.game, let viewerId = session.viewerId, skipRefused != SkipAccept.key(game) else { return nil }
         return SkipAccept.action(game, viewerId: viewerId, legal: session.legalActions)
     }

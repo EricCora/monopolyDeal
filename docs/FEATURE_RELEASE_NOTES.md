@@ -1,5 +1,17 @@
 # Release Notes
 
+## 2026-12-28: Playtest improvements
+
+- **Your game is kept.** Starting or loading another game moves the unfinished one to a save slot, with Undo. The turn clock stops while you are paused.
+- **See what rivals have.** When you pay, the rival's sets stay on screen and a red mark warns you before you hand over the card that completes one. Forced Deal shows what you take and what you give together. Sly Deal shows your own progress in each color.
+- **Clearer prompts.** They say who blocked what and what you stand to lose. Against bots, Accept is skipped when it is your only move.
+- **The table.** Played cards travel to where they land, six or more colors stay readable, and the table says when you have no plays left. Undo never takes back a bot's move.
+- **Losing.** You see the set that beat you before the results.
+- **Learning.** Rules explain every action card, and new players can start with a guided first game. Finished Table School lessons show a tick on iPhone.
+- **Smaller fixes.** Bigger buttons, a Done button on the landscape game log, plainer log wording, quieter bot moves, and "Tried today" after a missed daily goal.
+
+iOS and the web. See `DECISIONS.md`.
+
 ## 2026-12-08: Clearer tables, room setup and Daily Deal
 
 Landscape hands keep card faces in view; compact tables preserve the win goal and local player label. The live lobby shows readiness and Start Match before optional settings. On web, Daily Deal opens against Daily Rival rather than reusing the last local setup, and keeps its turn target visible.

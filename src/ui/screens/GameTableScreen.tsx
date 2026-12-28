@@ -184,6 +184,8 @@ interface GameTableScreenProps {
   series?: { bestOf: number; wins: Record<string, number>; gameNumber: number; winnerId?: string } | null;
   botSeatIds?: string[];
   isSpectator?: boolean;
+  /** The guided first game: every response is asked, so the player can learn from it. */
+  teaching?: boolean;
   isTurnBased?: boolean;
   spectatorCount?: number;
   finalPlayActions?: import('react').ReactNode;
@@ -534,6 +536,7 @@ export function GameTableScreen({
   series = null,
   botSeatIds = [],
   isSpectator = false,
+  teaching = false,
   isTurnBased = false,
   spectatorCount = 0,
   finalPlayActions,
@@ -1144,7 +1147,7 @@ export function GameTableScreen({
     : null;
 
   const skip = useAutoAccept({
-    game, viewerId: viewer?.id, legalActions, onRun: onRunAction,
+    game, viewerId: teaching ? undefined : viewer?.id, legalActions, onRun: onRunAction,
     enabled: isViewersPrompt && !inputBlocked && !replayBar && !school,
   });
   const drawAction = isViewersPrompt ? legalActions.find((item) => item.action.type === 'draw_cards') : undefined;

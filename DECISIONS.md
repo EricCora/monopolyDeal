@@ -2,6 +2,30 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-28 | Playtest fixes: keep the game, tell the truth, show the table
+
+Three agents played nine games. The [spec](docs/specs/2026-12-27-playtest-ux.md) lists the approved changes. The choices that weren't obvious:
+
+**Starting another game never discards an unfinished one.** A game with a move in it, or a best-of-3 already under way, is parked in a free save slot with its replay log and options, and an Undo bar shows. Ask only when all five slots are full. A parked slot leaves the list when loaded; renaming it or saving over it makes it the player's own. A game already saved exactly as it stands isn't parked twice, and one already counted in history is never counted again. The switch is written as a plan first, so an app closed halfway finishes it on the next launch. If a write failed and the player went on playing, the plan is dropped instead: replaying it would undo their later moves.
+
+**The local turn clock counts only play.** Pause, the opening deal and time away from the table stop it, and what is left survives a relaunch while paused. Each game has its own clock.
+
+**Undo belongs to the person taking the turn.** Automated moves never leave an undo point, on local, Nearby or online tables.
+
+**A loss shows its last set.** It uses the winning reveal without the win sound or confetti, and holds still under reduced motion.
+
+**Prompts say only what is certain.** A counter prompt names a card only when the engine leaves one possible pick; otherwise it lists the candidates, because the response comes before the pick. Only wording on screen changed. Engine events and saved strings stay as they were, so old saves and replays still read. Cancel appears only on the rent target, the one place the engine can take a play back.
+
+**Skipping Accept can't give anything away.** It happens only when Accept is the sole legal move and every other seat is a bot. With another person at the table, a missing pause would reveal that you hold no Just Say No. The guided first game always asks, so a new player learns the response.
+
+**The payment sheet asks the engine whether a card completes a rival's set.** It runs the real transfer on a copy rather than counting colors itself.
+
+**Announce plays, never discards.** Announcements follow the public action and the seat that acted. A few bot moves that arrive bundled in one turn-by-turn update stay unannounced; naming the wrong player is worse.
+
+**Card travel copies the card.** The real card is already in its place, hidden until the copy lands, so input and bots never wait. No face ever flies into a hand that isn't the viewer's.
+
+**One guide explains the action cards.** Both apps read `ActionCardGuide.dataset`. The guided first game is an ordinary practice game plus tips, offered once to someone who has never played.
+
 ## 2026-12-14 | Review the decision, not the ending
 
 Offer **Review Match** only from the original result or history of a complete, compatible local game with one human and bots. No live advice, shared-hand or network games, daily challenges or practice results. Selecting a move returns to the position **before** it. **Try another move** uses the existing isolated practice session. Watching a replay normally does not start a review.
