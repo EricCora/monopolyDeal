@@ -2,6 +2,26 @@ import DealEngine
 import DealStats
 import SwiftUI
 
+/// Sized to its content. At accessibility sizes it may use all the room there is and scroll inside.
+private struct PanelHeight: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var limit: CGFloat
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            content.frame(maxHeight: max(0, limit))
+        } else {
+            content.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+extension TableSession {
+    fileprivate func progressCaption(cardId: String, colors: [PropertyColor], excluding: String? = nil) -> String {
+        viewer.map { RivalSets.progressCaption($0, variant, cardId: cardId, colors: colors, excluding: excluding) } ?? ""
+    }
+}
+
 /// The floating panel for anything that interrupts normal play: paying, responding,
 /// and choosing targets. Every case is built from the legal action list, and the last
 /// case lists them plainly, so a player can never be stuck without a button.
@@ -9,6 +29,14 @@ struct PromptPanel: View {
     var session: any TableSession
     var actions: TableActions
     var ui: TableUI
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var isPropertyPick: Bool {
+        switch session.game?.pending {
+        case .slyDeal, .forcedDeal: true
+        default: false
+        }
+    }
 
     var body: some View {
         Group {
@@ -22,7 +50,8 @@ struct PromptPanel: View {
                         Spacer(minLength: 0)
                         PaymentPanel(session: session, actions: actions, ui: ui, request: request, compact: compact)
                             .padding(compact ? 10 : 14)
-                            .frame(maxWidth: 620, maxHeight: max(0, min(proxy.size.height - 12, compact ? 290 : 390)))
+                            .frame(maxWidth: 620)
+                            .modifier(PanelHeight(limit: proxy.size.height - 12))
                             .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.50))
                             .padding(.horizontal, 10)
                             .padding(.bottom, 6)
@@ -31,13 +60,30 @@ struct PromptPanel: View {
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if session.isViewersPrompt, !session.isPaused, let content = panelContent {
-                VStack(spacing: 10) { content }
-                    .padding(14)
-                    .frame(maxWidth: 620)
-                    .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.42))
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 6)
+                if typeSize.isAccessibilitySize, isPropertyPick {
+                    // Large text makes the two card rows taller than a phone, so they scroll.
+                    GeometryReader { proxy in
+                        VStack {
+                            Spacer(minLength: 0)
+                            ScrollView { VStack(spacing: 10) { content }.padding(14) }
+                                .scrollBounceBehavior(.basedOnSize)
+                                .frame(maxWidth: 620, maxHeight: proxy.size.height - 12)
+                                .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.50))
+                                .padding(.horizontal, 10)
+                                .padding(.bottom, 6)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    VStack(spacing: 10) { content }
+                        .padding(14)
+                        .frame(maxWidth: 620)
+                        .glassPanel(cornerRadius: 26, tint: Color.black.opacity(0.42))
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 6)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .animation(.snappy(duration: 0.32), value: session.prompt)
@@ -56,7 +102,10 @@ struct PromptPanel: View {
                 actions: actions,
                 title: "Sly Deal",
                 subtitle: "Take a property from \(session.playerName(request.targetPlayerId)).",
-                groups: grouped { $0.type == .sly_deal_pick ? $0.cardId : nil }
+                groups: grouped { $0.type == .sly_deal_pick ? $0.cardId : nil },
+                caption: { cardId, legal in
+                    session.progressCaption(cardId: cardId, colors: legal.compactMap(\.action.destinationColor))
+                }
             ))
         case .forcedDeal(let request):
             return AnyView(ForcedDealPanel(session: session, actions: actions, ui: ui, request: request))
@@ -198,92 +247,30 @@ private struct PaymentPanel: View {
         return ("Exact", Palette.success)
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var completing: Set<String> {
+        session.game.map { RivalSets.completingCards($0, payable: payable, selected: selected) } ?? []
+    }
+
+    private var rival: PlayerState? { session.game?.players.first { $0.id == request.sourcePlayerId } }
+
+    private var warning: String? {
+        session.game.flatMap { RivalSets.warning(RivalSets.setsCompleted($0, paying: selected)) }
+    }
+
+    /// The header, their sets and the Pay button stay put. Only large text makes the middle scroll.
     var body: some View {
-        let groups = payableGroups
-        let hasBoth = !groups.bank.isEmpty && !groups.properties.isEmpty
+        let marked = completing
         VStack(spacing: compact ? 5 : 10) {
-            PanelHeader(title: "Pay \(session.playerName(request.sourcePlayerId)) $\(request.amount)", subtitle: displayText(reasonText))
-            if let breakdown = request.rentCharge?.breakdown { RentModifierLine(breakdown: breakdown) }
-
-            if payable.isEmpty {
-                Text("You have nothing to pay with.")
-                    .font(.subheadline)
-                    .foregroundStyle(SoftWhite(0.8))
-                    .padding(.vertical, 8)
+            header
+            if let rival { RivalStrip(player: rival, variant: session.variant) }
+            if typeSize.isAccessibilitySize {
+                ScrollView { VStack(spacing: 6) { choices(marked); totals } }
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        if !groups.bank.isEmpty {
-                            cardGroup(title: hasBoth ? "Bank" : nil, items: groups.bank)
-                        }
-                        if hasBoth {
-                            Divider()
-                                .overlay(.white.opacity(0.22))
-                                .frame(height: compact ? 58 : 84)
-                                .padding(.horizontal, 2)
-                        }
-                        if !groups.properties.isEmpty {
-                            cardGroup(title: hasBoth ? "Properties" : nil, items: groups.properties)
-                        }
-                    }
-                    .padding(.top, compact ? 4 : 8)
-                    .padding(.horizontal, 2)
-                }
-                .frame(maxHeight: compact ? 94 : 145)
+                choices(marked)
+                totals
             }
-
-            if let error = session.errorMessage {
-                Text(error)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(hex: 0xFF9A9E))
-                    .lineLimit(2)
-                    .accessibilityIdentifier("payment.error")
-            }
-
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text("Selected")
-                            .font(.footnote.weight(.semibold))
-                        Text("$\(value(selected))")
-                            .font(.title3.weight(.black))
-                            .foregroundStyle(value(selected) >= request.amount ? Palette.success : Palette.gold)
-                            .contentTransition(.numericText())
-                        Text("of $\(request.amount)")
-                            .font(.footnote.weight(.semibold))
-                    }
-                    if let badge = deltaBadge {
-                        Text(badge.text)
-                            .font(.caption2.weight(.heavy))
-                            .foregroundStyle(badge.color)
-                    }
-                }
-                Spacer()
-                if !shortfall && !selected.isEmpty {
-                    Button("Clear") {
-                        withAnimation(.snappy) {
-                            ui.paymentCards = []
-                        }
-                    }
-                    .font(.footnote.weight(.bold))
-                    .buttonStyle(.glass)
-                    .accessibilityIdentifier("payment.clear")
-                }
-                if !shortfall {
-                    Button("Auto-Select") {
-                        if let game = session.game {
-                            withAnimation(.snappy) {
-                                ui.paymentCards = PaymentSelection.automatic(game)
-                            }
-                        }
-                    }
-                    .font(.footnote.weight(.bold))
-                    .buttonStyle(.glass)
-                    .accessibilityIdentifier("payment.auto")
-                }
-            }
-            .foregroundStyle(.white)
-
             Button {
                 let sorted = selected.sorted(by: paymentOrder)
                 actions.perform(Action(.pay_request, playerId: request.targetPlayerId).setting(cards: sorted))
@@ -296,7 +283,130 @@ private struct PaymentPanel: View {
         }
     }
 
-    private func cardGroup(title: String?, items: [PayableItem]) -> some View {
+    @ViewBuilder
+    private var header: some View {
+        let title = "Pay \(session.playerName(request.sourcePlayerId)) $\(request.amount)"
+        if compact && !typeSize.isAccessibilitySize {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.headline.weight(.heavy))
+                    .foregroundStyle(.white)
+                Text(displayText(reasonText))
+                    .font(.footnote)
+                    .foregroundStyle(SoftWhite(0.78))
+                    .lineLimit(2)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            PanelHeader(title: title, subtitle: displayText(reasonText))
+        }
+    }
+
+    @ViewBuilder
+    private func choices(_ marked: Set<String>) -> some View {
+        let groups = payableGroups
+        let hasBoth = !groups.bank.isEmpty && !groups.properties.isEmpty
+        if let breakdown = request.rentCharge?.breakdown { RentModifierLine(breakdown: breakdown) }
+
+        if payable.isEmpty {
+            Text("You have nothing to pay with.")
+                .font(.subheadline)
+                .foregroundStyle(SoftWhite(0.8))
+                .padding(.vertical, 8)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    if !groups.bank.isEmpty {
+                        cardGroup(title: hasBoth ? "Bank" : nil, items: groups.bank, marked: marked)
+                    }
+                    if hasBoth {
+                        Divider()
+                            .overlay(.white.opacity(0.22))
+                            .frame(height: compact ? 58 : 84)
+                            .padding(.horizontal, 2)
+                    }
+                    if !groups.properties.isEmpty {
+                        cardGroup(title: hasBoth ? "Properties" : nil, items: groups.properties, marked: marked)
+                    }
+                }
+                .padding(.top, compact ? 4 : 8)
+                .padding(.horizontal, 6)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("payment.cards")
+        }
+
+        if let warning {
+            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Color(hex: 0xFF9A9E))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(warning)
+                .accessibilityIdentifier("payment.warning")
+        }
+
+        if let error = session.errorMessage {
+            Text(error)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color(hex: 0xFF9A9E))
+                .lineLimit(2)
+                .accessibilityIdentifier("payment.error")
+        }
+    }
+
+    private var totals: some View {
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text("Selected")
+                        .font(.footnote.weight(.semibold))
+                    Text("$\(value(selected))")
+                        .font(.title3.weight(.black))
+                        .foregroundStyle(value(selected) >= request.amount ? Palette.success : Palette.gold)
+                        .contentTransition(.numericText())
+                    Text("of $\(request.amount)")
+                        .font(.footnote.weight(.semibold))
+                }
+                if let badge = deltaBadge {
+                    Text(badge.text)
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(badge.color)
+                }
+            }
+            Spacer()
+            if !shortfall && !selected.isEmpty {
+                Button {
+                    withAnimation(.snappy) {
+                        ui.paymentCards = []
+                    }
+                } label: {
+                    Text("Clear").frame(minHeight: 30)
+                }
+                .font(.footnote.weight(.bold))
+                .buttonStyle(.glass)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("payment.clear")
+            }
+            if !shortfall {
+                Button {
+                    if let game = session.game {
+                        withAnimation(.snappy) {
+                            ui.paymentCards = PaymentSelection.automatic(game)
+                        }
+                    }
+                } label: {
+                    Text("Auto-Select").frame(minHeight: 30)
+                }
+                .font(.footnote.weight(.bold))
+                .buttonStyle(.glass)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("payment.auto")
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func cardGroup(title: String?, items: [PayableItem], marked: Set<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let title {
                 Text(title.uppercased())
@@ -336,6 +446,16 @@ private struct PaymentPanel: View {
                                         .padding(4)
                                 }
                             }
+                            .overlay(alignment: .bottomTrailing) {
+                                if marked.contains(item.cardId) {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .font(.system(size: 11, weight: .black))
+                                        .foregroundStyle(.white)
+                                        .padding(3)
+                                        .background(Circle().fill(Palette.danger))
+                                        .padding(2)
+                                }
+                            }
                             .overlay(alignment: .topTrailing) {
                                 if isSelected {
                                     Image(systemName: "checkmark.circle.fill")
@@ -349,16 +469,22 @@ private struct PaymentPanel: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("payment.card.\(item.index)")
-                    .accessibilityLabel(cardAccessibilityLabel(item.cardId, inCompleteSet: item.inCompleteSet))
+                    .accessibilityLabel(cardAccessibilityLabel(item.cardId, inCompleteSet: item.inCompleteSet, completesTheirs: marked.contains(item.cardId)))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
     }
 
-    private func cardAccessibilityLabel(_ cardId: String, inCompleteSet: Bool) -> String {
-        let name = Catalog.card(cardId, session.variant).name
-        return inCompleteSet ? "\(name), breaks complete set" : name
+    private func cardAccessibilityLabel(_ cardId: String, inCompleteSet: Bool, completesTheirs: Bool) -> String {
+        var label = Catalog.card(cardId, session.variant).name
+        if inCompleteSet { label += ", breaks complete set" }
+        if completesTheirs, let game = session.game {
+            // Name the sets this card is part of finishing, with whatever is already picked.
+            let colors = RivalSets.setsCompleted(game, paying: selected.filter { $0 != cardId } + [cardId])
+            label += ", would complete their \(colors.map(\.label).joined(separator: " and ")) set"
+        }
+        return label
     }
 
     private func paymentOrder(_ left: String, _ right: String) -> Bool {
@@ -382,6 +508,49 @@ extension Action {
         var copy = self
         copy.cards = cards
         return copy
+    }
+}
+
+/// Their sets, so a payment is chosen with them in view. Nothing here is tappable.
+private struct RivalStrip: View {
+    var player: PlayerState
+    var variant: GameVariant
+
+    var body: some View {
+        let lanes = BoardLane.lanes(for: player, variant: variant)
+        HStack(spacing: 4) {
+            if lanes.isEmpty {
+                Text("\(player.name) has no sets yet.")
+                    .font(.caption)
+                    .foregroundStyle(SoftWhite(0.7))
+            }
+            ForEach(lanes) { lane in
+                let have = lane.entries.filter { [.property, .wild].contains(Catalog.card($0.cardId, variant).kind) }.count
+                VStack(spacing: 1) {
+                    Capsule().fill(lane.color.tint).frame(height: 4)
+                    Text(lane.color.label)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text("\(min(have, lane.color.setSize))/\(lane.color.setSize)\(lane.isComplete ? " ✓" : "")")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(lane.isComplete ? Palette.gold : .white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 3)
+                .frame(maxWidth: 74)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.white.opacity(0.08)))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(lane.color.label), \(min(have, lane.color.setSize)) of \(lane.color.setSize)\(lane.isComplete ? ", complete" : "")")
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Their sets")
+        .accessibilityIdentifier("rival.strip")
     }
 }
 
@@ -532,6 +701,7 @@ private struct CardPickPanel: View {
     var title: String
     var subtitle: String
     var groups: [(cardId: String, legal: [LegalAction])]
+    var caption: ((String, [LegalAction]) -> String)? = nil
 
     var body: some View {
         VStack(spacing: 10) {
@@ -539,11 +709,16 @@ private struct CardPickPanel: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Array(groups.enumerated()), id: \.element.cardId) { index, group in
+                        let note = caption?(group.cardId, group.legal)
                         Button {
                             pick(group.cardId, group.legal)
                         } label: {
-                            CardView(cardId: group.cardId, variant: session.variant, width: 88, assignedColor: session.assignedColor(of: group.cardId))
+                            VStack(spacing: 3) {
+                                CardView(cardId: group.cardId, variant: session.variant, width: 88, assignedColor: session.assignedColor(of: group.cardId))
+                                if let note { ProgressCaption(text: note) }
+                            }
                         }
+                        .accessibilityLabel([Catalog.card(group.cardId, session.variant).name, note].compactMap { $0 }.joined(separator: ", "))
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("prompt.\(index)")
                     }
@@ -571,6 +746,20 @@ private struct CardPickPanel: View {
     }
 }
 
+private struct ProgressCaption: View {
+    var text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(SoftWhite(0.82))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+}
+
+/// Both sides are on screen from the start and can be picked in either order.
+/// The second pick performs the swap.
 private struct ForcedDealPanel: View {
     var session: any TableSession
     var actions: TableActions
@@ -579,84 +768,95 @@ private struct ForcedDealPanel: View {
 
     private var picks: [LegalAction] { session.legalActions.filter { $0.action.type == .forced_deal_pick } }
 
-    private var ownCards: [(id: String, color: PropertyColor)] {
+    private func cards(_ id: (Action) -> String?, _ color: (Action) -> PropertyColor?) -> [(id: String, color: PropertyColor)] {
         var seen = Set<String>()
         return picks.compactMap { legal in
-            guard let id = legal.action.giveCardId, let color = legal.action.giveColor, seen.insert(id).inserted else { return nil }
-            return (id, color)
+            guard let card = id(legal.action), let color = color(legal.action), seen.insert(card).inserted else { return nil }
+            return (card, color)
         }
     }
 
-    private var theirCards: [(id: String, color: PropertyColor)] {
-        guard let give = ui.forcedDealGive else { return [] }
-        var seen = Set<String>()
-        return picks.compactMap { legal in
-            guard legal.action.giveCardId == give.cardId,
-                  let id = legal.action.takeCardId, let color = legal.action.takeColor,
-                  seen.insert(id).inserted else { return nil }
-            return (id, color)
+    private var hint: String {
+        switch ui.forcedDealPick?.isGive {
+        case nil: "Pick one of each, in either order."
+        case true?: "Now pick what you take."
+        case false?: "Now pick what you give."
         }
     }
 
     var body: some View {
         VStack(spacing: 8) {
-            PanelHeader(title: "Forced Deal", subtitle: ui.forcedDealGive == nil
-                ? "First, choose the property you'll give up."
-                : "Now choose what to take from \(session.playerName(request.targetPlayerId)).")
-            SectionTitle(text: "You give")
-            row(ownCards, prefix: "give", selected: ui.forcedDealGive?.cardId) { card in
-                actions.tapFeedback()
-                withAnimation(.snappy(duration: 0.2)) {
-                    ui.forcedDealGive = ui.forcedDealGive?.cardId == card.id ? nil : Engine.MovableCard(color: card.color, cardId: card.id, setId: nil)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Forced Deal")
+                    .font(.headline.weight(.heavy))
+                    .foregroundStyle(.white)
+                Text(hint)
+                    .font(.footnote)
+                    .foregroundStyle(SoftWhite(0.78))
             }
-            if ui.forcedDealGive != nil {
-                SectionTitle(text: "You take")
-                row(theirCards, prefix: "take", selected: nil) { card in
-                    take(card)
-                }
-            }
+            .accessibilityElement(children: .combine)
+            SectionTitle(text: "You take").accessibilityLabel("You take")
+            row(cards(\.takeCardId, \.takeColor), isGive: false)
+            SectionTitle(text: "You give").accessibilityLabel("You give")
+            row(cards(\.giveCardId, \.giveColor), isGive: true)
         }
     }
 
-    private func take(_ card: (id: String, color: PropertyColor)) {
-        guard let give = ui.forcedDealGive else { return }
-        let matches = picks.filter { $0.action.giveCardId == give.cardId && $0.action.takeCardId == card.id }
-        if matches.count == 1 {
-            actions.perform(matches[0].action)
-        } else if !matches.isEmpty {
+    private func note(_ cardId: String) -> String {
+        // Your progress once the swap is done, so the card you hand over doesn't count.
+        let colors = picks.filter { $0.action.takeCardId == cardId }.compactMap(\.action.destinationColor)
+        let giving = ui.forcedDealPick.flatMap { $0.isGive ? $0.cardId : nil }
+        return session.progressCaption(cardId: cardId, colors: colors, excluding: giving)
+    }
+
+    private func tap(_ cardId: String, isGive: Bool) {
+        actions.tapFeedback()
+        let result = RivalSets.forcedDealTap(ui.forcedDealPick, ForcedDealPick(isGive: isGive, cardId: cardId), picks: picks)
+        withAnimation(.snappy(duration: 0.2)) { ui.forcedDealPick = result.selection }
+        if result.matches.count == 1 {
+            actions.perform(result.matches[0].action)
+        } else if let first = result.matches.first, let takeId = first.action.takeCardId {
             ui.chooser = ChooserContent(
-                cardId: card.id,
-                title: Catalog.card(card.id, session.variant).name,
+                cardId: takeId,
+                title: Catalog.card(takeId, session.variant).name,
                 note: nil,
-                options: matches.enumerated().map { index, item in
+                options: result.matches.enumerated().map { index, item in
                     CardOption(id: index, label: item.action.destinationColor.map { "Put in \($0.label)" } ?? item.label, detail: nil, legal: item)
                 }
             )
         }
     }
 
-    private func row(_ cards: [(id: String, color: PropertyColor)], prefix: String, selected: String?, onTap: @escaping ((id: String, color: PropertyColor)) -> Void) -> some View {
+    private func row(_ cards: [(id: String, color: PropertyColor)], isGive: Bool) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                    let selected = ui.forcedDealPick == ForcedDealPick(isGive: isGive, cardId: card.id)
+                    let caption = isGive ? nil : note(card.id)
                     Button {
-                        onTap(card)
+                        tap(card.id, isGive: isGive)
                     } label: {
-                        CardView(cardId: card.id, variant: session.variant, width: 70, assignedColor: card.color)
-                            .overlay {
-                                if selected == card.id {
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .strokeBorder(Palette.gold, lineWidth: 3)
+                        VStack(spacing: 3) {
+                            CardView(cardId: card.id, variant: session.variant, width: 66, assignedColor: card.color)
+                                .overlay {
+                                    if selected {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(Palette.gold, lineWidth: 3)
+                                    }
                                 }
-                            }
+                            if let caption { ProgressCaption(text: caption) }
+                        }
+                        .frame(minWidth: isGive ? 66 : 86)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("forced.\(prefix).\(index)")
+                    .accessibilityLabel([Catalog.card(card.id, session.variant).name, caption].compactMap { $0 }.joined(separator: ", "))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("forced.\(isGive ? "give" : "take").\(index)")
                 }
             }
             .padding(.horizontal, 2)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

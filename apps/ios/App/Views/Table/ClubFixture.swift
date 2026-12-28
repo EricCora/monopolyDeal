@@ -131,7 +131,65 @@ enum ClubFixture {
         return (game, GameLog(initial: game))
     }
 
+    // Five seats, a rival with eight set groups and a hand of eleven payable cards.
+    private static var chooserCase: String? { UserDefaults.standard.string(forKey: "chooserCase") }
+
+    /// The room a smaller iPhone gives the table, so its layout can be checked on a larger one.
+    static var phoneContent: CGSize? {
+        let parts = (UserDefaults.standard.string(forKey: "phoneContent") ?? "").split(separator: "x").compactMap { Int($0) }
+        return enabled && parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
+    }
+
+    private static func chooser(_ name: String) -> (GameState, GameLog) {
+        let names = ["You", "Sterling", "Brooklyn", "Ada", "Jordan"]
+        let seats = names.enumerated().map { index, name in
+            PlayerConfig(id: "p\(index + 1)", name: name, controller: index == 0 ? .human : .bot)
+        }
+        var game = Engine.createGame(GameConfig(players: seats, seed: 11))
+        game.turnCount = 5
+        game.turn = .actionWindow
+        var pool = game.players.flatMap(\.hand) + game.drawPile
+        func take(_ id: String) -> String { pool.remove(at: pool.firstIndex(of: id)!) }
+        func put(_ index: Int, _ color: PropertyColor, _ ids: [String]) {
+            game.players[index].properties[color] = ids.map { PropertyCardPlacement(cardId: take($0), assignedColor: color) }
+        }
+        let attacker = name == "payment" ? 1 : 0
+        let card = take(name == "payment" ? "debt_collector#1" : name == "forced" ? "forced_deal#1" : "sly_deal#1")
+        put(0, .railroad, ["railroad_1#4"])
+        put(0, .brown, ["brown_1#2"])
+        put(0, .pink, ["pink_1#2"])
+        put(0, .red, ["red_1#2"])
+        put(0, .utility, ["utility_1#1"])
+        game.players[0].bank = ["money_1#1", "money_1#2", "money_1#3", "money_2#1", "money_2#2", "money_3#1"].map(take)
+        for (color, id) in [(PropertyColor.brown, "brown_1#1"), (.light_blue, "light_blue_1#1"), (.pink, "pink_1#1"), (.orange, "orange_1#1"),
+                            (.red, "red_1#1"), (.yellow, "yellow_1#1"), (.green, "green_1#1")] {
+            put(1, color, [id])
+        }
+        put(1, .railroad, ["railroad_1#1", "railroad_1#2", "railroad_1#3"])
+        // Just Say No stays out of every hand, so the action goes straight to the choice.
+        for index in 0..<seats.count {
+            game.players[index].hand = (0..<3).map { _ in pool.remove(at: pool.firstIndex(where: { !$0.hasPrefix("just_say_no#") })!) }
+        }
+        game.players[attacker].hand.append(card)
+        game.currentPlayerIndex = attacker
+        game.drawPile = pool
+        func apply(_ action: Action) {
+            let result = Engine.applyPresentedAction(game, action)
+            precondition(result.error == nil, "Chooser fixture: rejected move in \(name)")
+            game = result.state
+        }
+        var play = Action(.play_action, playerId: "p\(attacker + 1)")
+        play.cardId = card
+        play.targetPlayerId = attacker == 0 ? "p2" : "p1"
+        apply(play)
+        var accept = Action(.counter_response, playerId: play.targetPlayerId!)
+        accept.useJustSayNo = false
+        apply(accept)
+        return (game, GameLog(initial: game))
+    }
+
     static func replay() -> (GameState, GameLog) {
+        if let name = chooserCase { return chooser(name) }
         if let name = spotlightCase { return spotlightScenario(name) }
         if let name = counterCase { return counterWindow(name) }
         if let seats = slySeats { return slyDeal(players: seats) }

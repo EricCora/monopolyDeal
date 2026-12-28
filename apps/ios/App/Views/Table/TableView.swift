@@ -81,6 +81,7 @@ struct TableView: View {
 
     var body: some View {
         presentedTable
+            .modifier(SmallPhoneRoom())
             .onChange(of: viewerCompleteSets) { old, new in
                 if !ReleaseExperience.cardFeedback { celebrateIfNeeded(old: old, new: new) }
             }
@@ -268,7 +269,7 @@ struct TableView: View {
         ui.selectedCardId = nil
         ui.coach = nil
         if case .payment = session.game?.pending {} else { ui.paymentCards = [] }
-        if case .forcedDeal = session.game?.pending {} else { ui.forcedDealGive = nil }
+        if case .forcedDeal = session.game?.pending {} else { ui.forcedDealPick = nil }
     }
 
     // MARK: Layouts
@@ -764,6 +765,8 @@ struct TableView: View {
         case .debt:
             return "Repay your debt: tap a card from your hand."
         default:
+            // The panel takes either card first, so the engine's "yours, then theirs" would mislead.
+            if case .forcedDeal(let request) = game.pending { return "Swap properties with \(session.playerName(request.targetPlayerId))" }
             // Engine prompts start with the player's name, which reads oddly on your own screen.
             let name = "\(session.playerName(prompt.playerId)): "
             let text = prompt.text.hasPrefix(name) ? String(prompt.text.dropFirst(name.count)) : prompt.text
@@ -1243,5 +1246,20 @@ extension TableView {
         }
         GodMode.toggled(godMode)
         ui.godModeCue = (godMode, (ui.godModeCue?.token ?? 0) + 1)
+    }
+}
+
+/// Simulator checks can give the table the room of a smaller iPhone.
+private struct SmallPhoneRoom: ViewModifier {
+    func body(content: Content) -> some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if let size = ClubFixture.phoneContent {
+            content.frame(maxWidth: size.width, maxHeight: size.height)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

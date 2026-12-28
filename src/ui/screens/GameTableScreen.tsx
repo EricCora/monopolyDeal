@@ -1115,6 +1115,11 @@ export function GameTableScreen({
     if (landscape && prompt.kind === 'response') {
       return game.pending?.kind === 'counter' && game.pending.payload.sourcePlayerId === viewerId ? 'Answer the block' : 'Respond to the attack';
     }
+    // The panel takes either card first, so the engine's "yours, then theirs" would mislead.
+    if (prompt.kind === 'selection' && game.pending?.kind === 'forced_deal') {
+      const targetId = game.pending.payload.targetPlayerId;
+      return `Swap properties with ${game.players.find((player) => player.id === targetId)?.name ?? 'Player'}`;
+    }
     // Engine prompts start with the player's name, which reads oddly on your own screen.
     const prefix = `${shieldPlayerName}: `;
     const text = prompt.text.startsWith(prefix) ? prompt.text.slice(prefix.length) : prompt.text;
