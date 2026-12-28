@@ -133,7 +133,6 @@ struct PromptPanel: View {
         }
         .animation(.snappy(duration: 0.32), value: session.prompt)
 
-
         // Its own layer, so it stays up after the response it reports has gone through.
         if let skipNotice {
             VStack {
