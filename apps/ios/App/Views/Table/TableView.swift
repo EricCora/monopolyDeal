@@ -1027,7 +1027,7 @@ struct TableView: View {
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
                         .task(id: cue.id) {
-                            do { try await Task.sleep(for: .milliseconds(cue.kind == .transfer ? 1550 : 1250)) }
+                            do { try await Task.sleep(for: cue.hold) }
                             catch { return }
                             guard cardFeedback?.id == cue.id else { return }
                             withAnimation(cardsAnimate ? .easeOut(duration: 0.12) : nil) { cardFeedback = nil }

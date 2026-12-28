@@ -12,6 +12,15 @@ struct CardFeedbackCue: Identifiable {
     var ownerId: PlayerId?
     var color: PropertyColor?
 
+    /// How long the badge stays.
+    var hold: Duration {
+        #if DEBUG && targetEnvironment(simulator)
+        // The set-complete test table keeps it up long enough to be measured on a busy Mac.
+        if ClubFixture.enabled && TableLaneFixture.name == "complete" { return .seconds(6) }
+        #endif
+        return .milliseconds(kind == .transfer ? 1550 : 1250)
+    }
+
     struct Stamp: Equatable {
         var createdAt: Double
         var updatedAt: Double
