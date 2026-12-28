@@ -276,8 +276,6 @@ struct HandFan: View {
         let isFocused = focusedCard == cardId
         CardView(cardId: cardId, variant: session.variant, width: cardWidth)
             .matchedGeometryEffect(id: cardId, in: space)
-            // Waits, out of sight, for the travelling copy (an Undo brings it back).
-            .opacity(travel?.hides(cardId, in: session.game) == true ? 0.001 : 1)
             .shadow(color: .black.opacity(isFocused ? 0.55 : 0.35), radius: isFocused ? 16 : (selected ? 9 : 4), y: isFocused ? 10 : (selected ? 6 : 2))
             .overlay {
                 if playable {
@@ -303,6 +301,8 @@ struct HandFan: View {
                         .strokeBorder(Palette.gold, lineWidth: 3)
                 }
             }
+            // Waits, out of sight with its outlines, for the travelling copy (an Undo).
+            .opacity(travel?.hides(cardId, in: session.game) == true ? 0.001 : 1)
             .travelSpot("card:\(cardId)", in: travel)
             .zIndex(isFocused ? 200 : (isDragging || selected ? 100 : Double(index)))
             .transition(.asymmetric(
