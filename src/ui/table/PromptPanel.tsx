@@ -1,4 +1,4 @@
-import { getCardDefinition, formatPropertyColor, type GameVariant, type PropertyColor } from '../../cards/catalog';
+import { getCardDefinition, formatPropertyColor, PROPERTY_SET_SIZES, type GameVariant, type PropertyColor } from '../../cards/catalog';
 import { isCompletePropertySet, propertySets } from '../../engine/core';
 import type { Action, CounterRequest, GameState, LegalAction, PaymentRequest, PlayerState, TurnPrompt } from '../../engine/types';
 import { ActionLabelText } from '../components/ActionLabelText';
@@ -7,6 +7,7 @@ import { Icon } from '../components/icons';
 import { boardLanes, PROPERTY_COLORS } from './boardModel';
 import { bankByValueDescending } from './paymentOrder';
 import { counterCopy } from './promptCopy';
+import { completingCards, progressCaption, setsCompleted, setsWarning } from './rivalSets';
 
 export interface PanelChoice {
   id: string;
@@ -63,6 +64,32 @@ function PanelHeader({ title, subtitle }: { title: string; subtitle?: string }) 
   );
 }
 
+/** Their sets, so a payment is chosen with them in view. Nothing here is a button. */
+function RivalStrip({ player, variant }: { player: PlayerState; variant: GameVariant }) {
+  const lanes = boardLanes(player, variant);
+  return (
+    <div className="rival-strip" role="group" aria-label="Their sets">
+      {lanes.length === 0 ? <span className="rival-strip-empty">{player.name} has no sets yet.</span> : null}
+      {lanes.map((lane) => {
+        const need = PROPERTY_SET_SIZES[lane.color];
+        const have = Math.min(need, lane.entries.filter(({ cardId }) => ['property', 'wild'].includes(getCardDefinition(cardId, variant).kind)).length);
+        return (
+          <span
+            key={`${lane.color}-${lane.setId}`}
+            className={`rival-set ${lane.isComplete ? 'is-complete' : ''}`}
+            style={{ borderTopColor: `var(--card-color-${lane.color.replace('_', '-')})` }}
+            role="img"
+            aria-label={`${formatPropertyColor(lane.color)}, ${have} of ${need}${lane.isComplete ? ', complete' : ''}`}
+          >
+            <span className="rival-set-name">{formatPropertyColor(lane.color)}</span>
+            <strong>{`${have}/${need}${lane.isComplete ? ' ✓' : ''}`}</strong>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; variant: GameVariant }) {
   const { game, viewer, request, variant, selectedPaymentCards, selectedPaymentTotal, totalPayableValue, paymentCanSubmit, disabled } = props;
   const isPayable = (cardId: string) => {
@@ -96,23 +123,33 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
     : isShortfall && totalPayableValue === 0 ? `Pay ${payableCount} card${payableCount === 1 ? '' : 's'}`
       : `Pay $${selectedPaymentTotal}`;
 
+  const rival = game.players.find((player) => player.id === request.sourcePlayerId);
+  // A shortfall sends every payable card, whether or not it was tapped.
+  const payableIds = [...payableBank, ...payableProperties.map((entry) => entry.cardId)];
+  const chosen = isShortfall ? payableIds : selectedPaymentCards.filter((cardId) => payableIds.includes(cardId));
+  const marked = completingCards(game, payableIds, chosen);
+  const warning = setsWarning(setsCompleted(game, chosen));
+
   const renderPayableButton = (cardId: string, inCompleteSet = false) => {
     const selected = selectedPaymentCards.includes(cardId);
     const card = getCardDefinition(cardId, variant);
     const baseLabel = card.kind === 'money' ? `$${card.moneyValue ?? card.value}` : card.name;
+    const completes = marked.has(cardId)
+      ? setsCompleted(game, [...chosen.filter((id) => id !== cardId), cardId]).map(formatPropertyColor).join(' and ') : '';
     return (
       <button
         key={cardId}
         type="button"
         className={`panel-card-button ${selected ? 'is-selected' : ''} ${inCompleteSet ? 'is-complete-set-card' : ''}`}
         aria-pressed={selected}
-        aria-label={`Pay with ${baseLabel}${isShortfall ? ' (required)' : ''}${inCompleteSet ? ' (breaks complete set)' : ''}`}
+        aria-label={`Pay with ${baseLabel}${isShortfall ? ' (required)' : ''}${inCompleteSet ? ' (breaks complete set)' : ''}${completes ? `, would complete their ${completes} set` : ''}`}
         onClick={() => props.onPaymentCardToggle(cardId)}
         disabled={disabled || isShortfall}
       >
         <CardView cardId={cardId} width={78} gameVariant={variant} assignedColor={assignedColorOf(game, cardId)} decorative />
         {inCompleteSet ? <span className="panel-card-set-badge" aria-hidden="true">Set</span> : null}
         {selected ? <span className="panel-card-check"><Icon name="check" /></span> : null}
+        {completes ? <span className="panel-card-warning" aria-hidden="true">!</span> : null}
       </button>
     );
   };
@@ -126,6 +163,7 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
             ? `${request.reason}. These ${payableCount} $0 card${payableCount === 1 ? '' : 's'} still go toward the payment.`
             : isShortfall ? `${request.reason}. You must pay with all available cards.` : request.reason)}
       />
+      {rival ? <RivalStrip player={rival} variant={variant} /> : null}
       <div className="payment-asset-scroll">
         {payableCount === 0 ? (
           <p className="panel-empty">You have no cards you can pay with.</p>
@@ -152,6 +190,7 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
       </div>
 
       <div className="payment-footer">
+        {warning ? <p className="payment-warning" role="status">{warning}</p> : null}
         {props.paymentError ? <p className="payment-error" role="alert">{props.paymentError}</p> : null}
         <div className="payment-summary">
           <div className="payment-summary-totals">
@@ -263,19 +302,24 @@ function destinationLabel(item: LegalAction): string {
 }
 
 /** Shows the available cards. If a card can go to more than one place, a chooser follows. */
-function CardPickPanel({ title, subtitle, groups, props, variant }: { title: string; subtitle: string; groups: CardGroup[]; props: PromptPanelProps; variant: GameVariant }) {
+function CardPickPanel({ title, subtitle, groups, props, variant, caption }: {
+  title: string; subtitle: string; groups: CardGroup[]; props: PromptPanelProps; variant: GameVariant;
+  caption?: (group: CardGroup) => string;
+}) {
   return (
     <>
       <PanelHeader title={title} subtitle={subtitle} />
       <div className="panel-card-row">
-        {groups.map(({ cardId, items }) => {
+        {groups.map((group) => {
+          const { cardId, items } = group;
           const card = getCardDefinition(cardId, variant);
+          const note = caption?.(group);
           return (
             <button
               key={cardId}
               type="button"
               className="panel-card-button"
-              aria-label={`Take ${card.kind === 'money' ? `$${card.moneyValue ?? card.value}` : card.name}`}
+              aria-label={`Take ${card.kind === 'money' ? `$${card.moneyValue ?? card.value}` : card.name}${note ? `, ${note}` : ''}`}
               disabled={props.disabled}
               onClick={() => {
                 if (items.length === 1) {
@@ -286,6 +330,7 @@ function CardPickPanel({ title, subtitle, groups, props, variant }: { title: str
               }}
             >
               <CardView cardId={cardId} width={88} gameVariant={variant} assignedColor={assignedColorOf(props.game, cardId)} decorative />
+              {note ? <span className="panel-card-progress">{note}</span> : null}
             </button>
           );
         })}
@@ -294,53 +339,48 @@ function CardPickPanel({ title, subtitle, groups, props, variant }: { title: str
   );
 }
 
+/** Both sides are on screen from the start and can be picked in either order. The second pick performs the swap. */
 function ForcedDealPanel({ props, targetId, variant }: { props: PromptPanelProps; targetId: string; variant: GameVariant }) {
-  const { game, viewer, legalActions, selectedSelectionCardId, disabled, onPropertySelectionClick } = props;
+  const { viewer, legalActions, selectedSelectionCardId, disabled, onPropertySelectionClick } = props;
   const picks = legalActions.flatMap((item) => (item.action.type === 'forced_deal_pick' ? [item.action] : []));
-  const seenGive = new Set<string>();
-  const give = picks.filter((pick) => !seenGive.has(pick.giveCardId) && seenGive.add(pick.giveCardId));
-  const seenTake = new Set<string>();
-  const take = picks.filter((pick) => pick.giveCardId === selectedSelectionCardId && !seenTake.has(pick.takeCardId) && seenTake.add(pick.takeCardId));
+  const unique = (key: (pick: (typeof picks)[number]) => string) => [...new Map(picks.map((pick) => [key(pick), pick])).values()];
+  const give = unique((pick) => pick.giveCardId);
+  const take = unique((pick) => pick.takeCardId);
+  const giving = give.find((pick) => pick.giveCardId === selectedSelectionCardId)?.giveCardId;
+  const taking = take.some((pick) => pick.takeCardId === selectedSelectionCardId);
+  const row = (side: 'give' | 'take') => (
+    <div className="panel-card-row">
+      {(side === 'give' ? give : take).map((pick) => {
+        const cardId = side === 'give' ? pick.giveCardId : pick.takeCardId;
+        const color = side === 'give' ? pick.giveColor : pick.takeColor;
+        // Your progress once the swap is done, so the card you hand over doesn't count.
+        const note = side === 'take'
+          ? progressCaption(viewer, variant, cardId, picks.filter((other) => other.takeCardId === cardId).map((other) => other.destinationColor), giving)
+          : '';
+        return (
+          <button
+            key={cardId}
+            type="button"
+            className={`panel-card-button ${selectedSelectionCardId === cardId ? 'is-selected' : ''}`}
+            aria-label={`${side === 'give' ? 'Give' : 'Take'} ${getCardDefinition(cardId, variant).name}${note ? `, ${note}` : ''}`}
+            aria-pressed={selectedSelectionCardId === cardId}
+            disabled={disabled}
+            onClick={() => onPropertySelectionClick(side === 'give' ? viewer.id : targetId, color, cardId)}
+          >
+            <CardView cardId={cardId} width={62} gameVariant={variant} assignedColor={color} decorative />
+            {note ? <span className="panel-card-progress">{note}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
   return (
     <>
-      <PanelHeader
-        title="Forced Deal"
-        subtitle={selectedSelectionCardId ? `Now choose what to take from ${nameOf(game, targetId)}.` : "First, choose the property you'll give up."}
-      />
+      <PanelHeader title="Forced Deal" subtitle={giving ? 'Now pick what you take.' : taking ? 'Now pick what you give.' : 'Pick one of each, in either order.'} />
+      <p className="section-title">You take</p>
+      {row('take')}
       <p className="section-title">You give</p>
-      <div className="panel-card-row">
-        {give.map((pick) => (
-          <button
-            key={pick.giveCardId}
-            type="button"
-            className={`panel-card-button ${selectedSelectionCardId === pick.giveCardId ? 'is-selected' : ''}`}
-            aria-label={`Give ${getCardDefinition(pick.giveCardId, variant).name}`}
-            disabled={disabled}
-            onClick={() => onPropertySelectionClick(viewer.id, pick.giveColor, pick.giveCardId)}
-          >
-            <CardView cardId={pick.giveCardId} width={70} gameVariant={variant} assignedColor={pick.giveColor} decorative />
-          </button>
-        ))}
-      </div>
-      {selectedSelectionCardId ? (
-        <>
-          <p className="section-title">You take</p>
-          <div className="panel-card-row">
-            {take.map((pick) => (
-              <button
-                key={pick.takeCardId}
-                type="button"
-                className="panel-card-button"
-                aria-label={`Take ${getCardDefinition(pick.takeCardId, variant).name}`}
-                disabled={disabled}
-                onClick={() => onPropertySelectionClick(targetId, pick.takeColor, pick.takeCardId)}
-              >
-                <CardView cardId={pick.takeCardId} width={70} gameVariant={variant} assignedColor={pick.takeColor} decorative />
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
+      {row('give')}
     </>
   );
 }
@@ -424,7 +464,9 @@ export function PromptPanel(props: PromptPanelProps) {
     if (pending?.kind === 'sly_deal') {
       const targetId = pending.payload.targetPlayerId;
       const groups = groupByCard(legalActions, (action) => (action.type === 'sly_deal_pick' ? action.cardId : undefined));
-      return <CardPickPanel title="Sly Deal" subtitle={`Take a property from ${nameOf(game, targetId)}.`} groups={groups} props={props} variant={variant} />;
+      const caption = ({ cardId, items }: CardGroup) => progressCaption(props.viewer, variant, cardId,
+        items.flatMap(({ action }) => (action.type === 'sly_deal_pick' ? [action.destinationColor] : [])));
+      return <CardPickPanel title="Sly Deal" subtitle={`Take a property from ${nameOf(game, targetId)}.`} groups={groups} props={props} variant={variant} caption={caption} />;
     }
     if (pending?.kind === 'forced_deal') {
       return <ForcedDealPanel props={props} targetId={pending.payload.targetPlayerId} variant={variant} />;
@@ -496,5 +538,7 @@ export function PromptPanel(props: PromptPanelProps) {
   })();
 
   if (!content) return null;
-  return <section key={pending?.kind ?? prompt.kind} className={pending?.kind === 'counter' ? 'prompt-panel is-card-up' : pending?.kind === 'payment' ? 'prompt-panel is-payment glass-panel' : 'prompt-panel glass-panel'} aria-label="Your move">{content}</section>;
+  const layout = pending?.kind === 'counter' ? 'is-card-up' : pending?.kind === 'payment' ? 'is-payment glass-panel'
+    : pending?.kind === 'forced_deal' || pending?.kind === 'sly_deal' ? 'is-property-pick glass-panel' : 'glass-panel';
+  return <section key={pending?.kind ?? prompt.kind} className={`prompt-panel ${layout}`} aria-label="Your move">{content}</section>;
 }

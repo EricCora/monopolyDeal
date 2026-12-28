@@ -750,17 +750,15 @@ export function GameTableScreen({
       return targets;
     }
     if (selectionPendingKind === 'forced_deal') {
+      // Either side can be picked first, and the first pick can be changed.
       legalActions.forEach((item) => {
         if (item.action.type !== 'forced_deal_pick') return;
-        if (selectedSelectionCardId) {
-          if (item.action.giveCardId === selectedSelectionCardId) targets.add(item.action.takeCardId);
-          return;
-        }
         targets.add(item.action.giveCardId);
+        targets.add(item.action.takeCardId);
       });
     }
     return targets;
-  }, [legalActions, prompt.kind, selectedSelectionCardId, selectionPendingKind]);
+  }, [legalActions, prompt.kind, selectionPendingKind]);
   const moveWildActionsByCard = useMemo(() => {
     const map = new Map<string, LegalAction[]>();
     if (prompt.kind !== 'main' || game.pending) return map;

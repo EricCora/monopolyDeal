@@ -94,6 +94,7 @@ import { canOfferReview } from './ui/review/controller';
 import { createGameReviewSession } from './review/runtime';
 import { newlyUnlocked } from './ui/unlockables';
 import { orderRentChoices } from './ui/table/rentChoices';
+import { forcedDealTap, type ForcedDealPick } from './ui/table/rivalSets';
 import { autoSelectPayment, paymentCardValue, paymentSelection } from './ui/paymentSelection';
 import { loadActiveReplay, loadReplays, saveActiveReplay, savePracticeResult, saveReplay, type GameReplayLog } from './persistence/replays';
 import { practiceLabel, type PracticeDecision } from './replay/practice';
@@ -175,11 +176,6 @@ interface PlayChooserState {
   cardId: string;
   cardLabel: string;
   variants: CardActionVariant[];
-}
-
-interface ForcedDealSelectionState {
-  cardId: string;
-  color: PropertyColor;
 }
 
 type TableActionHint =
@@ -340,7 +336,7 @@ function App() {
   const replayMarksRef = useRef<number[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [selectedPaymentCards, setSelectedPaymentCards] = useState<string[]>([]);
-  const [forcedDealSelection, setForcedDealSelection] = useState<ForcedDealSelectionState | null>(null);
+  const [forcedDealSelection, setForcedDealSelection] = useState<ForcedDealPick | null>(null);
   const [showDebugActions, setShowDebugActions] = useState(false);
   const [showMultiplayerDebugActions, setShowMultiplayerDebugActions] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -1963,18 +1959,9 @@ function App() {
     }
 
     if (pending.kind === 'forced_deal') {
-      if (ownerPlayerId === activePlayerId) {
-        setForcedDealSelection((prev) => (prev?.cardId === cardId ? null : { cardId, color }));
-        return;
-      }
-      if (!forcedDealSelection) return;
-      const matches = legalPool.filter((entry) =>
-        entry.action.type === 'forced_deal_pick'
-        && entry.action.giveCardId === forcedDealSelection.cardId
-        && entry.action.giveColor === forcedDealSelection.color
-        && entry.action.takeCardId === cardId
-        && entry.action.takeColor === color,
-      );
+      const side = ownerPlayerId === activePlayerId ? 'give' : 'take';
+      const { selection, matches } = forcedDealTap(forcedDealSelection, { side, cardId, color }, legalPool);
+      setForcedDealSelection(selection);
       if (matches.length === 0) return;
       if (matches.length === 1) {
         if (mode === 'multiplayer') {

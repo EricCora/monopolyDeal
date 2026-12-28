@@ -1238,7 +1238,7 @@
 
 .payment-auto,
 .payment-clear {
-  min-height: 36px;
+  min-height: 44px;
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -3376,4 +3376,127 @@
   .practice-preview { padding: 12px; }
   .practice-preview p { font-size: 0.87rem; }
   .practice-preview .primary-button { min-height: 44px; }
+}
+
+/* Rival sets on the payment sheet, and your progress under a card you could take */
+.prompt-panel.is-payment,
+.prompt-panel.is-property-pick {
+  max-height: calc(100dvh - 12px);
+}
+
+.prompt-panel.is-payment {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.prompt-panel.is-payment > * {
+  flex: none;
+}
+
+/* Only the cards give way if large text runs out of room, so Pay stays on screen. */
+.prompt-panel.is-payment > .payment-asset-scroll {
+  flex: 0 1 auto;
+  min-height: 60px;
+  overflow-y: auto;
+}
+
+.payment-footer {
+  display: grid;
+  gap: 5px;
+}
+
+.rival-strip {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.rival-strip-empty {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.rival-set {
+  display: grid;
+  flex: 1 1 0;
+  justify-items: center;
+  min-width: 46px;
+  max-width: 74px;
+  padding: 2px 3px;
+  border-top: 4px solid;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.rival-set-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rival-set.is-complete strong {
+  color: var(--gold);
+}
+
+.payment-warning {
+  color: #ff9a9e;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.panel-card-warning {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #e5484d;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.prompt-panel.is-property-pick .panel-card-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 62px;
+  box-shadow: none;
+}
+
+.prompt-panel.is-property-pick .panel-card-button.is-selected .card-view {
+  box-shadow: 0 0 0 3px var(--gold);
+}
+
+.panel-card-progress {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+}
+
+@media (max-height: 560px) {
+  .prompt-panel.is-payment .panel-card-button .card-view {
+    --card-w: 52px !important;
+  }
+
+  .prompt-panel.is-property-pick {
+    gap: 4px;
+    padding: 10px 14px;
+  }
+
+  .prompt-panel.is-property-pick .panel-card-row {
+    padding-top: 4px;
+  }
 }
