@@ -537,3 +537,8 @@ Play with friends is the common entry for games on separate devices. Resumable r
 - Web and iOS derive the highlight from the final public game-log exchange. A canceled steal, a steal that doesn't win the game, and wins by other means keep the regular results.
 - The versioned URL fragment contains player names, public card faces, the counter count and the optional match timestamp. The hosting service receives the page path during navigation. Replays need no Blob writes, and the link carries neither an invite code nor seat credentials.
 - Online rematch uses the existing authenticated room and ready checks. A link opens the finished match's lobby for an original seat. The device uses its saved seat to find the room by the match timestamp.
+
+## 2026-12-28: Verification leaves readable evidence
+
+- The verifier saves failure messages and pictures as plain files, because result bundles need Xcode to read and only the last few are kept. Eric's queue page reads them from his phone.
+- Each run lists the UI tests it will do in `verification-plans/<pid>.json` until it ends, so progress has a fixed total across both devices. `activity.json` can't hold it: a run that is still waiting overwrites it. Runs with uncommitted changes now leave a result record too. Nobody can join or reuse one: it has no key.

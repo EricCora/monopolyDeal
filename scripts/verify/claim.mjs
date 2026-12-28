@@ -2,7 +2,7 @@
 // Each waiter reads the exact attempt it joined, even if a concurrent plan overwrites runs.json.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
@@ -28,6 +28,28 @@ function reap(dir) {
   } catch { /* concurrent cleanup is harmless */ }
 }
 
+/** Leaves a result for anyone who joined this attempt, and for the queue page. A run nobody can join has no key. */
+export function publishAttempt(state, attempt, key, summary) {
+  const dir = join(state, 'verification-claims');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, attempt + '.json');
+  writeFileSync(file + '.tmp', JSON.stringify({ key, summary }), { mode: 0o600 });
+  renameSync(file + '.tmp', file);
+}
+
+/** What this run will do, in verification-plans/<pid>.json while it runs. Runs queue together, so each has its own. */
+export function publishPlan(state, plan) {
+  const dir = join(state, 'verification-plans');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const file of readdirSync(dir)) {
+    const pid = Number.parseInt(file, 10);
+    try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') rmSync(join(dir, file), { force: true }); }
+  }
+  const file = join(dir, `${process.pid}.json`);
+  writeFileSync(file, JSON.stringify({ pid: process.pid, at: new Date().toISOString(), ...plan }), { mode: 0o600 });
+  process.once('exit', () => rmSync(file, { force: true }));
+}
+
 export async function claimRun(state, identity, { defer, log }) {
   const key = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
   const dir = join(state, 'verification-claims');
@@ -42,11 +64,7 @@ export async function claimRun(state, identity, { defer, log }) {
       process.once('exit', () => {
         try { if (readlinkSync(path) === owner) unlinkSync(path); } catch { /* successor can recover */ }
       });
-      return { attempt, publish(summary) {
-        const file = join(dir, attempt + '.json');
-        writeFileSync(file + '.tmp', JSON.stringify({ key, summary }), { mode: 0o600 });
-        renameSync(file + '.tmp', file);
-      } };
+      return { attempt, publish: (summary) => publishAttempt(state, attempt, key, summary) };
     } catch (error) { if (error.code !== 'EEXIST') throw error; }
     let other;
     try { other = JSON.parse(readlinkSync(path)); }

@@ -22,7 +22,8 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { digest, hostedResult, overflowFor, unchanged } from './overflow.mjs';
 import { preflightCommand } from './preflight.mjs';
-import { claimRun } from './claim.mjs';
+import { claimRun, publishAttempt, publishPlan } from './claim.mjs';
+import { saveFailures } from './failures.mjs';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
 import { DEVICES, plan as makePlan, withRequests, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
@@ -97,6 +98,7 @@ const masterKey = `${base}:${env}`;
 const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));
 const planKey = JSON.stringify({ tier: plan.tier, preflight: plan.preflight, replay: plan.replay, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
 const recordable = !dirty && !onlyTests;
+const subject = () => git(checkout, 'log', '-1', '--format=%s', head);
 const observer = verifierObserver();
 let claim, overflow;
 const runs = readJson('runs.json', {});
@@ -123,6 +125,10 @@ if (recordable && !flag('--force')) {
 const markActivity = () => { if (!flag('--background')) writeJson('activity.json', { pid: process.pid, at: new Date().toISOString(), checkout }); };
 markActivity();
 process.on('exit', markActivity);
+// The queue page reads each run's own plan, to show progress against every test it will do.
+try {
+  publishPlan(state, { checkout, subject: subject(), ui: Object.fromEntries(deviceTests.map(([device, tests]) => [DEVICES[device], tests])) });
+} catch (error) { log(`  (could not save the plan for the queue page: ${error.message})`); }
 
 const result = { ok: true, selection: digest(planKey), tier: plan.tier, preflight: plan.preflight, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
 const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s${fields.boot !== undefined ? `, simulator ready after ${fields.boot} s` : ''})` : ''}`); };
@@ -156,7 +162,9 @@ function finish(summary) {
     writeJson('flaky.json', flakyRecord(readJson('flaky.json', []), summary.flaky, { at: new Date().toISOString(), head, checkout }));
     log(`\nPassed only on a retry (recorded in flaky.json): ${JSON.stringify(summary.flaky)}`);
   }
-  claim?.publish?.({ ...summary, at: new Date().toISOString() });
+  const record = { ...summary, head, dirty, checkout, subject: subject(), at: new Date().toISOString() };
+  if (claim?.publish) claim.publish(record);
+  else if (summary.reused === undefined && !summary.deferred) publishAttempt(state, attempt, null, record);
   if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(summary, null, 1)}\n`);
   log(`\n${summary.ok ? 'verify passed' : summary.deferred ? `verify deferred: ${summary.reason}` : `verify FAILED: ${summary.reason}`} (${summary.seconds} s)`);
   log(`VERIFY_RESULT ${JSON.stringify({ ok: summary.ok, route: summary.route, infra: Boolean(summary.infra), deferred: summary.deferred, tier: plan.tier, reused: summary.reused, seconds: summary.seconds, failures: summary.failures, preExisting: summary.preExisting, flaky: summary.flaky, reason: summary.reason })}`);
@@ -260,7 +268,7 @@ try {
 
 if (plan.dealkit) {
   const dk = runDealKit(checkout, cache, server.url, { log: (out) => process.stdout.write(out.split('\n').filter((l) => /error|failed|Executed \d+ tests|warning: /i.test(l)).slice(-40).join('\n') + '\n') });
-  step(`DealKit Swift tests (${dk.tests ?? '?'} tests)`, { ok: dk.ok, seconds: dk.seconds, failed: dk.failed, tests: dk.tests });
+  step(`DealKit Swift tests (${dk.tests ?? '?'} tests)`, { ok: dk.ok, seconds: dk.seconds, failed: dk.failed, tests: dk.tests, errors: dk.errors });
   // A run that reports no tests proves nothing: it isn't a pass.
   if (dk.ok && !dk.tests) fail('DealKit reported no tests, so it proves nothing', true);
   if (!dk.ok) {
@@ -286,6 +294,7 @@ if (deviceTests.length) {
     const selfTest = tests.some((t) => RUNNER_SELF_TESTS.includes(t)) ? randomUUID() : undefined;
     const run = runUiTests({ checkout, cache, device: name, tests: allSelected(tests) ? 'all' : tests, serverUrl: server.url, selfTest });
     observer.ui(run.results, tests);
+    if (run.failed.length || run.flaky.length) saveFailures(run.bundle, state, log);
     if (selfTest) {
       const problems = runnerCheckProblems(run.results);
       step(`the runner's check on itself, ${name}`, { ok: !problems.length, problems });
