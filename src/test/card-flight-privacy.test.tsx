@@ -89,7 +89,7 @@ describe('card travel never reveals a hand', () => {
         // Follow the move until it has resolved, from the first player's seat.
         for (let after = 0; after < 8 && !isGameOver(game).done; after++) {
           const prompt = getNextPrompt(game);
-          const screen = <GameTableScreen {...makeBaseTableProps(game)} prompt={prompt} revealedPlayerId="a" viewerId="a" />;
+          const screen = <GameTableScreen {...makeBaseTableProps(game)} prompt={prompt} revealedPlayerId="a" />;
           if (view) view.rerender(screen); else view = render(screen);
           rendered++;
           for (const rival of game.players.slice(1)) {
