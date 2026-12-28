@@ -54,4 +54,4 @@ Owns `HomeView.swift`, `StatsView.swift`, `TurnOrderCard`, `ReplayView.swift`, `
 - **22, log.** The landscape game log has a Done button.
 
 ## Verification
-Focused tests in each lane. The orchestrator merges the lanes, has each lane reviewed by a different model, inspects the real screens, then runs one `npm run verify` on the final commit.
+Agents take turns on this one branch, in the order B, D, C, 6, F, A, E, then the rest by lane. Each does focused tests. A different model reviews each step. The orchestrator inspects the real screens, then runs one `npm run verify` on the final commit.
