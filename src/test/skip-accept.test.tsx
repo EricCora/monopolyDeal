@@ -70,6 +70,16 @@ describe('the skipped Accept at the table', () => {
     expect(history()).toBe(1);
   });
 
+  it('names what was taken once the bot has picked it', () => {
+    saveActiveGame(attacked(), 'practice');
+    vi.useFakeTimers();
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }));
+    const notice = () => document.querySelector('.skip-notice')?.textContent ?? '';
+    for (let step = 0; step < 40 && !notice().includes('took your'); step += 1) act(() => { vi.advanceTimersByTime(100); });
+    expect(notice()).toBe('House Bot took your Red property.');
+  });
+
   it('asks as before when another person is playing', () => {
     saveActiveGame(attacked({ third: true }), 'practice');
     render(<App />);
