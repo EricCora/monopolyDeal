@@ -30,8 +30,8 @@ public enum FirstGameTip: String, CaseIterable, Sendable {
         }
     }
 
-    /// Offered once, and never to someone with a game saved, in progress or finished.
-    public static func shouldOffer(offered: Bool, activeGame: Bool, savedGames: Int, finishedGames: Int) -> Bool {
-        !offered && !activeGame && savedGames == 0 && finishedGames == 0
+    /// Offered once, and never to someone with a game saved, in progress or finished, or an online room.
+    public static func shouldOffer(offered: Bool, activeGame: Bool, savedGames: Int, finishedGames: Int, hasRoom: Bool = false) -> Bool {
+        !offered && !activeGame && savedGames == 0 && finishedGames == 0 && !hasRoom
     }
 }

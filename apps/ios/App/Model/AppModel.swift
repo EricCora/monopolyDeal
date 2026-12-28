@@ -196,9 +196,15 @@ final class AppModel {
         lifetime = store.lifetimeStats()
         achievements = store.achievements()
         dailyChallenge = store.dailyChallenge()
-        firstGameOffer = !launch.suppressesFirstGameOffer && FirstGameTip.shouldOffer(
-            offered: store.firstGameOffered(), activeGame: activeGame != nil,
-            savedGames: savedSlots.count, finishedGames: history.count + lifetime.players.count)
+        // Saves, history or an online room mean this player isn't new. That is remembered, so
+        // deleting them later doesn't bring the offer back.
+        let newPlayer = FirstGameTip.shouldOffer(
+            offered: false, activeGame: activeGame != nil, savedGames: savedSlots.count,
+            finishedGames: history.count + lifetime.players.count,
+            hasRoom: storedRoom != nil && !launch.ignoresStoredRoom)
+        let offered = store.firstGameOffered()
+        if !newPlayer && !offered { store.markFirstGameOffered() }
+        firstGameOffer = newPlayer && !offered && !launch.suppressesFirstGameOffer
     }
 
     func dismissFirstGame() {
@@ -245,6 +251,8 @@ final class AppModel {
 
     private func open(_ game: GameState, mode: MatchMode, options: MatchOptions = MatchOptions(), log: GameLog?) {
         firstGameTips = false
+        // Any game at the table ends the first-game offer for good.
+        dismissFirstGame()
         localMatch?.stop()
         let match = LocalMatch(
             game: game,
@@ -425,6 +433,7 @@ final class AppModel {
         if remember {
             SessionVault.save(session)
             storedRoom = session
+            dismissFirstGame()
         }
         let connection = RoomConnection(client: client, session: session)
         connection.onSessionChange = { [weak self, weak connection] updated in
@@ -811,6 +820,10 @@ struct LaunchOptions {
     /// UI tests start from empty throwaway folders. Only those that ask for the offer see it.
     var suppressesFirstGameOffer: Bool {
         defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true && !defaults.bool(forKey: "firstGameOffer")
+    }
+    /// The keychain's room outlives a throwaway folder, so the offer's own tests leave it out.
+    var ignoresStoredRoom: Bool {
+        defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true && defaults.bool(forKey: "firstGameOffer")
     }
     var serverURL: URL? { defaults.string(forKey: "serverURL").flatMap(URL.init(string:)) }
     var seed: Int? { defaults.object(forKey: "seed") == nil ? nil : defaults.integer(forKey: "seed") }
