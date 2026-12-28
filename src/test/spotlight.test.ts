@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createGame } from '../engine';
+import { applyAction, createGame } from '../engine';
 import { resolveSpotlight } from '../ui/table/spotlight';
 import type { GameVariant } from '../cards/catalog';
-import type { GameState } from '../engine/types';
+import type { Action, GameState } from '../engine/types';
 
 function makeGame(variant: GameVariant = 'classic'): GameState {
   return createGame({
@@ -182,5 +182,143 @@ describe('resolveSpotlight', () => {
 
     expect(resolveSpotlight(null, after, before.players[0].id)).toBeNull();
     expect(resolveSpotlight(after, before, before.players[0].id)).toBeNull();
+  });
+
+  it('announces every Classic and No Mercy action card or suppresses when viewer must counter', () => {
+    const classicCards: Array<[string, Action['type'] | string]> = [
+      ['pass_go#1', 'pass_go'],
+      ['double_rent#1', 'double_rent'],
+      ['its_my_birthday#1', 'its_my_birthday'],
+      ['debt_collector#1', 'debt_collector'],
+      ['rent_color#1', 'rent'],
+      ['rent_red_yellow#1', 'rent_wild'],
+      ['sly_deal#1', 'sly_deal'],
+      ['forced_deal#1', 'forced_deal'],
+      ['deal_breaker#1', 'deal_breaker'],
+    ];
+
+    for (const [cardId, kind] of classicCards) {
+      const before = createGame({
+        players: [
+          { id: 'p1', name: 'You', controller: 'human' },
+          { id: 'p2', name: 'Ada', controller: 'bot' },
+          { id: 'p3', name: 'Sam', controller: 'bot' },
+        ],
+        variant: 'classic',
+        seed: 42,
+      });
+      before.turn = { phase: 'action', playsUsed: 0, doubleRentMultiplier: 1, endingTurn: false };
+      before.currentPlayerIndex = 1;
+      before.players[1].hand = kind === 'double_rent' ? [cardId, 'rent_red_yellow#1'] : [cardId];
+      before.players[1].properties.red = [{ cardId: 'red_1#1', assignedColor: 'red' }];
+      before.players[1].properties.utility = [{ cardId: 'utility_1#1', assignedColor: 'utility' }];
+      before.players[2].properties.pink = [{ cardId: 'pink_1#1', assignedColor: 'pink' }];
+      before.players[2].properties.brown = [
+        { cardId: 'brown_1#1', assignedColor: 'brown' },
+        { cardId: 'brown_1#2', assignedColor: 'brown' },
+      ];
+      before.players[2].bank = ['money_5#1'];
+      const action: Action = {
+        type: 'play_action',
+        playerId: 'p2',
+        cardId,
+        color: kind === 'rent' || kind === 'rent_wild' ? 'red' : undefined,
+        targetPlayerId: ['debt_collector', 'sly_deal', 'forced_deal', 'deal_breaker'].includes(kind) ? 'p3' : undefined,
+      };
+      const result = applyAction(before, action);
+      expect(result.error).toBeUndefined();
+      const after = result.state;
+      const cue = resolveSpotlight(before, after, 'p1');
+      if (after.pending?.kind === 'counter' && after.pending.payload.awaitingPlayerId === 'p1') {
+        expect(cue).toBeNull();
+      } else {
+        expect(cue, `classic ${cardId}`).toMatchObject({ cardId, playerId: 'p2', playerName: 'Ada' });
+      }
+    }
+
+    const noMercyCards: Array<[string, string]> = [
+      ['go_again#1', 'go_again'],
+      ['forced_debt#1', 'forced_debt'],
+      ['heist#1', 'heist'],
+      ['market_crash#1', 'market_crash'],
+      ['super_sly_deal#1', 'super_sly_deal'],
+      ['repossession#1', 'repossession'],
+      ['tax_collector#1', 'tax_collector'],
+      ['tough_luck#1', 'tough_luck'],
+      ['unfair_trade#1', 'unfair_trade'],
+      ['yoink#1', 'yoink'],
+    ];
+
+    for (const [cardId, kind] of noMercyCards) {
+      const before = createGame({
+        players: [
+          { id: 'p1', name: 'You', controller: 'human' },
+          { id: 'p2', name: 'Ada', controller: 'bot' },
+          { id: 'p3', name: 'Sam', controller: 'bot' },
+        ],
+        variant: 'no_mercy',
+        seed: 42,
+      });
+      before.turn = { phase: 'action', playsUsed: 0, doubleRentMultiplier: 1, endingTurn: false };
+      before.currentPlayerIndex = 1;
+      before.players[1].hand = [cardId];
+      before.players[1].properties.red = [{ cardId: 'red_1#1', assignedColor: 'red' }];
+      before.players[1].bank = ['money_2#1'];
+      before.players[2].properties.red = [{ cardId: 'red_1#2', assignedColor: 'red' }];
+      before.players[2].properties.brown = [
+        { cardId: 'brown_1#1', assignedColor: 'brown' },
+        { cardId: 'brown_1#2', assignedColor: 'brown' },
+      ];
+      before.players[2].bank = ['money_5#1', 'money_5#2'];
+      before.players[2].hand = ['money_1#1'];
+      const action: Action = {
+        type: 'play_action',
+        playerId: 'p2',
+        cardId,
+        color: kind === 'super_sly_deal' ? 'red' : undefined,
+        targetPlayerId: ['forced_debt', 'repossession', 'tax_collector', 'tough_luck', 'unfair_trade', 'yoink'].includes(kind) ? 'p3' : undefined,
+      };
+      const result = applyAction(before, action);
+      expect(result.error).toBeUndefined();
+      const after = result.state;
+      const cue = resolveSpotlight(before, after, 'p1');
+      if (after.pending?.kind === 'counter' && after.pending.payload.awaitingPlayerId === 'p1') {
+        expect(cue).toBeNull();
+      } else {
+        expect(cue, `no_mercy ${cardId}`).toMatchObject({ cardId, playerId: 'p2', playerName: 'Ada' });
+      }
+    }
+  });
+
+  it('credits exact seat for prefix and duplicate player names', () => {
+    const prefixBefore = createGame({
+      players: [
+        { id: 'p1', name: 'You', controller: 'human' },
+        { id: 'p2', name: 'Ada', controller: 'bot' },
+        { id: 'p3', name: 'Ada B', controller: 'bot' },
+      ],
+      variant: 'classic',
+      seed: 42,
+    });
+    prefixBefore.turn = { phase: 'action', playsUsed: 0, doubleRentMultiplier: 1, endingTurn: false };
+    prefixBefore.currentPlayerIndex = 2;
+    prefixBefore.players[2].hand = ['pass_go#1'];
+    const prefixAfter = applyAction(prefixBefore, { type: 'play_action', playerId: 'p3', cardId: 'pass_go#1' }).state;
+    expect(resolveSpotlight(prefixBefore, prefixAfter, 'p1')).toMatchObject({ playerId: 'p3', playerName: 'Ada B' });
+
+    const dupBefore = createGame({
+      players: [
+        { id: 'p1', name: 'You', controller: 'human' },
+        { id: 'p2', name: 'Ada', controller: 'bot' },
+        { id: 'p3', name: 'Ada', controller: 'bot' },
+      ],
+      variant: 'classic',
+      seed: 42,
+    });
+    dupBefore.turn = { phase: 'action', playsUsed: 0, doubleRentMultiplier: 1, endingTurn: false };
+    dupBefore.currentPlayerIndex = 2;
+    dupBefore.players[2].hand = ['pass_go#1'];
+    const dupAfter = applyAction(dupBefore, { type: 'play_action', playerId: 'p3', cardId: 'pass_go#1' }).state;
+    expect(resolveSpotlight(dupBefore, dupAfter, 'p1')).toMatchObject({ playerId: 'p3', playerName: 'Ada' });
   });
 });

@@ -159,4 +159,136 @@ final class PlaySpotlightTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(padWidth, 180)
         XCTAssertLessThanOrEqual(padWidth, 240)
     }
+
+    func testEveryClassicAndNoMercyActionCardIsAnnouncedOrDeliberatelySuppressed() {
+        let classicCards: [(String, ActionKind)] = [
+            ("pass_go#1", .pass_go),
+            ("double_rent#1", .double_rent),
+            ("its_my_birthday#1", .its_my_birthday),
+            ("debt_collector#1", .debt_collector),
+            ("rent_color#1", .rent),
+            ("rent_red_yellow#1", .rent_wild),
+            ("sly_deal#1", .sly_deal),
+            ("forced_deal#1", .forced_deal),
+            ("deal_breaker#1", .deal_breaker),
+        ]
+        for (cardId, kind) in classicCards {
+            let seats = [
+                PlayerConfig(id: "p1", name: "You", controller: .human),
+                PlayerConfig(id: "p2", name: "Ada", controller: .bot),
+                PlayerConfig(id: "p3", name: "Sam", controller: .bot),
+            ]
+            var before = Engine.createGame(GameConfig(players: seats, seed: 42, variant: .classic))
+            before.turn = .actionWindow
+            before.currentPlayerIndex = 1
+            before.players[1].hand = kind == .double_rent ? [cardId, "rent_red_yellow#1"] : [cardId]
+            before.players[1].properties[.red] = [PropertyCardPlacement(cardId: "red_1#1", assignedColor: .red)]
+            before.players[1].properties[.utility] = [PropertyCardPlacement(cardId: "utility_1#1", assignedColor: .utility)]
+            before.players[2].properties[.pink] = [PropertyCardPlacement(cardId: "pink_1#1", assignedColor: .pink)]
+            before.players[2].properties[.brown] = [
+                PropertyCardPlacement(cardId: "brown_1#1", assignedColor: .brown),
+                PropertyCardPlacement(cardId: "brown_1#2", assignedColor: .brown),
+            ]
+            before.players[2].bank = ["money_5#1"]
+            var action = Action(.play_action, playerId: "p2")
+            action.cardId = cardId
+            if kind == .rent || kind == .rent_wild { action.color = .red }
+            if [.debt_collector, .sly_deal, .forced_deal, .deal_breaker].contains(kind) { action.targetPlayerId = "p3" }
+            let after = apply(before, action)
+
+            let cue = PlaySpotlightResolver.resolve(before: before, after: after, viewerId: "p1")
+            if case .counter(let req) = after.pending, req.awaitingPlayerId == "p1" {
+                XCTAssertNil(cue, "Suppressed when viewer awaits counter for \(cardId)")
+            } else {
+                XCTAssertEqual(cue?.cardId, cardId, "Expected announcement for classic \(cardId)")
+                XCTAssertEqual(cue?.playerId, "p2", "Expected Ada for classic \(cardId)")
+                XCTAssertEqual(cue?.playerName, "Ada", "Expected Ada for classic \(cardId)")
+            }
+        }
+
+        let noMercyCards: [(String, ActionKind)] = [
+            ("go_again#1", .go_again),
+            ("forced_debt#1", .forced_debt),
+            ("heist#1", .heist),
+            ("market_crash#1", .market_crash),
+            ("super_sly_deal#1", .super_sly_deal),
+            ("repossession#1", .repossession),
+            ("tax_collector#1", .tax_collector),
+            ("tough_luck#1", .tough_luck),
+            ("unfair_trade#1", .unfair_trade),
+            ("yoink#1", .yoink),
+        ]
+        for (cardId, kind) in noMercyCards {
+            let seats = [
+                PlayerConfig(id: "p1", name: "You", controller: .human),
+                PlayerConfig(id: "p2", name: "Ada", controller: .bot),
+                PlayerConfig(id: "p3", name: "Sam", controller: .bot),
+            ]
+            var before = Engine.createGame(GameConfig(players: seats, seed: 42, variant: .no_mercy))
+            before.turn = .actionWindow
+            before.currentPlayerIndex = 1
+            before.players[1].hand = [cardId]
+            before.players[1].properties[.red] = [PropertyCardPlacement(cardId: "red_1#1", assignedColor: .red)]
+            before.players[1].bank = ["money_2#1"]
+            before.players[2].properties[.red] = [PropertyCardPlacement(cardId: "red_1#2", assignedColor: .red)]
+            before.players[2].properties[.brown] = [
+                PropertyCardPlacement(cardId: "brown_1#1", assignedColor: .brown),
+                PropertyCardPlacement(cardId: "brown_1#2", assignedColor: .brown),
+            ]
+            before.players[2].bank = ["money_5#1", "money_5#2"]
+            before.players[2].hand = ["money_1#1"]
+            var action = Action(.play_action, playerId: "p2")
+            action.cardId = cardId
+            if kind == .super_sly_deal { action.color = .red }
+            if [.forced_debt, .repossession, .tax_collector, .tough_luck, .unfair_trade, .yoink].contains(kind) {
+                action.targetPlayerId = "p3"
+            }
+            let after = apply(before, action)
+
+            let cue = PlaySpotlightResolver.resolve(before: before, after: after, viewerId: "p1")
+            if case .counter(let req) = after.pending, req.awaitingPlayerId == "p1" {
+                XCTAssertNil(cue, "Suppressed when viewer awaits counter for \(cardId)")
+            } else {
+                XCTAssertEqual(cue?.cardId, cardId, "Expected announcement for no_mercy \(cardId)")
+                XCTAssertEqual(cue?.playerId, "p2", "Expected Ada for no_mercy \(cardId)")
+                XCTAssertEqual(cue?.playerName, "Ada", "Expected Ada for no_mercy \(cardId)")
+            }
+        }
+    }
+
+    func testPrefixAndDuplicatePlayerNamesCreditExactSeat() {
+        // Prefix names: "Ada" vs "Ada B"
+        let prefixSeats = [
+            PlayerConfig(id: "p1", name: "You", controller: .human),
+            PlayerConfig(id: "p2", name: "Ada", controller: .bot),
+            PlayerConfig(id: "p3", name: "Ada B", controller: .bot),
+        ]
+        var prefixBefore = Engine.createGame(GameConfig(players: prefixSeats, seed: 42, variant: .classic))
+        prefixBefore.turn = .actionWindow
+        prefixBefore.currentPlayerIndex = 2
+        prefixBefore.players[2].hand = ["pass_go#1"]
+        var playAdaB = Action(.play_action, playerId: "p3")
+        playAdaB.cardId = "pass_go#1"
+        let prefixAfter = apply(prefixBefore, playAdaB)
+        let prefixCue = PlaySpotlightResolver.resolve(before: prefixBefore, after: prefixAfter, viewerId: "p1")
+        XCTAssertEqual(prefixCue?.playerId, "p3")
+        XCTAssertEqual(prefixCue?.playerName, "Ada B")
+
+        // Duplicate names: two seats both named "Ada"
+        let dupSeats = [
+            PlayerConfig(id: "p1", name: "You", controller: .human),
+            PlayerConfig(id: "p2", name: "Ada", controller: .bot),
+            PlayerConfig(id: "p3", name: "Ada", controller: .bot),
+        ]
+        var dupBefore = Engine.createGame(GameConfig(players: dupSeats, seed: 42, variant: .classic))
+        dupBefore.turn = .actionWindow
+        dupBefore.currentPlayerIndex = 2
+        dupBefore.players[2].hand = ["pass_go#1"]
+        var playSecondAda = Action(.play_action, playerId: "p3")
+        playSecondAda.cardId = "pass_go#1"
+        let dupAfter = apply(dupBefore, playSecondAda)
+        let dupCue = PlaySpotlightResolver.resolve(before: dupBefore, after: dupAfter, viewerId: "p1")
+        XCTAssertEqual(dupCue?.playerId, "p3")
+        XCTAssertEqual(dupCue?.playerName, "Ada")
+    }
 }
