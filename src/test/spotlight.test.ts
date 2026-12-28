@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame } from '../engine';
+import { applyAction, createGame, getLegalActions } from '../engine';
 import { resolveSpotlight } from '../ui/table/spotlight';
-import type { GameVariant } from '../cards/catalog';
+import { getDeckDefinitions, type GameVariant, type PropertyColor } from '../cards/catalog';
 import type { Action, GameState } from '../engine/types';
 
 function makeGame(variant: GameVariant = 'classic'): GameState {
@@ -321,4 +321,64 @@ describe('resolveSpotlight', () => {
     const dupAfter = applyAction(dupBefore, { type: 'play_action', playerId: 'p3', cardId: 'pass_go#1' }).state;
     expect(resolveSpotlight(dupBefore, dupAfter, 'p1')).toMatchObject({ playerId: 'p3', playerName: 'Ada' });
   });
+});
+
+it.each(['classic', 'no_mercy'] as const)('attributes legal actions across the complete %s catalog', (variant) => {
+  for (const card of getDeckDefinitions(variant).filter((item) => item.kind === 'action')) {
+    let game = createGame({ variant, seed: 42, players: ['Ada', 'Ada', 'Ada B', 'You'].map((name, i) => ({ id: 'p' + i, name })) });
+    const cardId = card.id + '#1';
+    const color = (Object.keys(card.rentMatrix ?? {})[0] ?? 'red') as PropertyColor;
+    game.currentPlayerIndex = 1;
+    game.turn.phase = 'action';
+    const [target, actor] = game.players;
+    actor.hand = [cardId];
+    if (variant === 'classic' && card.actionKind === 'double_rent') actor.hand.push('rent_red_yellow#1');
+    actor.properties[color] = [{ cardId: color + '_1#1', assignedColor: color }];
+    actor.bank = ['money_2#1'];
+    target.bank = ['money_5#1'];
+    target.hand = ['money_1#1'];
+    target.properties.red = [{ cardId: 'red_1#2', assignedColor: 'red' }];
+    target.properties.brown = [1, 2].map((i) => ({ cardId: 'brown_1#' + i, assignedColor: 'brown' }));
+    if (card.actionKind === 'just_say_no') {
+      game.currentPlayerIndex = 0;
+      target.hand = [variant === 'classic' ? 'debt_collector#1' : 'yoink#1'];
+      const attack = getLegalActions(game, target.id).find(({ action }) => action.type === 'play_action' && action.targetPlayerId === actor.id)!;
+      game = applyAction(game, attack.action).state;
+    }
+    const move = getLegalActions(game, actor.id).find(({ action }) =>
+      (action.type === 'play_action' || (action.type === 'counter_response' && action.useJustSayNo)) && action.cardId === cardId);
+    expect(move, cardId).toBeDefined();
+    const result = applyAction(game, move!.action);
+    expect(result.error, cardId).toBeUndefined();
+    expect(resolveSpotlight(game, result.state, 'p3'), cardId).toMatchObject({ cardId, playerId: 'p1', playerName: 'Ada' });
+    if (result.state.pending?.kind === 'counter' && card.actionKind !== 'just_say_no') {
+      expect(resolveSpotlight(game, result.state, result.state.pending.payload.awaitingPlayerId), cardId).toBeNull();
+    }
+  }
+});
+
+it.each(['classic', 'no_mercy'] as const)('announces Pass Go when it reshuffles itself in %s', (variant) => {
+  const game = makeGame(variant);
+  const base = variant === 'classic' ? 'pass_go' : 'pass_go_go_go';
+  game.turn.phase = 'action';
+  game.currentPlayerIndex = 1;
+  game.players[1].hand = [base + '#1'];
+  game.drawPile = [];
+  game.discardPile = ['money_2#1', 'money_2#2', 'money_3#1'];
+  const result = applyAction(game, { type: 'play_action', playerId: 'p2', cardId: base + '#1' });
+  expect(result.error).toBeUndefined();
+  expect(result.state.discardPile).toEqual([]);
+  expect(resolveSpotlight(game, result.state, 'p1')).toMatchObject({ cardId: base, playerId: 'p2' });
+});
+
+it('does not announce a discard combined with a previous play in a single room update', () => {
+  const game = makeGame();
+  game.turn.phase = 'action';
+  game.currentPlayerIndex = 1;
+  game.players[1].hand = ['pass_go#1', 'double_rent#1', 'money_1#1', 'money_1#2', 'money_1#3', 'money_1#4', 'money_2#1'];
+  const play = applyAction(game, { type: 'play_action', playerId: 'p2', cardId: 'pass_go#1' });
+  const ending = applyAction(play.state, { type: 'pass_turn', playerId: 'p2' });
+  const discard = applyAction(ending.state, { type: 'discard_card', playerId: 'p2', cardId: 'double_rent#1' });
+  expect(discard.error).toBeUndefined();
+  expect(resolveSpotlight(game, discard.state, 'p1')).toBeNull();
 });

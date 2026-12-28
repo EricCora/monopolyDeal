@@ -45,4 +45,14 @@ describe('Just Say No', () => {
     act(() => { vi.advanceTimersByTime(600); });
     expect(document.querySelector('.jsn-stamp')?.textContent).toMatch(/Just Say No!\s*(Ann|Bea)/);
   });
+
+  it('uses a static announcement for Just Say No with reduced effects', () => {
+    localStorage.setItem('monopolyDeal.uiPreferences.v1', JSON.stringify({ version: 1, reducedEffects: true }));
+    saveActiveGame(gameAboutToSayNo(), 'practice');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }));
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(document.querySelector('.play-spotlight.is-static')?.textContent).toMatch(/(Ann|Bea) played Just Say No/);
+    expect(document.querySelector('.jsn-stamp')).toBeNull();
+  });
 });

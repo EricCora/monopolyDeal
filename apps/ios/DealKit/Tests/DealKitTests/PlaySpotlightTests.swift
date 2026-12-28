@@ -292,3 +292,71 @@ final class PlaySpotlightTests: XCTestCase {
         XCTAssertEqual(dupCue?.playerName, "Ada")
     }
 }
+
+extension PlaySpotlightTests {
+    func testCatalogActionsFromLegalMoves() throws {
+        for variant in [GameVariant.classic, .no_mercy] {
+            for card in Catalog.definitions(variant) where card.kind == .action {
+                let seats = ["Ada", "Ada", "Ada B", "You"].enumerated().map {
+                    PlayerConfig(id: "p\($0.offset)", name: $0.element, controller: .human)
+                }
+                var game = Engine.createGame(GameConfig(players: seats, seed: 42, variant: variant))
+                let id = card.id + "#1"
+                let color = card.rentColors.first ?? .red
+                game.turn = .actionWindow
+                game.currentPlayerIndex = 1
+                game.players[1].hand = [id]
+                if variant == .classic && card.actionKind == .double_rent { game.players[1].hand.append("rent_red_yellow#1") }
+                game.players[1].properties[color] = [PropertyCardPlacement(cardId: "\(color.rawValue)_1#1", assignedColor: color)]
+                game.players[1].bank = ["money_2#1"]
+                game.players[0].bank = ["money_5#1"]
+                game.players[0].hand = ["money_1#1"]
+                game.players[0].properties[.red] = [PropertyCardPlacement(cardId: "red_1#2", assignedColor: .red)]
+                game.players[0].properties[.brown] = [1, 2].map { PropertyCardPlacement(cardId: "brown_1#\($0)", assignedColor: .brown) }
+                if card.actionKind == .just_say_no {
+                    game.currentPlayerIndex = 0
+                    game.players[0].hand = [variant == .classic ? "debt_collector#1" : "yoink#1"]
+                    let attack = try XCTUnwrap(Engine.getLegalActions(game, "p0").first {
+                        $0.action.type == .play_action && $0.action.targetPlayerId == "p1"
+                    })
+                    game = apply(game, attack.action)
+                }
+                let move = try XCTUnwrap(Engine.getLegalActions(game, "p1").first {
+                    $0.action.cardId == id && ($0.action.type == .play_action || $0.action.useJustSayNo == true)
+                }, id)
+                let after = apply(game, move.action)
+                let cue = PlaySpotlightResolver.resolve(before: game, after: after, viewerId: "p3")
+                XCTAssertEqual(cue?.cardId, id, id)
+                XCTAssertEqual(cue?.playerId, "p1", id)
+                XCTAssertEqual(cue?.playerName, "Ada", id)
+                if case .counter(let request) = after.pending, card.actionKind != .just_say_no {
+                    XCTAssertNil(PlaySpotlightResolver.resolve(before: game, after: after, viewerId: request.awaitingPlayerId), id)
+                }
+            }
+        }
+    }
+
+    func testPassGoAfterReshuffleAndAfterAnEndTurnDiscard() {
+        for variant in [GameVariant.classic, .no_mercy] {
+            let base = variant == .classic ? "pass_go" : "pass_go_go_go"
+            var game = makeGame(variant: variant, botHand: [base + "#1"], currentIndex: 1)
+            game.drawPile = []
+            game.discardPile = ["money_2#1", "money_2#2", "money_3#1"]
+            var play = Action(.play_action, playerId: "p2")
+            play.cardId = base + "#1"
+            let after = apply(game, play)
+            XCTAssertTrue(after.discardPile.isEmpty)
+            XCTAssertEqual(PlaySpotlightResolver.resolve(before: game, after: after, viewerId: "p1")?.cardId, base)
+        }
+
+        // A room poll can combine a play, End Turn and a discard in one update.
+        let game = makeGame(botHand: ["pass_go#1", "double_rent#1", "money_1#1", "money_1#2", "money_1#3", "money_1#4", "money_2#1"], currentIndex: 1)
+        var play = Action(.play_action, playerId: "p2")
+        play.cardId = "pass_go#1"
+        let ending = apply(apply(game, play), Action(.pass_turn, playerId: "p2"))
+        var discard = Action(.discard_card, playerId: "p2")
+        discard.cardId = "double_rent#1"
+        let after = apply(ending, discard)
+        XCTAssertNil(PlaySpotlightResolver.resolve(before: game, after: after, viewerId: "p1"))
+    }
+}
