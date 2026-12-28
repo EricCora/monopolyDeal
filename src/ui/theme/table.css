@@ -1455,8 +1455,12 @@
 .play-spotlight {
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 6px;
   animation: spotlight-pop 340ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.play-spotlight.is-static {
+  animation: none;
 }
 
 .play-spotlight .card-view {
@@ -1464,11 +1468,19 @@
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
 }
 
+.is-landscape .table-moments {
+  inset: 50px 0 38% 0;
+}
+
+.is-landscape .play-spotlight .card-view {
+  --card-w: min(92px, 23dvh) !important;
+}
+
 .play-spotlight-label {
-  background: rgba(0, 0, 0, 0.5);
-  padding: 7px 14px;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 5px 12px;
   border-radius: 99px;
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   font-weight: 800;
 }
 

@@ -22,6 +22,7 @@ import { CardFlights } from '../components/CardFlights';
 import { TableScoreboard } from '../table/TableScoreboard';
 import { releaseExperience } from '../releaseExperience';
 import { resolveCardFeedback, type CardFeedback } from '../table/cardFeedback';
+import { resolveSpotlight } from '../table/spotlight';
 import '../table/cardFeedback.css';
 import { cardSummary } from '../cards';
 import { CardView } from '../components/CardView';
@@ -918,29 +919,23 @@ export function GameTableScreen({
     return () => window.clearTimeout(clearTimer);
   }, [reducedMotion, tableActionHint]);
 
-  // Shows the card someone else just played, large enough to read across the table.
+  // Shows the card someone else just played, attributed from the event log rather than the
+  // discard pile. Discards never announce a play. Reduced motion shows a small static chip.
   const discardTop = game.discardPile[game.discardPile.length - 1] ?? null;
-  const previousDiscardTopRef = useRef(discardTop);
+  const previousSpotlightGameRef = useRef<GameState | null>(game);
   const schoolCounterActor = school?.counterActor;
   useEffect(() => {
-    const previous = previousDiscardTopRef.current;
-    previousDiscardTopRef.current = discardTop;
-    if (!discardTop || discardTop === previous || reducedMotion) return undefined;
-    if (getCardDefinition(discardTop, variant).kind !== 'action') return undefined;
-    const lastLink = game.pending?.kind === 'counter' ? game.pending.payload.chain[game.pending.payload.chain.length - 1] : undefined;
-    const actorId = lastLink?.playerId ?? game.players[game.currentPlayerIndex].id;
-    if (getCardDefinition(discardTop, variant).actionKind === 'just_say_no') {
-      // Anyone's Just Say No lands on the whole table, including your own.
-      const counterActor = schoolCounterActor ?? lastLink?.playerId;
-      const name = counterActor ? game.players.find((player) => player.id === counterActor)?.name ?? '' : '';
-      setNoStamp({ id: Date.now(), playerName: name });
+    const previous = previousSpotlightGameRef.current;
+    previousSpotlightGameRef.current = game;
+    const cue = resolveSpotlight(previous, game, viewerId, schoolCounterActor);
+    if (!cue) return undefined;
+    if (cue.isJustSayNo) {
+      if (!reducedMotion) setNoStamp({ id: Date.now(), playerName: cue.playerName });
       return undefined;
     }
-    if (actorId === viewerId) return undefined;
-    const name = game.players.find((player) => player.id === actorId)?.name ?? actorId;
-    setSpotlight({ id: Date.now(), cardId: discardTop, playerName: name });
+    setSpotlight({ id: Date.now(), cardId: cue.cardId, playerName: cue.playerName });
     return undefined;
-  }, [discardTop, game.currentPlayerIndex, game.pending, game.players, reducedMotion, schoolCounterActor, variant, viewerId]);
+  }, [game, reducedMotion, schoolCounterActor, viewerId]);
 
   useEffect(() => {
     if (!noStamp) return undefined;
@@ -1863,10 +1858,16 @@ export function GameTableScreen({
           </div>
         ) : null}
         {spotlight && !ownsDecision ? (
-          <div key={spotlight.id} className="play-spotlight">
-            <span className="play-spotlight-label glass-panel">{spotlight.playerName} played<span className="sr-only"> {getCardDisplayName(spotlight.cardId, variant)}</span></span>
-            <CardView cardId={spotlight.cardId} width={210} gameVariant={variant} decorative />
-          </div>
+          reducedMotion ? (
+            <div key={spotlight.id} className="play-spotlight is-static" role="status">
+              <span className="play-spotlight-label glass-panel">{spotlight.playerName} played {getCardDisplayName(spotlight.cardId, variant)}</span>
+            </div>
+          ) : (
+            <div key={spotlight.id} className="play-spotlight">
+              <span className="play-spotlight-label glass-panel">{spotlight.playerName} played<span className="sr-only"> {getCardDisplayName(spotlight.cardId, variant)}</span></span>
+              <CardView cardId={spotlight.cardId} width={landscape ? 92 : 210} gameVariant={variant} decorative />
+            </div>
+          )
         ) : null}
         {setBanner && !ownsDecision ? (
           <div key={setBanner.token} className="set-banner-wrap">

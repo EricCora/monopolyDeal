@@ -14,6 +14,7 @@ struct TableView: View {
 
     @State private var ui = TableUI()
     @State private var feedbackPreviousGame: GameState?
+    @State private var spotlightPreviousGame: GameState?
     @State private var cardFeedback: CardFeedbackCue?
     @AppStorage(GodMode.storageKey) private var godMode = false
     @AppStorage(GodMode.ownerKey) private var godModeOwner = ""
@@ -80,13 +81,13 @@ struct TableView: View {
 
     var body: some View {
         presentedTable
-            .onChange(of: session.game?.discardPile.last) { old, new in
-                showSpotlightIfNeeded(previousTop: old, newTop: new)
-            }
             .onChange(of: viewerCompleteSets) { old, new in
                 if !ReleaseExperience.cardFeedback { celebrateIfNeeded(old: old, new: new) }
             }
-            .onChange(of: feedbackStamp, initial: true) { updateCardFeedback() }
+            .onChange(of: feedbackStamp, initial: true) {
+                updateSpotlight()
+                updateCardFeedback()
+            }
             .onChange(of: session.isViewersPrompt) { _, yours in
                 if yours { AccessibilityNotification.Announcement("Your move").post() }
             }
@@ -899,30 +900,33 @@ struct TableView: View {
         session.viewer.map { Engine.countCompleteSets($0, session.variant) } ?? 0
     }
 
-    /// Shows the card someone else just played. Reduce Effects leaves this out, and the
-    /// status line still says what happened.
-    private func showSpotlightIfNeeded(previousTop: String?, newTop: String?) {
-        guard let newTop, newTop != previousTop,
-              let game = session.game, let card = Catalog.lookup(newTop, session.variant),
-              card.kind == .action else { return }
-        if card.actionKind == .just_say_no {
-            guard let actor = school?.counterActor(for: newTop) ?? actorOfLatestPlay(in: game) else { return }
-            stampJustSayNo(by: session.playerName(actor))
+    /// Shows the card someone else just played, attributed from the event log rather than the
+    /// discard pile. Discards never announce a play. Reduced effects or Reduce Motion show a
+    /// small static chip instead of an animated enlarged card.
+    private func updateSpotlight() {
+        let previous = spotlightPreviousGame
+        spotlightPreviousGame = session.game
+        guard let game = session.game,
+              let cue = PlaySpotlightResolver.resolve(
+                before: previous,
+                after: game,
+                viewerId: session.viewerId,
+                schoolCounterActor: school?.counterActor(for: game.discardPile.last ?? "")
+              ) else { return }
+        if cue.isJustSayNo {
+            stampJustSayNo(by: cue.playerName)
             return
         }
-        guard let actor = actorOfLatestPlay(in: game), actor != session.viewerId else { return }
-        // A card played on you already comes up large, waiting for your answer.
-        if case .counter(let request) = game.pending, request.awaitingPlayerId == session.viewerId { return }
-        let spotlight = PlaySpotlight(cardId: newTop, playerName: session.playerName(actor))
+        guard let card = Catalog.lookup(cue.cardId, session.variant) else { return }
+        let spotlight = PlaySpotlight(cardId: cue.cardId, playerName: cue.playerName)
         AccessibilityNotification.Announcement("\(spotlight.playerName) played \(CardText.spokenName(card))").post()
-        guard !app.preferences.reducedEffects else { return }
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.72)) {
+        withAnimation(cardsAnimate ? .spring(response: 0.34, dampingFraction: 0.72) : nil) {
             ui.spotlight = spotlight
         }
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             guard ui.spotlight?.id == spotlight.id else { return }
-            withAnimation(.easeOut(duration: 0.25)) { ui.spotlight = nil }
+            withAnimation(cardsAnimate ? .easeOut(duration: 0.25) : nil) { ui.spotlight = nil }
         }
     }
 
@@ -938,12 +942,6 @@ struct TableView: View {
             guard ui.noStamp?.id == stamp.id else { return }
             withAnimation(.easeOut(duration: 0.25)) { ui.noStamp = nil }
         }
-    }
-
-    /// A Just Say No comes from whoever is in the chain. Anything else, from the current player.
-    private func actorOfLatestPlay(in game: GameState) -> PlayerId? {
-        if case .counter(let request) = game.pending, let last = request.chain.last { return last.playerId }
-        return game.players[game.currentPlayerIndex].id
     }
 
     private func celebrateIfNeeded(old: Int, new: Int) {
@@ -983,10 +981,14 @@ struct TableView: View {
     @ViewBuilder
     private func tableMoments(wide: Bool, landscape: Bool, height: CGFloat) -> some View {
         VStack(spacing: 0) {
+            if landscape {
+                Spacer().frame(height: 52)
+            }
             ZStack {
                 if !responseInFront, let spotlight = ui.spotlight {
-                    PlaySpotlightView(spotlight: spotlight, variant: session.variant, width: wide ? 260 : min(210, height * 0.22))
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                    let spotlightWidth = PlaySpotlightResolver.cardWidth(wide: wide, landscape: landscape, height: height)
+                    PlaySpotlightView(spotlight: spotlight, variant: session.variant, width: spotlightWidth, compactChip: !cardsAnimate)
+                        .transition(cardsAnimate ? .scale(scale: 0.6).combined(with: .opacity) : .identity)
                 }
                 if !responseInFront, let stamp = ui.noStamp {
                     JustSayNoStampView(stamp: stamp)
@@ -1027,7 +1029,7 @@ struct TableView: View {
             }
             .frame(maxHeight: .infinity)
             // Keep clear of the hand and any prompt panel below.
-            Spacer().frame(height: height * 0.3)
+            Spacer().frame(height: landscape ? max(150, height * 0.37) : height * 0.3)
         }
         .allowsHitTesting(false)
     }

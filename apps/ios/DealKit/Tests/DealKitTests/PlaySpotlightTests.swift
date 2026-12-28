@@ -30,7 +30,7 @@ final class PlaySpotlightTests: XCTestCase {
     func testDiscardOfActionCardNeverAnnouncesForHumanOrBotInEitherVariant() {
         for variant in [GameVariant.classic, .no_mercy] {
             let filler = ["money_1#1", "money_1#2", "money_1#3", "money_1#4", "money_2#1", "money_2#2", "money_2#3"]
-            let actionCard = variant == .no_mercy ? "nm_double_rent_1#1" : "double_rent#1"
+            let actionCard = variant == .no_mercy ? "double_rent_brown_light_blue#1" : "double_rent#1"
 
             // Human holds 8 cards (7 money + 1 action), taps End Turn, then discards the action card.
             let humanStart = makeGame(variant: variant, humanHand: filler + [actionCard], currentIndex: 0)
@@ -76,14 +76,24 @@ final class PlaySpotlightTests: XCTestCase {
     }
 
     func testRealBotPlayInNoMercyAttributesFromEventMessage() {
-        let before = makeGame(variant: .no_mercy, botHand: ["nm_double_rent_1#1"], currentIndex: 1)
+        let seats = [
+            PlayerConfig(id: "p1", name: "You", controller: .human),
+            PlayerConfig(id: "p2", name: "Ada", controller: .bot),
+            PlayerConfig(id: "p3", name: "Sam", controller: .bot),
+        ]
+        var before = Engine.createGame(GameConfig(players: seats, seed: 42, variant: .no_mercy))
+        before.turn = .actionWindow
+        before.currentPlayerIndex = 1
+        before.players[1].hand = ["double_rent_brown_light_blue#1"]
+        before.players[1].properties[.brown] = [PropertyCardPlacement(cardId: "brown_1#1", assignedColor: .brown)]
         var playAction = Action(.play_action, playerId: "p2")
-        playAction.cardId = "nm_double_rent_1#1"
+        playAction.cardId = "double_rent_brown_light_blue#1"
         playAction.color = .brown
         let after = apply(before, playAction)
 
-        let cue = PlaySpotlightResolver.resolve(before: before, after: after, viewerId: "p1")
-        XCTAssertEqual(cue?.cardId, "nm_double_rent_1#1")
+        // Check as viewer p3 (who is not the player currently awaiting the counter prompt).
+        let cue = PlaySpotlightResolver.resolve(before: before, after: after, viewerId: "p3")
+        XCTAssertEqual(cue?.cardId, "double_rent_brown_light_blue#1")
         XCTAssertEqual(cue?.playerId, "p2")
         XCTAssertEqual(cue?.playerName, "Ada")
         XCTAssertEqual(cue?.isJustSayNo, false)

@@ -1,23 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../engine';
-import { getCardDefinition, getDeckCards } from '../cards/catalog';
 import { resolveSpotlight } from '../ui/table/spotlight';
-import type { GameState, GameVariant } from '../engine/types';
+import type { GameVariant } from '../cards/catalog';
+import type { GameState } from '../engine/types';
 
 function makeGame(variant: GameVariant = 'classic'): GameState {
-  const game = createGame(['You', 'Ada'], { variant, seed: 42 });
-  game.players[0].controller = 'human';
-  game.players[1].controller = 'bot';
-  return game;
+  return createGame({
+    players: [
+      { id: 'p1', name: 'You', controller: 'human' },
+      { id: 'p2', name: 'Ada', controller: 'bot' },
+    ],
+    variant,
+    seed: 42,
+  });
 }
 
 function firstCard(actionKind: string, variant: GameVariant): string {
-  const card = getDeckCards(variant).find((id) => {
-    const def = getCardDefinition(id, variant);
-    return def.kind === 'action' && def.actionKind === actionKind;
-  });
-  if (!card) throw new Error(`Missing ${actionKind} in ${variant}`);
-  return card;
+  if (actionKind === 'double_rent') {
+    return variant === 'no_mercy' ? 'double_rent_brown_light_blue#1' : 'double_rent#1';
+  }
+  return `${actionKind}#1`;
 }
 
 describe('resolveSpotlight', () => {
@@ -129,10 +131,18 @@ describe('resolveSpotlight', () => {
           sourcePlayerId: before.players[0].id,
           targetPlayerId: before.players[1].id,
           actionCardId: debt,
-          effect: { kind: 'payment', reason: 'debt_collector', amount: 5 },
+          effect: {
+            kind: 'payment',
+            payload: {
+              sourcePlayerId: before.players[0].id,
+              targetPlayerId: before.players[1].id,
+              amount: 5,
+              reason: 'debt_collector',
+              actionCardId: debt,
+            },
+          },
           chain: [{ playerId: before.players[1].id, cardId: jsn }],
           awaitingPlayerId: before.players[0].id,
-          remainingTargetPlayerIds: [],
         },
       },
       history: [...before.history, { timestamp: 6, type: 'counter', message: 'Ada played Just Say No.' }],

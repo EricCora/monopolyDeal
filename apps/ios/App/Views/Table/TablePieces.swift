@@ -911,22 +911,39 @@ struct DiscardBrowser: View {
     }
 }
 
-/// The card another player just played, large enough to read across the table.
+/// The card another player just played, sized to stay inside the table.
+/// Under Reduce Motion or Reduce Effects it renders as a small static chip.
 struct PlaySpotlightView: View {
     var spotlight: PlaySpotlight
     var variant: GameVariant
     var width: CGFloat
+    var compactChip = false
+
+    private var cardName: String {
+        Catalog.lookup(spotlight.cardId, variant).map { CardText.spokenName($0) } ?? "a card"
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text("\(spotlight.playerName) played")
-                .font(.subheadline.weight(.heavy))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .dealGlass(in: Capsule())
-            CardView(cardId: spotlight.cardId, variant: variant, width: width)
-                .shadow(color: .black.opacity(0.55), radius: 22, y: 12)
+        Group {
+            if compactChip {
+                Text("\(spotlight.playerName) played \(cardName)")
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .dealGlass(in: Capsule())
+            } else {
+                VStack(spacing: 6) {
+                    Text("\(spotlight.playerName) played")
+                        .font(.caption.weight(.heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .dealGlass(in: Capsule())
+                    CardView(cardId: spotlight.cardId, variant: variant, width: width)
+                        .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
+                }
+            }
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
