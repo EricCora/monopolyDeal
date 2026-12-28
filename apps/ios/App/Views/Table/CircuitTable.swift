@@ -21,6 +21,8 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
     var extras: AnyView?
     var goalLabel: String?
     var coach: () -> Void
+    /// A set just completed, whose tile glows.
+    var glow: CardFeedbackCue?
     @ViewBuilder var menu: () -> MenuButton
     @ViewBuilder var hand: (CGFloat) -> Hand
 
@@ -349,6 +351,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         var individual = player
         individual.properties[color] = lane.board.entries
         let rent = Engine.getRentAmount(individual, color, session.variant)
+        let glowing = glow?.ownerId == player.id && glow?.color == color && lane.board.isComplete
         return Button {
             if player.id == viewer.id { openLane = lane.board }
             else { ui.inspectedOpponent = player.id }
@@ -369,7 +372,10 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             .shadow(color: ink.opacity(0.55), radius: 0, y: 1)
             .shadow(color: cream, radius: 0, y: 2)
             .shadow(color: ink.opacity(0.28), radius: 1, y: 4)
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.gold, lineWidth: 3).opacity(glowing ? 1 : 0))
+            .shadow(color: Palette.gold.opacity(glowing ? 0.95 : 0), radius: 7)
         }
+        .accessibilityValue(glowing ? "Just completed" : "")
         .rentSourceOutline(TableRentFlow.pending(game.pending)?.isSource(player, lane.board, session.variant) == true)
         .accessibilityLabel("\(lane.detail). Rent $\(rent)")
         .accessibilityIdentifier("circuit.deed.\(player.id).\(lane.id)")

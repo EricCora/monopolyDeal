@@ -282,7 +282,7 @@ struct TableView: View {
                     title: turnTitle, status: compactStatusText, formula: armedRentLabel ?? rentBreakdown,
                     event: latestEventText?.text, chooser: useCircuitDock ? ui.chooser : nil,
                     action: drawAction ?? passAction, endTurnLabel: endTurnLabel, extras: extras,
-                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach
+                    goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach, glow: cardFeedback
                 ) { menuButton } hand: { width in hand(cardWidth: width, landscape: true) }
                 .tableTestFrame()
                 .onAppear(perform: noteTurnedSideways)
@@ -1002,9 +1002,10 @@ struct TableView: View {
                 }
                 if !responseInFront, ReleaseExperience.cardFeedback, let cue = cardFeedback {
                     CardFeedbackBadge(cue: cue)
-                        // The overlay is centered in the top 70% of the screen. Keep
-                        // set completion above the cards, not over the set just made.
-                        .offset(y: landscape && cue.kind == .complete ? min(0, 34 - height * 0.35) : 0)
+                        // Sideways, a set's badge sits just below the header: clear of
+                        // the timer and plays left above, and of the glowing tile below.
+                        .padding(.top, landscape && cue.kind == .complete && extras != nil ? 49 : 0)
+                        .frame(maxHeight: .infinity, alignment: landscape && cue.kind == .complete ? .top : .center)
                         .id(cue.id)
                         .transition(cardsAnimate ? .scale(scale: 0.96).combined(with: .opacity) : .identity)
                         .task(id: cue.id) {
