@@ -1,4 +1,4 @@
-import { formatPropertyColor, getCardDefinition, type GameVariant, type PropertyColor } from '../../cards/catalog';
+import { formatPropertyColor, getCardDefinition, isEveryColorWild, type GameVariant, type PropertyColor } from '../../cards/catalog';
 import { attachedPropertyCards, cardMoneyValue, isCompletePropertySet, movablePropertyCards, PROPERTY_COLORS, propertySets, totalPayableValue } from '../../engine/core';
 import type { CounterRequest, GameEvent, GameState, PaymentRequest, PlayerState } from '../../engine/types';
 
@@ -85,8 +85,17 @@ function paymentStake(game: GameState, payment: PaymentRequest, payer: PlayerSta
     return paid === 0 ? `${reason}: owe $${debt} as a debt, unless you stop it.`
       : `${reason}: pay $${paid}, all you have, and owe $${debt} as a debt, unless you stop it.`;
   }
-  return paid === 0 ? `${reason}: you have nothing to pay the $${payment.amount} with.`
-    : `${reason}: pay $${paid}, all you have of the $${payment.amount}, unless you stop it.`;
+  if (paid > 0) return `${reason}: pay $${paid}, all you have of the $${payment.amount}, unless you stop it.`;
+  const cards = payableCards(game, payer);
+  return cards === 0 ? `${reason}: you have nothing to pay the $${payment.amount} with.`
+    : `${reason}: your $0 ${cards === 1 ? 'card still goes' : 'cards still go'} toward the $${payment.amount}, unless you stop it.`;
+}
+
+/** Cards that must go over even when together they are worth nothing, such as a Classic rainbow Wild. */
+function payableCards(game: GameState, payer: PlayerState): number {
+  const variant = game.variant ?? 'classic';
+  return [...payer.bank, ...PROPERTY_COLORS.flatMap((color) => payer.properties[color].map((entry) => entry.cardId))]
+    .filter((cardId) => !(variant === 'no_mercy' && isEveryColorWild(cardId, variant))).length;
 }
 
 /** What the target stands to lose. */
@@ -127,7 +136,9 @@ function blocked(game: GameState, request: CounterRequest): string {
       const { paid, debt } = paymentSplit(game, effect.payload, payer);
       // With more than two seats others may still pay, or already have.
       const from = game.players.length > 2 ? ` from ${payer.name}` : '';
-      if (paid === 0) return debt > 0 ? `You won't collect a $${debt} debt${from}.` : `${payer.name} had nothing to pay with.`;
+      if (paid === 0 && debt > 0) return `You won't collect a $${debt} debt${from}.`;
+      const cards = payableCards(game, payer);
+      if (paid === 0) return cards === 0 ? `${payer.name} had nothing to pay with.` : `You won't get ${payer.name}'s $0 ${cards === 1 ? 'card' : 'cards'}.`;
       return debt > 0 ? `You won't collect $${paid} now or a $${debt} debt${from}.` : `You won't collect $${paid}${from}.`;
     }
     case 'sly_deal': return "You won't take a property.";
