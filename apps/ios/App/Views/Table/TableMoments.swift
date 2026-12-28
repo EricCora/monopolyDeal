@@ -24,8 +24,9 @@ struct TurnClockPill: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = clock.deadline?.timeIntervalSince(context.date)
-            let shown = remaining ?? context.date.timeIntervalSince(clock.startedAt)
+            let now = clock.pausedAt ?? context.date
+            let remaining = clock.deadline?.timeIntervalSince(now)
+            let shown = remaining ?? max(0, now.timeIntervalSince(clock.startedAt))
             let urgent = remaining.map { $0 <= 10 } ?? false
             Label(ClockText.format(shown), systemImage: "hourglass")
                 .font(.caption.weight(.heavy).monospacedDigit())

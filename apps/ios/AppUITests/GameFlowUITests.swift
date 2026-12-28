@@ -10,7 +10,7 @@ final class GameFlowUITests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -52,5 +52,28 @@ final class GameFlowUITests: XCTestCase {
         tap("home.playDeal")
         XCTAssertTrue(app.descendants(matching: .any)["table.opening"].waitForExistence(timeout: 10))
         capture("20-opening")
+    }
+
+    /// Full-screen captures of the Undo bar and the restored game on the sideways table.
+    func testGameSwitchScreens() {
+        app.launchArguments = ["-seed", "7", "-storeDirectory", "uitest-\(UUID().uuidString)"]
+        app.launch()
+        tap("home.playDeal")
+        waitForPhoneTableToTurn(app)
+        tap("action.draw")
+        sleep(1)
+        app.terminate()
+        app.launch()
+        tap("home.practice")
+        tap("Classic, Easy")
+        waitForPhoneTableToTurn(app)
+        XCTAssertTrue(app.buttons["switch.undo"].waitForExistence(timeout: 5))
+        sleep(2)
+        capture("A-undo")
+        tap("switch.undo")
+        XCTAssertTrue(app.buttons["action.pass"].waitForExistence(timeout: 10))
+        waitForPhoneTableToTurn(app)
+        sleep(2)
+        capture("A-restored")
     }
 }

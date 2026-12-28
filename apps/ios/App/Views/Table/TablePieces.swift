@@ -244,6 +244,7 @@ struct HandFan: View {
     private func dealOpeningHand() async {
         guard animatesDeal, session.game?.history.isEmpty == true, !allCards.isEmpty else {
             dealtCount = nil
+            session.tableReady()
             return
         }
         dealtCount = 0
@@ -253,6 +254,9 @@ struct HandFan: View {
             withAnimation(.snappy(duration: 0.34)) { dealtCount = index }
         }
         dealtCount = nil
+        // The last card is still landing.
+        try? await Task.sleep(for: .milliseconds(340))
+        session.tableReady()
     }
 
     @ViewBuilder

@@ -110,8 +110,8 @@ final class NearbyHostMatch: TableSession {
         onFeedback(host.lastRejection == nil ? .success : .error)
     }
 
-    func undo() { host.undo() }
-    func resetTurn() { host.resetTurn() }
+    func undo() { onFeedback(.undo); host.undo() }
+    func resetTurn() { onFeedback(.undo); host.resetTurn() }
     func togglePause() {}
 
     func start() { host.start() }
@@ -137,7 +137,7 @@ final class NearbyHostMatch: TableSession {
             recorder.clear()
             return
         }
-        if recorder.noteFinished(game, viewerId: view.yourSeatId, log: table.log, store: store) { onFeedback(.win) }
+        if recorder.noteFinished(game, viewerId: view.yourSeatId, log: table.log, store: store) { onFeedback(game.winnerId == view.yourSeatId ? .win : .loss) }
     }
 
     private func scheduleSave(_ table: NearbyTable) {
@@ -219,8 +219,8 @@ final class NearbyGuestMatch: TableSession {
         onFeedback(.success)
     }
 
-    func undo() { guest.undo() }
-    func resetTurn() { guest.resetTurn() }
+    func undo() { onFeedback(.undo); guest.undo() }
+    func resetTurn() { onFeedback(.undo); guest.resetTurn() }
     func togglePause() {}
 
     /// Called when the view changes: nudges on a new prompt, and records a finished game.
@@ -233,7 +233,7 @@ final class NearbyGuestMatch: TableSession {
             recorder.clear()
             return
         }
-        if recorder.noteFinished(game, viewerId: view.yourSeatId, log: view.log, store: store) { onFeedback(.win) }
+        if recorder.noteFinished(game, viewerId: view.yourSeatId, log: view.log, store: store) { onFeedback(game.winnerId == view.yourSeatId ? .win : .loss) }
     }
 }
 

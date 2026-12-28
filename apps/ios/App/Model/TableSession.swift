@@ -9,6 +9,8 @@ struct TurnClockInfo: Equatable {
     var playerId: PlayerId
     var startedAt: Date
     var deadline: Date?
+    /// When the clock stopped: the game is paused, or the cards are still being dealt.
+    var pausedAt: Date? = nil
 }
 
 struct PauseAction {
@@ -49,6 +51,8 @@ protocol TableSession: AnyObject {
     var pauseAction: PauseAction? { get }
 
     var actionInFlight: Bool { get }
+    /// The table is on screen and the opening hand has been dealt.
+    func tableReady()
     func perform(_ action: Action)
     /// God mode: the deck, next card first, when the viewer is about to draw. Nil when it can't be seen.
     func peekDeck() async -> [String]?
@@ -59,6 +63,7 @@ protocol TableSession: AnyObject {
 
 extension TableSession {
     var actionInFlight: Bool { false }
+    func tableReady() {}
     var turnClock: TurnClockInfo? { nil }
     var series: MatchSeries? { nil }
     var isSpectating: Bool { false }
@@ -119,6 +124,12 @@ final class LocalMatch: TableSession {
     var errorMessage: String?
 
     private var clockRuns = false
+    /// The table is still opening, so the clock waits.
+    private var opening = false
+    private var openingTask: Task<Void, Never>?
+    /// Time already used, and time left, carried over from a game closed while paused.
+    private var restoredUsed: TimeInterval?
+    private var carriedRemaining: TimeInterval?
     private var clockTask: Task<Void, Never>?
     private var logMarks: [Int] = []
     /// How long a Speed turn lasts. UI tests shorten it.
@@ -211,7 +222,24 @@ final class LocalMatch: TableSession {
 
     func start() {
         active = true
+        if isPaused {
+            restoredUsed = preferences().pausedClockUsed
+            carriedRemaining = preferences().pausedClockRemaining
+        }
+        opening = true
+        openingTask = Task { [weak self] in
+            // The hand reports when it has been dealt. Some layouts show no hand.
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { self?.tableReady() }
+        }
         scheduleBotIfNeeded()
+        syncClock()
+    }
+
+    func tableReady() {
+        guard opening else { return }
+        opening = false
+        openingTask?.cancel()
         syncClock()
     }
 
@@ -219,6 +247,7 @@ final class LocalMatch: TableSession {
         active = false
         botTask?.cancel()
         botTask = nil
+        openingTask?.cancel()
         clockTask?.cancel()
         clockTask = nil
         turnClock = nil
@@ -280,7 +309,8 @@ final class LocalMatch: TableSession {
             onFeedback(.error)
             return
         }
-        onFeedback(ReleaseExperience.cardFeedback && action.type == .play_to_bank ? .tap : .success)
+        let byBot = game.players.first { $0.id == action.playerId }?.controller == .bot
+        let wasBotsMove = promptPlayer?.controller == .bot
         errorMessage = nil
         let previousPrompt = prompt?.playerId
         let nextPrompt = Engine.nextPrompt(result.state).playerId
@@ -301,6 +331,12 @@ final class LocalMatch: TableSession {
         next.recordAcceptedAction(action, automated: automated, historyStart: max(0, next.history.count - result.events.count))
         self.game = next
         refreshDerived()
+        // One cue a move: your turn coming round matters more than the bot's last card.
+        if wasBotsMove && promptPlayer?.controller != .bot && !Engine.isGameOver(next).done {
+            onFeedback(.turn)
+        } else {
+            onFeedback(automated && byBot ? .bot : ReleaseExperience.cardFeedback && action.type == .play_to_bank ? .tap : .success)
+        }
         scheduleSave()
         finalizeIfGameOver(next, previous: game)
         scheduleBotIfNeeded()
@@ -313,6 +349,7 @@ final class LocalMatch: TableSession {
         if let mark = logMarks.popLast() { log?.actions.removeSubrange(mark...) }
         game = previous
         errorMessage = nil
+        onFeedback(.undo)
         refreshDerived()
         scheduleSave()
     }
@@ -324,6 +361,7 @@ final class LocalMatch: TableSession {
         logMarks = []
         game = first
         errorMessage = nil
+        onFeedback(.undo)
         refreshDerived()
         scheduleSave()
     }
@@ -337,6 +375,8 @@ final class LocalMatch: TableSession {
             updatePreferences {
                 $0.gamePaused = pausing
                 $0.pausedGameId = pausing ? id : nil
+                $0.pausedClockUsed = nil
+                $0.pausedClockRemaining = nil
             }
         }
         if pausing {
@@ -351,6 +391,7 @@ final class LocalMatch: TableSession {
     // MARK: Clock
 
     /// Every game shows a turn clock. Speed games also run out, and then a bot moves.
+    /// Stopped time never counts, so both ends of the clock move when it starts again.
     private func syncClock() {
         guard active, let game, let prompt, !Engine.isGameOver(game).done else {
             clockTask?.cancel()
@@ -358,18 +399,46 @@ final class LocalMatch: TableSession {
             turnClock = nil
             return
         }
-        let runs = options.speed && promptPlayer?.controller != .bot && !shouldShowShield && !isPaused
-        if turnClock?.playerId == prompt.playerId && runs == clockRuns { return }
-        clockRuns = runs
+        let runs = options.speed && promptPlayer?.controller != .bot && !shouldShowShield
+        let before = turnClock
         let now = Date.now
-        turnClock = TurnClockInfo(playerId: prompt.playerId, startedAt: now, deadline: runs ? now.addingTimeInterval(speedTurnSeconds) : nil)
-        scheduleExpiry()
+        if turnClock?.playerId != prompt.playerId || runs != clockRuns {
+            if let old = turnClock, old.playerId != prompt.playerId { carriedRemaining = nil }
+            clockRuns = runs
+            turnClock = TurnClockInfo(
+                playerId: prompt.playerId, startedAt: now.addingTimeInterval(-(restoredUsed ?? 0)),
+                deadline: runs ? now.addingTimeInterval(carriedRemaining ?? speedTurnSeconds) : nil)
+            restoredUsed = nil
+            if runs { carriedRemaining = nil }
+        }
+        if isPaused || opening {
+            if turnClock?.pausedAt == nil { turnClock?.pausedAt = now }
+        } else if let since = turnClock?.pausedAt {
+            let stopped = now.timeIntervalSince(since)
+            turnClock?.startedAt.addTimeInterval(stopped)
+            turnClock?.deadline?.addTimeInterval(stopped)
+            turnClock?.pausedAt = nil
+        }
+        rememberPausedClock()
+        if turnClock != before { scheduleExpiry() }
+    }
+
+    private func rememberPausedClock() {
+        guard !isRetry, isPaused, let clock = turnClock, let pausedAt = clock.pausedAt else { return }
+        let used = pausedAt.timeIntervalSince(clock.startedAt)
+        let remaining = clock.deadline?.timeIntervalSince(pausedAt) ?? carriedRemaining
+        let stored = preferences()
+        guard stored.pausedClockUsed != used || stored.pausedClockRemaining != remaining else { return }
+        updatePreferences {
+            $0.pausedClockUsed = used
+            $0.pausedClockRemaining = remaining
+        }
     }
 
     private func scheduleExpiry() {
         clockTask?.cancel()
         clockTask = nil
-        guard let deadline = turnClock?.deadline else { return }
+        guard let deadline = turnClock?.deadline, turnClock?.pausedAt == nil else { return }
         clockTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
             if Task.isCancelled { return }
@@ -429,7 +498,7 @@ final class LocalMatch: TableSession {
         if isRetry {
             turnSnapshots = []
             onPracticeFinished?(state)
-            if !botWon { onFeedback(.win) }
+            onFeedback(botWon ? .loss : .win)
             return
         }
         winningPlay = WinningPlay(before: previous, after: state)
@@ -447,7 +516,7 @@ final class LocalMatch: TableSession {
         store.clearActiveGame()
         saveTask?.cancel()
         turnSnapshots = []
-        if !botWon { onFeedback(.win) }
+        onFeedback(botWon ? .loss : .win)
         #if DEBUG
         onFinished?()
         #endif

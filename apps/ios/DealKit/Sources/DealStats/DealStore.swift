@@ -68,6 +68,9 @@ public struct Preferences: Codable, Hashable, Sendable {
     public var onlineName = ""
     public var gamePaused = false
     public var pausedGameId: String?
+    /// What was on the turn clock when the game was paused, in seconds, so closing the app doesn't refill it.
+    public var pausedClockUsed: Double?
+    public var pausedClockRemaining: Double?
     /// On a phone, the game table turns sideways. Off keeps it upright.
     public var landscapeTable = true
 
@@ -75,7 +78,7 @@ public struct Preferences: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case tableStyle, cardBack, reducedEffects, confirmRiskyActions, soundEnabled, hapticsEnabled, coachEnabled
-        case hardCoach, customRulesEnabled, onlineName, gamePaused, pausedGameId, landscapeTable
+        case hardCoach, customRulesEnabled, onlineName, gamePaused, pausedGameId, pausedClockUsed, pausedClockRemaining, landscapeTable
     }
 
     /// Every field falls back to its default, so a newer build can add settings freely.
@@ -93,6 +96,8 @@ public struct Preferences: Codable, Hashable, Sendable {
         onlineName = (try? c.decodeIfPresent(String.self, forKey: .onlineName)) ?? ""
         gamePaused = (try? c.decodeIfPresent(Bool.self, forKey: .gamePaused)) ?? false
         pausedGameId = try? c.decodeIfPresent(String.self, forKey: .pausedGameId)
+        pausedClockUsed = try? c.decodeIfPresent(Double.self, forKey: .pausedClockUsed)
+        pausedClockRemaining = try? c.decodeIfPresent(Double.self, forKey: .pausedClockRemaining)
         landscapeTable = (try? c.decodeIfPresent(Bool.self, forKey: .landscapeTable)) ?? true
     }
 }

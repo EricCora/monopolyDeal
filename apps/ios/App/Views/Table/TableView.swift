@@ -117,7 +117,7 @@ struct TableView: View {
                 }
 
                 if isTurningSideways(geometry.size) {
-                    Color.clear
+                    TableOpening()
                 } else {
                     tableContent(landscape: landscape, wide: wide, size: geometry.size)
                 }
@@ -305,7 +305,11 @@ struct TableView: View {
 
     /// A phone that's about to turn the table sideways but is still upright.
     private func isTurningSideways(_ size: CGSize) -> Bool {
-        awaitingTurn && UIDevice.current.userInterfaceIdiom == .phone
+        #if DEBUG
+        // Holds the opening on screen, for tests and screenshots.
+        if UserDefaults.standard.bool(forKey: "previewOpening") { return true }
+        #endif
+        return awaitingTurn && UIDevice.current.userInterfaceIdiom == .phone
             && app.preferences.landscapeTable && size.width <= size.height
     }
 
