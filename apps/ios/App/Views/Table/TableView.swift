@@ -734,9 +734,15 @@ struct TableView: View {
             if case .counter(let request) = game.pending, request.sourcePlayerId == session.viewerId { return "Answer the block" }
             return "Respond to action"
         case .debt: return "Choose debt repayment"
-        case .discard: return "Discard to end turn"
+        case .discard: return discardStatus(compact: true)
         default: return statusText
         }
+    }
+
+    private func discardStatus(compact: Bool) -> String {
+        guard let game = session.game else { return "" }
+        let over = (session.viewer?.hand.count ?? 0) - Engine.ruleset(game).maxHandAtEndTurn
+        return TurnCopy.discardStatus(toDiscard: over, endingTurn: game.turn.endingTurn == true, compact: compact)
     }
 
     private var statusText: String {
@@ -760,8 +766,7 @@ struct TableView: View {
             let remaining = Engine.ruleset(game).maxPlaysPerTurn - game.turn.playsUsed
             return remaining > 0 ? "Play up to \(remaining) more card\(remaining == 1 ? "" : "s"), or end your turn." : "No plays left. End your turn."
         case .discard:
-            let over = (session.viewer?.hand.count ?? 0) - Engine.ruleset(game).maxHandAtEndTurn
-            return "Discard \(over) card\(over == 1 ? "" : "s") to end your turn."
+            return discardStatus(compact: false)
         case .debt:
             return "Repay your debt: tap a card from your hand."
         default:

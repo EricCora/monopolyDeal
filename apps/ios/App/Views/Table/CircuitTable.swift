@@ -393,6 +393,17 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         .foregroundStyle(palette.text)
     }
 
+    private var playsLeft: Int { Engine.ruleset(game).maxPlaysPerTurn - game.turn.playsUsed }
+
+    private var playsSpent: Bool { session.isViewersPrompt && session.prompt?.kind == .main && playsLeft <= 0 }
+
+    /// "No plays left" or what's still to discard, on the viewer's own turn.
+    private var needsHeadline: String? {
+        guard session.isViewersPrompt, let kind = session.prompt?.kind, kind == .main || kind == .discard else { return nil }
+        let over = kind == .discard ? viewer.hand.count - Engine.ruleset(game).maxHandAtEndTurn : 0
+        return TurnCopy.dockHeadline(playsLeft: playsLeft, toDiscard: over, endingTurn: game.turn.endingTurn == true)
+    }
+
     private var dock: some View {
         VStack(spacing: 6) {
             if let chooser, useTargetGrid(chooser) {
@@ -420,7 +431,8 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             } else {
                 Text(goalLabel ?? "\(session.variant.label.uppercased()) · \(goal) SETS TO WIN").font(.system(size: 10, weight: .bold)).tracking(0.6)
                     .foregroundStyle(palette.secondary)
-                Text(formula ?? (action?.action.type == .pass_turn ? "Choose a card" : status))
+                Text(formula ?? needsHeadline ?? (action?.action.type == .pass_turn ? "Choose a card" : status))
+                    .contentTransition(.identity)
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(formula == nil ? palette.text : palette.caution)
@@ -444,10 +456,11 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     Button { actions.perform(action.action) } label: {
                         Label(draw ? "Draw" : endTurnLabel, systemImage: draw ? "arrow.down" : "checkmark")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(draw ? palette.night : palette.text)
-                            .background(draw ? palette.accent : palette.seat, in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(draw || playsSpent ? palette.night : palette.text)
+                            .background(draw || playsSpent ? palette.accent : palette.seat, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.3)))
                     }.accessibilityIdentifier(draw ? "action.draw" : "action.pass")
+                    .oneGentlePulse(when: !draw && playsSpent)
                 }
             }
         }

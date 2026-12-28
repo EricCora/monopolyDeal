@@ -17,4 +17,15 @@ import DealStats
         #expect(OwnSetsLayout(lanes: 10, width: 300, height: 64).tileWidth == 56)
         #expect(OwnSetsLayout(lanes: 2, width: 300, height: 64).tileWidth == 80)
     }
+
+    @Test func turnWordingFollowsPlaysAndDiscards() {
+        #expect(TurnCopy.dockHeadline(playsLeft: 0, toDiscard: 0, endingTurn: false) == "No plays left")
+        #expect(TurnCopy.dockHeadline(playsLeft: 1, toDiscard: 0, endingTurn: false) == nil)
+        #expect(TurnCopy.dockHeadline(playsLeft: 0, toDiscard: 2, endingTurn: false) == "Discard 2")
+        #expect(TurnCopy.dockHeadline(playsLeft: 2, toDiscard: 1, endingTurn: true) == "Discard 1 more")
+        #expect(TurnCopy.discardStatus(toDiscard: 2, endingTurn: true, compact: true) == "Discard 2 to end turn")
+        #expect(TurnCopy.discardStatus(toDiscard: 2, endingTurn: false, compact: true) == "Discard 2, then End Turn")
+        #expect(TurnCopy.discardStatus(toDiscard: 1, endingTurn: true, compact: false) == "Discard 1 card to end your turn.")
+        #expect(TurnCopy.discardStatus(toDiscard: 2, endingTurn: false, compact: false) == "Discard 2 cards, then end your turn.")
+    }
 }

@@ -21,3 +21,19 @@ public struct OwnSetsLayout: Equatable, Sendable {
         tileWidth = min(Self.maximumTileWidth, max(Self.minimumTileWidth, fitting))
     }
 }
+
+/// What the turn still needs, in words. Mirrors `src/ui/table/turnCopy.ts`.
+public enum TurnCopy {
+    /// The action column's headline, or nil when the usual one still applies.
+    public static func dockHeadline(playsLeft: Int, toDiscard: Int, endingTurn: Bool) -> String? {
+        if toDiscard > 0 { return endingTurn ? "Discard \(toDiscard) more" : "Discard \(toDiscard)" }
+        return playsLeft <= 0 ? "No plays left" : nil
+    }
+
+    /// After End Turn the last discard ends the turn; otherwise End Turn still has to be pressed.
+    public static func discardStatus(toDiscard: Int, endingTurn: Bool, compact: Bool) -> String {
+        if compact { return endingTurn ? "Discard \(toDiscard) to end turn" : "Discard \(toDiscard), then End Turn" }
+        let cards = "Discard \(toDiscard) card\(toDiscard == 1 ? "" : "s")"
+        return endingTurn ? "\(cards) to end your turn." : "\(cards), then end your turn."
+    }
+}
