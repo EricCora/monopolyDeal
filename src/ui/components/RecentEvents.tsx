@@ -1,3 +1,4 @@
+import type { GameVariant } from '../../cards/catalog';
 import { useMemo, useState } from 'react';
 import type { GameEvent } from '../../engine';
 import { buildLogTurns, filterLogTurns, type LogEntry, type LogFilter } from '../table/gameLog';
@@ -5,6 +6,9 @@ import { Icon } from './icons';
 import { PlayerAvatar } from '../table/tablePieces';
 
 interface RecentEventsProps {
+  variant?: GameVariant;
+  /** The name to show as "You", from `youName`. */
+  you?: string | null;
   events: GameEvent[];
   playerNames: string[];
   playerNamesById?: Readonly<Record<string, string>>;
@@ -30,10 +34,10 @@ function EntryText({ entry, playerNamesById }: { entry: LogEntry; playerNamesByI
 }
 
 /** The game so far, one card per turn, newest first. */
-export function RecentEvents({ events, playerNames, playerNamesById, finished = false }: RecentEventsProps) {
+export function RecentEvents({ events, playerNames, playerNamesById, finished = false, variant, you }: RecentEventsProps) {
   const [filter, setFilter] = useState<LogFilter>('all');
   const [visibleTurns, setVisibleTurns] = useState(TURNS_PER_PAGE);
-  const turns = useMemo(() => filterLogTurns(buildLogTurns(events, playerNames, finished), filter), [events, filter, finished, playerNames]);
+  const turns = useMemo(() => filterLogTurns(buildLogTurns(events, playerNames, finished, { variant, you }), filter), [events, filter, finished, playerNames, variant, you]);
 
   return (
     <section className="game-log" aria-label="Game log">

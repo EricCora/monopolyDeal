@@ -1,4 +1,6 @@
+import { formatPropertyColor, getCardDefinition, type GameVariant } from '../../cards/catalog';
 import type { GameEvent } from '../../engine';
+import { phrase, sayAs } from './wording';
 
 export type LogFilter = 'all' | 'action' | 'money' | 'property';
 export type LogTone = 'action' | 'money' | 'property' | 'turn' | 'neutral';
@@ -53,7 +55,7 @@ const PLAYED_JUST_SAY_NO = ' played Just Say No.';
  * engine's messages stay as they are, because recorded traces and replays use them.
  * Mirrors `displayMessages` in GameLogModel.swift.
  */
-function displayMessages(events: GameEvent[], playerNames: string[]): (string | null)[] {
+function displayMessages(events: GameEvent[], playerNames: string[], variant: GameVariant): (string | null)[] {
   let justSayNoPlayed = false;
   return events.map((event, index) => {
     const { message } = event;
@@ -77,6 +79,8 @@ function displayMessages(events: GameEvent[], playerNames: string[]): (string | 
         return `${actor} handed over ${count} card${count === 1 ? '' : 's'} worth $0 to ${nothing[1]} (${nothing[2]}).`;
       }
       if (nothing) return `${actor} had nothing to pay ${nothing[1]} (${nothing[2]}).`;
+      const cards = paidCards(event, variant);
+      if (cards) return `${message.slice(0, -1)}: ${cards}.`;
     }
     if (event.type === 'debt_card_resolved' && rest === ' resolved a received debt card.') {
       const previous = events[index - 1];
@@ -90,11 +94,47 @@ function displayMessages(events: GameEvent[], playerNames: string[]): (string | 
   });
 }
 
+/** "Brown property + $4": each property by name, everything else by what it was worth. Null without any. */
+function paidCards(event: GameEvent, variant: GameVariant): string | null {
+  const cards = (event.paymentCardIds ?? []).map((cardId) => getCardDefinition(cardId, variant));
+  const properties = cards.flatMap((card) => (card.kind === 'property' ? [`${formatPropertyColor(card.color!)} property`] : card.kind === 'wild' ? [card.name] : []));
+  if (properties.length === 0) return null;
+  const rest = cards.filter((card) => card.kind !== 'property' && card.kind !== 'wild')
+    .reduce((sum, card) => sum + (card.moneyValue ?? card.value), 0);
+  return `${properties.join(', ')}${rest > 0 ? ` + $${rest}` : ''}`;
+}
+
+export interface LogWording {
+  variant?: GameVariant;
+  /** The name to show as "You", from `youName`. */
+  you?: string | null;
+}
+
+/** The events worth showing, each carrying the line to show for it. */
+export function shownEvents(events: GameEvent[], playerNames: string[], variant: GameVariant = 'classic'): GameEvent[] {
+  const messages = displayMessages(events, playerNames, variant);
+  return events.flatMap((event, index) => {
+    const message = messages[index];
+    return message === null ? [] : [{ ...event, message }];
+  });
+}
+
+/** The newest event worth showing, with its line in the log's words. */
+export function latestShown(events: GameEvent[], playerNames: string[], { variant = 'classic', you }: LogWording = {}): { event: GameEvent; text: string } | null {
+  const event = shownEvents(events, playerNames, variant).at(-1);
+  return event ? { event, text: sayAs(event.message, you) } : null;
+}
+
+/** The newest line worth showing under the status, in the log's words. */
+export function latestLine(events: GameEvent[], playerNames: string[], wording: LogWording = {}): string | null {
+  return latestShown(events, playerNames, wording)?.text ?? null;
+}
+
 /** The game's events by turn, newest turn first and newest entry first within it. */
-export function buildLogTurns(events: GameEvent[], playerNames: string[], finished = false): LogTurn[] {
+export function buildLogTurns(events: GameEvent[], playerNames: string[], finished = false, { variant = 'classic', you }: LogWording = {}): LogTurn[] {
   const turns: LogTurn[] = [];
   let current: LogTurn | null = null;
-  const messages = displayMessages(events, playerNames);
+  const messages = displayMessages(events, playerNames, variant);
   events.forEach((event, index) => {
     const message = messages[index];
     if (message === null) return;
@@ -102,11 +142,12 @@ export function buildLogTurns(events: GameEvent[], playerNames: string[], finish
       current = { id: `turn-${turns.length + 1}`, number: turns.length + 1, playerName: null, entries: [], isCurrent: false };
       turns.push(current);
     }
-    const actor = actorOf(message, playerNames);
+    const engineActor = actorOf(message, playerNames);
+    const actor = engineActor && engineActor === you ? 'You' : engineActor;
     current.playerName ??= actor;
     current.entries.push({
       id: `${index}`,
-      message,
+      message: phrase(message, you),
       actor,
       timestamp: event.timestamp,
       ...(event.automatedForPlayerId ? { automatedForPlayerId: event.automatedForPlayerId } : {}),

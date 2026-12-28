@@ -30,6 +30,45 @@ struct PromptPanel: View {
     var actions: TableActions
     var ui: TableUI
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    /// What a skipped Accept let happen, shown for a few seconds.
+    @State private var skipNotice: String?
+    /// The answer already sent, so it is never sent twice, and the one to ask about after all.
+    @State private var skipSent: String?
+    @State private var skipRefused: String?
+    /// The latest skipped Accept, and where in the history it was answered from.
+    @State private var skipAsked: String?
+    @State private var skipFrom = 0
+
+    /// The response to give without asking. Nil once the table has refused it.
+    private var skip: Action? {
+        guard !session.isReplay, !session.isSpectating, session.isViewersPrompt,
+              let game = session.game, let viewerId = session.viewerId, skipRefused != SkipAccept.key(game) else { return nil }
+        return SkipAccept.action(game, viewerId: viewerId, legal: session.legalActions)
+    }
+
+    private struct SkipKey: Equatable {
+        var move: String?
+        var ready: Bool
+    }
+
+    /// Pausing, leaving the app or anything else changing the table restarts or cancels the wait.
+    private func answerAfterAMoment(_ action: Action) async {
+        guard let game = session.game, let viewerId = session.viewerId, case .counter(let request) = game.pending else { return }
+        let move = SkipAccept.key(game)
+        skipAsked = move
+        skipFrom = game.history.count
+        skipNotice = SkipAccept.notice(request, game: game, viewerId: viewerId)
+        guard !session.isPaused, scenePhase == .active, !session.actionInFlight else { return }
+        if skipSent != move {
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            skipSent = move
+            actions.perform(action)
+        }
+        try? await Task.sleep(for: .seconds(4))
+        if !Task.isCancelled { skipRefused = move }
+    }
 
     private var isPropertyPick: Bool {
         switch session.game?.pending {
@@ -38,9 +77,21 @@ struct PromptPanel: View {
         }
     }
 
+    private var isResponding: Bool {
+        if case .counter = session.game?.pending { true } else { false }
+    }
+
+    @ViewBuilder
     var body: some View {
         Group {
-            if session.isViewersPrompt, !session.isPaused, case .counter(let request)? = session.game?.pending {
+            if let skip {
+                // No panel: the notice says what happened while the answer goes in.
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .task(id: SkipKey(move: session.game.map(SkipAccept.key), ready: !session.isPaused && scenePhase == .active && !session.actionInFlight)) {
+                        await answerAfterAMoment(skip)
+                    }
+            } else if session.isViewersPrompt, !session.isPaused, case .counter(let request)? = session.game?.pending {
                 CounterPanel(session: session, actions: actions, request: request)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if session.isViewersPrompt, !session.isPaused, case .payment(let request)? = session.game?.pending {
@@ -87,6 +138,48 @@ struct PromptPanel: View {
             }
         }
         .animation(.snappy(duration: 0.32), value: session.prompt)
+
+        // Always present, unlike the views above and below, so these changes are never missed.
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            // Once the response is over, a rematch or a loaded game may reach the same point again.
+            .onChange(of: isResponding) {
+                if !isResponding {
+                    skipSent = nil
+                    skipRefused = nil
+                }
+            }
+            .onChange(of: skipNotice) {
+                if let skipNotice { AccessibilityNotification.Announcement(skipNotice).post() }
+            }
+
+        // Its own layer, so it stays up after the response it reports has gone through.
+        if let skipNotice {
+            VStack {
+                Label(skipNotice, systemImage: "info.circle")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .glassPanel(cornerRadius: 18, tint: Color.black.opacity(0.6))
+                    .padding(.top, 54)
+                    .accessibilityIdentifier("skip.notice")
+                Spacer()
+            }
+            .allowsHitTesting(false)
+            // A steal names no card until the bot picks it, so the line is replaced once it has.
+            .onChange(of: session.game?.history.count) {
+                guard skipSent == skipAsked, let game = session.game, let viewerId = session.viewerId else { return }
+                if let loss = game.history.dropFirst(skipFrom).lazy.compactMap({ PromptCopy.lossLine(game, event: $0, viewerId: viewerId) }).first {
+                    self.skipNotice = loss
+                }
+            }
+            .task(id: skipNotice) {
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { self.skipNotice = nil }
+            }
+        }
     }
 
     private var panelContent: AnyView? {
@@ -480,8 +573,7 @@ private struct PaymentPanel: View {
         var label = Catalog.card(cardId, session.variant).name
         if inCompleteSet { label += ", breaks complete set" }
         if completesTheirs, let game = session.game {
-            // Name the sets this card is part of finishing, with whatever is already picked.
-            let colors = RivalSets.setsCompleted(game, paying: selected.filter { $0 != cardId } + [cardId])
+            let colors = RivalSets.setsAdded(game, by: cardId, selected: selected)
             label += ", would complete their \(colors.map(\.label).joined(separator: " and ")) set"
         }
         return label
@@ -690,7 +782,24 @@ private struct RentTargetPanel: View {
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("prompt.\(index)")
             }
+            if PromptCopy.canCancelPick(session.game?.pending, canUndo: session.canUndo) {
+                CancelRentButton(session: session)
+            }
         }
+    }
+}
+
+/// Takes the rent card back. No other pick can be: a response window has already opened.
+struct CancelRentButton: View {
+    var session: any TableSession
+
+    var body: some View {
+        Button("Cancel") { session.undo() }
+            .font(.headline.weight(.semibold))
+            .frame(minWidth: 88, minHeight: 44)
+            .buttonStyle(.glass)
+            .accessibilityLabel("Cancel rent")
+            .accessibilityIdentifier("action.cancelRent")
     }
 }
 

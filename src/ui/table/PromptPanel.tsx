@@ -7,7 +7,7 @@ import { Icon } from '../components/icons';
 import { boardLanes, PROPERTY_COLORS } from './boardModel';
 import { bankByValueDescending } from './paymentOrder';
 import { counterCopy } from './promptCopy';
-import { completingCards, progressCaption, setsCompleted, setsWarning } from './rivalSets';
+import { completingCards, progressCaption, setsAdded, setsCompleted, setsWarning } from './rivalSets';
 
 export interface PanelChoice {
   id: string;
@@ -35,6 +35,8 @@ interface PromptPanelProps {
   onPaymentCardToggle: (cardId: string) => void;
   onAutoSelectPayment: () => void;
   onClearPayment?: () => void;
+  /** Set only while the play being answered can still be taken back. */
+  onCancelPick?: () => void;
   onSubmitSelectedPayment: () => void;
   onOpenChoices: (cardId: string, title: string, choices: PanelChoice[]) => void;
 }
@@ -134,8 +136,7 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
     const selected = selectedPaymentCards.includes(cardId);
     const card = getCardDefinition(cardId, variant);
     const baseLabel = card.kind === 'money' ? `$${card.moneyValue ?? card.value}` : card.name;
-    const completes = marked.has(cardId)
-      ? setsCompleted(game, [...chosen.filter((id) => id !== cardId), cardId]).map(formatPropertyColor).join(' and ') : '';
+    const completes = marked.has(cardId) ? setsAdded(game, cardId, chosen).map(formatPropertyColor).join(' and ') : '';
     return (
       <button
         key={cardId}
@@ -160,7 +161,7 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
         title={`Pay ${nameOf(game, request.sourcePlayerId)} $${request.amount}`}
         subtitle={readable(payableCount === 0 ? request.reason
           : isShortfall && totalPayableValue === 0
-            ? `${request.reason}. These ${payableCount} $0 card${payableCount === 1 ? '' : 's'} still go toward the payment.`
+            ? `${request.reason}. ${payableCount === 1 ? 'Your $0 card still goes' : `These ${payableCount} $0 cards still go`} toward the payment.`
             : isShortfall ? `${request.reason}. You must pay with all available cards.` : request.reason)}
       />
       {rival ? <RivalStrip player={rival} variant={variant} /> : null}
@@ -458,6 +459,9 @@ export function PromptPanel(props: PromptPanelProps) {
               </button>
             ))}
           </div>
+          {props.onCancelPick ? (
+            <button type="button" className="glass-button" aria-label="Cancel rent" onClick={props.onCancelPick} disabled={props.disabled}>Cancel</button>
+          ) : null}
         </>
       );
     }

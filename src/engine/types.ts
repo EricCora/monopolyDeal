@@ -83,6 +83,8 @@ export interface GameEvent {
   automatedForPlayerId?: PlayerId;
   /** Number of assets transferred even when their dollar value is zero. */
   paymentAssetCount?: number;
+  /** Which assets those were, so the log can name the properties. Added by the app and server, not the rules. */
+  paymentCardIds?: string[];
   /** Double Rent breakdown for a resolved rent payment. Omitted for ordinary payments. */
   rentCharge?: { amount: number; multiplier: number };
 }

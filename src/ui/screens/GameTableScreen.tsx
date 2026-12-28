@@ -49,7 +49,10 @@ import { pickNewReaction } from '../table/newReaction';
 import type { PostGameSummary } from '../../stats';
 import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
-import { lossLine } from '../table/promptCopy';
+import { canCancelPick, lossLine, selectionHeadline } from '../table/promptCopy';
+import { latestShown } from '../table/gameLog';
+import { useAutoAccept } from '../table/autoAccept';
+import { cardCount, sayAs, youName } from '../table/wording';
 import { doubleRentBreakdown, isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
 import '../table/rentFlow.css';
 import { PrivateHandoff } from '../table/PrivateHandoff';
@@ -449,7 +452,7 @@ function BankFan({ player, variant, startOpen = false }: { player: PlayerState; 
           type="button"
           className={`bank-fan-cards ${open ? 'is-open' : ''}`}
           aria-expanded={open}
-          aria-label={open ? 'Stack the bank' : `Spread out all ${player.bank.length} bank cards`}
+          aria-label={open ? 'Stack the bank' : player.bank.length === 1 ? 'Spread out the bank card' : `Spread out all ${player.bank.length} bank cards`}
           style={{ ['--bank-count' as string]: player.bank.length }}
           onClick={() => setOpen((current) => !current)}
         >
@@ -642,6 +645,10 @@ export function GameTableScreen({
   const lastReactionIdRef = useRef<number | null | undefined>(undefined);
   const stealAlert = resolveStealAlert(game, clockNow);
   const latestEvent = game.history.length > 0 ? game.history[game.history.length - 1] : null;
+  // A spectator is nobody at this table, so no one there is "You" to them.
+  const you = isSpectator ? null : youName(game.players);
+  const latest = latestShown(game.history, game.players.map((player) => player.name), { variant: game.variant ?? 'classic', you });
+  const latestText = latest?.text ?? '';
   const roomWatchFeed = useMemo(() => {
     if (!isMultiplayer) return [];
     const recentDockActivityIds = isMultiplayerChatOpen
@@ -1099,7 +1106,7 @@ export function GameTableScreen({
     if (!isViewersPrompt) {
       const thinking = game.players.find((player) => player.id === prompt.playerId && player.controller === 'bot');
       if (thinking) return `${thinking.name} is thinking…`;
-      if (latestEvent && viewer && !rentResult) return lossLine(game, latestEvent, viewerId) ?? readable(latestEvent.message);
+      if (latestEvent && viewer && !rentResult) return lossLine(game, latestEvent, viewerId) ?? latestText;
       return `Waiting for ${shieldPlayerName}.`;
     }
     if (prompt.kind === 'draw') return landscape ? 'Draw to start' : 'Draw to start your turn.';
@@ -1118,11 +1125,8 @@ export function GameTableScreen({
     if (landscape && prompt.kind === 'response') {
       return game.pending?.kind === 'counter' && game.pending.payload.sourcePlayerId === viewerId ? 'Answer the block' : 'Respond to the attack';
     }
-    // The panel takes either card first, so the engine's "yours, then theirs" would mislead.
-    if (prompt.kind === 'selection' && game.pending?.kind === 'forced_deal') {
-      const targetId = game.pending.payload.targetPlayerId;
-      return `Swap properties with ${game.players.find((player) => player.id === targetId)?.name ?? 'Player'}`;
-    }
+    const headline = prompt.kind === 'selection' ? selectionHeadline(game.pending) : null;
+    if (headline) return headline;
     // Engine prompts start with the player's name, which reads oddly on your own screen.
     const prefix = `${shieldPlayerName}: `;
     const text = prompt.text.startsWith(prefix) ? prompt.text.slice(prefix.length) : prompt.text;
@@ -1132,13 +1136,17 @@ export function GameTableScreen({
   const botThinking = !isViewersPrompt && Boolean(game.players.find((player) => player.id === prompt.playerId && player.controller === 'bot'));
   const ownsDecision = isViewersPrompt && (prompt.kind === 'response' || prompt.kind === 'payment');
   const armedRentMultiplier = isViewersPrompt && prompt.kind === 'main' && game.turn.doubleRentMultiplier > 1 ? game.turn.doubleRentMultiplier : null;
-  const latestEventLine = rentResult ? { text: rentResult, againstYou: false } : !rentContext && !over.done && (isViewersPrompt || botThinking) && latestEvent
+  const latestEventLine = rentResult ? { text: sayAs(rentResult, you), againstYou: false } : !rentContext && !over.done && (isViewersPrompt || botThinking) && latestEvent
     ? {
-        text: lossLine(game, latestEvent, viewerId) ?? readable(latestEvent.message),
+        text: lossLine(game, latestEvent, viewerId) ?? latestText,
         againstYou: lossLine(game, latestEvent, viewerId) !== null,
       }
     : null;
 
+  const skip = useAutoAccept({
+    game, viewerId: viewer?.id, legalActions, onRun: onRunAction,
+    enabled: isViewersPrompt && !inputBlocked && !replayBar && !school,
+  });
   const drawAction = isViewersPrompt ? legalActions.find((item) => item.action.type === 'draw_cards') : undefined;
   const passAction = isViewersPrompt ? legalActions.find((item) => item.action.type === 'pass_turn') : undefined;
   const handOverLimit = Math.max((viewer?.hand.length ?? 0) - maxHandAtEndTurn, 0);
@@ -1261,7 +1269,7 @@ export function GameTableScreen({
 
   const renderCentrePiles = (pileWidth: number) => (
     <div className="pile-stack" aria-label="Card piles">
-        <article className="draw-pile-card" aria-label={`${game.drawPile.length} cards in the deck`}>
+        <article className="draw-pile-card" aria-label={`${cardCount(game.drawPile.length)} in the deck`}>
           <div ref={deckRef} className="table-draw-deck">
             {Array.from({ length: Math.min(3, game.drawPile.length) }, (_, index) => (
               <span key={index} style={{ ['--i' as string]: index }}><CardView cardId="money_1#0" faceUp={false} width={pileWidth} decorative /></span>
@@ -1276,7 +1284,7 @@ export function GameTableScreen({
           <button
             type="button"
             className="discard-pile-button"
-            aria-label={`Discard pile, ${game.discardPile.length} cards`}
+            aria-label={`Discard pile, ${cardCount(game.discardPile.length)}`}
             onClick={() => setDiscardsOpen(true)}
           >
             {discardTop ? (
@@ -1318,7 +1326,7 @@ export function GameTableScreen({
             <header className="opponent-head">
               <h3>{player.name}</h3>
               {showScoreboard && !botSeatIds.includes(player.id) ? (
-                <span className="table-scoreboard-hand" aria-label={`${player.hand.length} cards in hand`} title={`${player.hand.length} cards in hand`}><Icon name="cards" /> {player.hand.length}</span>
+                <span className="table-scoreboard-hand" aria-label={`${cardCount(player.hand.length)} in hand`} title={`${cardCount(player.hand.length)} in hand`}><Icon name="cards" /> {player.hand.length}</span>
               ) : null}
               {isMultiplayer && !connected && !isTurnBased ? (
                 <span className="opponent-offline" title="Disconnected" role="img" aria-label="Disconnected"><Icon name="wifiOff" /></span>
@@ -1341,7 +1349,7 @@ export function GameTableScreen({
               {payer ? <span className="rent-payer-label">Charge rent</span> : null}
               {!payer && (botSeatIds.includes(player.id)
                 ? <span className="opponent-bot-tag">Bot playing</span>
-                : <span aria-label={`${player.hand.length} cards in hand`}>{player.hand.length} in hand</span>)}
+                : <span aria-label={`${cardCount(player.hand.length)} in hand`}>{player.hand.length} in hand</span>)}
               {!extra ? (
                 <span className={`opponent-bank-pill ${bank === 0 ? 'is-empty' : ''}`} aria-hidden="true">${bank}</span>
               ) : null}
@@ -1756,6 +1764,9 @@ export function GameTableScreen({
                   <button type="button" className="secondary-button is-icon" aria-label="Reset Turn Plays" onClick={onResetTurnPlays} disabled={inputBlocked}><Icon name="reset" /></button>
                 </>
               ) : null}
+              {rentPayers && canCancelPick(game.pending, turnSnapshotsCount > 0) ? (
+                <button type="button" className="secondary-button" aria-label="Cancel rent" onClick={onUndoLastPlay} disabled={inputBlocked}>Cancel</button>
+              ) : null}
               {coachHint && isViewersPrompt ? (
                 <button type="button" className="secondary-button is-icon" aria-label="Coach hint" aria-expanded={coachOpen} onClick={() => setCoachOpen((open) => !open)}><Icon name="bulb" /></button>
               ) : null}
@@ -1829,7 +1840,7 @@ export function GameTableScreen({
       </CardFlights>
 
       {school?.result}
-      {viewer && isViewersPrompt && !isPaused && !replayBar && !rentPayers && !school?.result ? (
+      {viewer && isViewersPrompt && !isPaused && !replayBar && !rentPayers && !school?.result && !skip.skipping ? (
         <PromptPanel
           game={game}
           prompt={prompt}
@@ -1852,8 +1863,11 @@ export function GameTableScreen({
           onClearPayment={onClearPayment}
           onSubmitSelectedPayment={onSubmitSelectedPayment}
           onOpenChoices={(cardId, title, choices) => setPanelChoices({ cardId, title, choices })}
+          onCancelPick={canCancelPick(game.pending, turnSnapshotsCount > 0) ? onUndoLastPlay : undefined}
         />
       ) : null}
+
+      {skip.notice ? <p className="table-notice skip-notice glass-panel" role="status"><Icon name="info" />{skip.notice}</p> : null}
 
       {notice ? (
         <button type="button" className="table-notice glass-panel" onClick={() => setNotice(null)} role="status"
@@ -1953,6 +1967,8 @@ export function GameTableScreen({
               events={game.history}
               playerNames={game.players.map((player) => player.name)}
               playerNamesById={Object.fromEntries(game.players.map((player) => [player.id, player.name]))}
+              variant={variant}
+              you={you}
             />
             <details className="table-details-more">
             <summary>Turn Details</summary>
@@ -2042,17 +2058,17 @@ export function GameTableScreen({
               </section>
             ) : null}
 
-            {latestEvent ? (
+            {latest ? (
               <section className="turn-brief last-action-panel" aria-label="Last action">
                 <h4>Last Action</h4>
-                <p className="last-action-meta">{eventTypeLabel(latestEvent.type)} | {eventAgeLabel(latestEvent.timestamp, clockNow)}</p>
-                <p>{latestEvent.message}</p>
+                <p className="last-action-meta">{eventTypeLabel(latest.event.type)} | {eventAgeLabel(latest.event.timestamp, clockNow)}</p>
+                <p>{latestText}</p>
               </section>
             ) : null}
 
             {stealAlert ? (
               <section className="turn-brief table-steal-banner" aria-label="Property steal update">
-                <p className="table-steal-banner-title">{stealAlert.sourceName} played {stealModeLabel(stealAlert.mode)} on {stealAlert.targetName}</p>
+                <p className="table-steal-banner-title">{sayAs(`${stealAlert.sourceName} played ${stealModeLabel(stealAlert.mode)} on ${stealAlert.targetName}`, you)}</p>
                 <p className="table-steal-banner-detail">
                   Moved cards: {stealAlert.cardIds.slice(0, 3).map((cardId) => getCardDisplayName(cardId, variant)).join(', ')}
                   {stealAlert.cardIds.length > 3 ? ` +${stealAlert.cardIds.length - 3} more` : ''}

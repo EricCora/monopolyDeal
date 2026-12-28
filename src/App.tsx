@@ -81,6 +81,7 @@ import {
 } from './stats';
 import { selectHomePanel } from './stats/homePanel';
 import { recordMatchAction } from './stats/matchActions';
+import { personalize } from './ui/table/wording';
 import type { ActionVariantView } from './ui/components/PlayChooser';
 import { GameShell } from './ui/layout/GameShell';
 import { ActionConfirmDialog } from './ui/components/ActionConfirmDialog';
@@ -2069,12 +2070,14 @@ function App() {
         setForcedDealSelection(null);
         return;
       }
+      // The choice is where the taken card goes, whichever side was tapped last.
+      const takeCardId = matches[0].action.type === 'forced_deal_pick' ? matches[0].action.takeCardId : cardId;
       setChooser({
-        cardId,
-        cardLabel: getCardDefinition(cardId, mode === 'multiplayer' ? multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic' : game?.variant ?? 'classic').name,
+        cardId: takeCardId,
+        cardLabel: getCardDefinition(takeCardId, mode === 'multiplayer' ? multiplayerGame?.variant ?? multiplayerRoomView?.variant ?? 'classic' : game?.variant ?? 'classic').name,
         variants: matches.map((item, index) => ({
           id: `selection-${index}-${actionVariantId(item.action)}`,
-          label: item.label,
+          label: item.action.type === 'forced_deal_pick' ? `Put in ${formatPropertyColor(item.action.destinationColor)}` : item.label,
           action: item.action,
         })),
       });
@@ -2321,7 +2324,7 @@ function App() {
     setIsSharing(true);
     setShareStatus(null);
     try {
-      const blob = await generatePostGameSharePng(summary);
+      const blob = await generatePostGameSharePng(game ? personalize(summary, game.players) : summary);
       const copied = await copyImageToClipboard(blob).catch(() => false);
       if (copied) {
         recordGrowthMetric('share_image_success');

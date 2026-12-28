@@ -157,6 +157,15 @@ describe('the panels show it', () => {
     expect(screen.getByText('This completes their Railroad set')).toBeInTheDocument();
   });
 
+  it('announces only the set each completing card adds', () => {
+    const game = owing({ brown: ['brown_1#1'], utility: ['utility_1#1'] }, { brown: ['brown_1#2'], utility: ['utility_1#2'] });
+    game.players[1].bank = ['money_5#1'];
+    render(<PromptPanel {...panel(game, 1, [], ['brown_1#2', 'utility_1#2'])} />);
+    expect(screen.getByRole('button', { name: 'Pay with Brown, would complete their Brown set' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay with Utility, would complete their Utility set' })).toBeInTheDocument();
+    expect(screen.getByText('This completes their Brown and Utility sets')).toBeInTheDocument();
+  });
+
   it('shows both Forced Deal rows before any pick, with your progress', () => {
     const game = table({ brown: ['brown_1#1'] }, { brown: ['brown_1#2'], utility: ['utility_1#1'] });
     game.players[0].hand = ['forced_deal#1'];

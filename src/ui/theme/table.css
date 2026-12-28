@@ -3408,7 +3408,7 @@
 
 .rival-strip {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   gap: 4px;
   overflow-x: auto;
 }
@@ -3519,3 +3519,9 @@
 /* Small table controls reach 44 px. */
 .sheet-close { width: 44px; height: 44px; }
 .table-menu button { min-height: 44px; }
+
+/* The only way back out of a rent play. */
+.action-bar button[aria-label='Cancel rent'],
+button[aria-label='Cancel rent'] {
+  min-height: 44px;
+}

@@ -38,7 +38,7 @@ final class GameLogClarityTests: XCTestCase {
         let rent = GameLogModel.turns(events(cases[0].events), playerNames: cases[0].playerNames)[0].entries
         XCTAssertEqual(rent.first { $0.message.hasPrefix("Ann placed") }?.id, 2)
         let chain = GameLogModel.turns(events(cases[1].events), playerNames: cases[1].playerNames)[0].entries
-        XCTAssertEqual(chain.first { $0.message == "Action resolved after counter chain." }?.symbol, "hand.raised.fill")
+        XCTAssertEqual(chain.first { $0.message == "Just Say No was overruled. The action went through." }?.symbol, "hand.raised.fill")
     }
 
     func testOpensNoTurnForLinesItHides() {

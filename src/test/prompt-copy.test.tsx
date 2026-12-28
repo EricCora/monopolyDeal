@@ -148,6 +148,15 @@ describe('counter prompts tell the truth', () => {
     expect(copy(sayNo(broke, 'p2'), 'p1').detail).toBe('House Bot had nothing to pay with. Let it stand.');
   });
 
+  it('tells a payer holding only $0 cards that they still go over', () => {
+    const one0 = play(table({}, { brown: ['wild_all#1'] }, [['debt_collector#1'], ['just_say_no#1']]), 'debt_collector#1');
+    expect(copy(one0, 'p2').detail).toBe('Debt Collector: your $0 card still goes toward the $5, unless you stop it.');
+    expect(copy(sayNo(one0, 'p2'), 'p1').detail).toBe("You won't get House Bot's $0 card. Let it stand.");
+    const two0 = play(table({}, { brown: ['wild_all#1'], red: ['wild_all#2'] }, [['debt_collector#1'], ['just_say_no#1']]), 'debt_collector#1');
+    expect(copy(two0, 'p2').detail).toBe('Debt Collector: your $0 cards still go toward the $5, unless you stop it.');
+    expect(copy(sayNo(two0, 'p2'), 'p1').detail).toBe("You won't get House Bot's $0 cards. Let it stand.");
+  });
+
   it('counts No Mercy debt for what a payer cannot cover', () => {
     const short = play(table({}, { brown: ['brown_1#1'] }, [['yoink#1'], ['just_say_no#1']], 'no_mercy'), 'yoink#1');
     expect(copy(short, 'p2').detail).toBe('Yoink!: pay $1, all you have, and owe $9 as a debt, unless you stop it.');

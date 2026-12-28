@@ -116,8 +116,42 @@ public enum PromptCopy {
             return paid == 0 ? "\(reason): owe $\(debt) as a debt, unless you stop it."
                 : "\(reason): pay $\(paid), all you have, and owe $\(debt) as a debt, unless you stop it."
         }
-        return paid == 0 ? "\(reason): you have nothing to pay the $\(payment.amount) with."
-            : "\(reason): pay $\(paid), all you have of the $\(payment.amount), unless you stop it."
+        if paid > 0 { return "\(reason): pay $\(paid), all you have of the $\(payment.amount), unless you stop it." }
+        let cards = payableCards(game, payer)
+        return cards == 0 ? "\(reason): you have nothing to pay the $\(payment.amount) with."
+            : "\(reason): your $0 \(cards == 1 ? "card still goes" : "cards still go") toward the $\(payment.amount), unless you stop it."
+    }
+
+    /// A status line short enough never to truncate. The engine's prompt stays as it is, for replays and rooms.
+    public static func selectionHeadline(_ pending: PendingInteraction?) -> String? {
+        switch pending {
+        case .slyDeal: "Steal a property"
+        case .forcedDeal: "Swap properties"
+        case .dealBreaker: "Steal a set"
+        case .rent: "Choose who pays"
+        case .debtCard: "Use the debt card"
+        case .noMercy(let request):
+            switch request.step {
+            case "heist_pick": "Take a Bank card"
+            case "market_crash_pick": "Take a property"
+            case "tough_luck_choice": "Pick a card type"
+            default: request.step?.hasSuffix("_distribute") == true ? "Choose who gets it" : "Resolve the card"
+            }
+        case .counter, .payment, nil: nil
+        }
+    }
+
+    /// Only a rent target is picked before anything else can happen, so only that play can be taken back.
+    public static func canCancelPick(_ pending: PendingInteraction?, canUndo: Bool) -> Bool {
+        guard case .rent = pending else { return false }
+        return canUndo
+    }
+
+    /// Cards that must go over even when together they are worth nothing, such as a Classic rainbow Wild.
+    private static func payableCards(_ game: GameState, _ payer: PlayerState) -> Int {
+        let variant = game.resolvedVariant
+        return (payer.bank + Engine.propertyColors.flatMap { payer.properties[$0].map(\.cardId) })
+            .filter { !(variant == .no_mercy && Catalog.isEveryColorWild($0, variant)) }.count
     }
 
     private static func blockedPayment(_ game: GameState, _ payment: PaymentRequest, payerId: PlayerId) -> String {
@@ -125,7 +159,9 @@ public enum PromptCopy {
         let (paid, debt) = paymentSplit(game, payment, payer)
         // With more than two seats others may still pay, or already have.
         let from = game.players.count > 2 ? " from \(payer.name)" : ""
-        if paid == 0 { return debt > 0 ? "You won't collect a $\(debt) debt\(from)." : "\(payer.name) had nothing to pay with." }
+        if paid == 0 && debt > 0 { return "You won't collect a $\(debt) debt\(from)." }
+        let cards = payableCards(game, payer)
+        if paid == 0 { return cards == 0 ? "\(payer.name) had nothing to pay with." : "You won't get \(payer.name)'s $0 \(cards == 1 ? "card" : "cards")." }
         return debt > 0 ? "You won't collect $\(paid) now or a $\(debt) debt\(from)." : "You won't collect $\(paid)\(from)."
     }
 

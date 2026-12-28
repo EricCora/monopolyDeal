@@ -226,6 +226,8 @@ public struct GameEvent: Codable, Hashable, Sendable {
     public var details: GameEventDetails?
     public var automatedForPlayerId: PlayerId? = nil
     public var paymentAssetCount: Int? = nil
+    /// Which assets those were, so the log can name the properties. Added by the app, not the rules.
+    public var paymentCardIds: [String]? = nil
     public var rentCharge: RentCharge? = nil
 }
 
@@ -524,7 +526,11 @@ public struct GameState: Codable, Hashable, Sendable {
         guard historyStart < history.count else { return }
         for index in max(0, historyStart)..<history.count {
             if coveredHuman { history[index].automatedForPlayerId = action.playerId }
-            if action.type == .pay_request && history[index].type == "pay" && assets > 0 { history[index].paymentAssetCount = assets }
+            if action.type == .pay_request && history[index].type == "pay" && assets > 0 {
+                history[index].paymentAssetCount = assets
+                var seen = Set<String>()
+                history[index].paymentCardIds = action.cards?.filter { seen.insert($0).inserted }
+            }
         }
     }
 

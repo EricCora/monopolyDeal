@@ -36,14 +36,16 @@ public enum RivalSets {
         return PropertyColor.allCases.filter { complete(after, $0, variant) > complete(before, $0, variant) }
     }
 
+    /// Colors this card completes on top of the other picked cards, so each card is credited only with its own.
+    public static func setsAdded(_ game: GameState, by card: String, selected: [String]) -> [PropertyColor] {
+        let others = selected.filter { $0 != card }
+        let without = setsCompleted(game, paying: others)
+        return setsCompleted(game, paying: others + [card]).filter { !without.contains($0) }
+    }
+
     /// Cards that complete one of their sets, alone or along with what is already picked.
     public static func completingCards(_ game: GameState, payable: [String], selected: [String]) -> Set<String> {
-        Set(payable.filter { card in
-            let others = selected.filter { $0 != card }
-            let without = setsCompleted(game, paying: others)
-            let with = setsCompleted(game, paying: others + [card])
-            return with.contains { !without.contains($0) }
-        })
+        Set(payable.filter { !setsAdded(game, by: $0, selected: selected).isEmpty })
     }
 
     public static func warning(_ colors: [PropertyColor]) -> String? {

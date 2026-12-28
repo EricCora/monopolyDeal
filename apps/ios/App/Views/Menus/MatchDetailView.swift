@@ -111,7 +111,7 @@ struct MatchDetailView: View {
             let result = await Task.detached(priority: .userInitiated) {
                 let positions = log.positions()
                 let final = positions.last ?? log.initial
-                let turns = GameLogModel.turns(final.history, playerNames: final.players.map(\.name), finished: true)
+                let turns = GameLogModel.turns(final.history, playerNames: final.players.map(\.name), finished: true, variant: final.resolvedVariant, you: Wording.youName(final.players))
                 return (turns, eligible && !log.practiceDecisions(in: positions, source: source).isEmpty)
             }.value
             guard !Task.isCancelled else { return }

@@ -75,6 +75,13 @@ final class RivalSetsTests: XCTestCase {
         XCTAssertEqual(marks(game, ["house#1"]), [])
     }
 
+    func testCreditsEachCardOnlyWithTheSetItAdds() {
+        let game = owing([.brown: ["brown_1#1"], .utility: ["utility_1#1"]], [.brown: ["brown_1#2"], .utility: ["utility_1#2"]])
+        let selected = ["brown_1#2", "utility_1#2"]
+        XCTAssertEqual(RivalSets.setsAdded(game, by: "brown_1#2", selected: selected), [.brown])
+        XCTAssertEqual(RivalSets.setsAdded(game, by: "utility_1#2", selected: selected), [.utility])
+    }
+
     func testNoticesASecondSetOfAColorTheyAlreadyHave() {
         let game = owing([.brown: ["brown_1#1", "brown_1#2", "wild_all#1"]], [.brown: ["wild_brown_light_blue#1"]])
         XCTAssertEqual(marks(game, ["wild_brown_light_blue#1"]), ["wild_brown_light_blue#1"])
