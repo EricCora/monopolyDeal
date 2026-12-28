@@ -1,4 +1,4 @@
-import DealEngine
+@testable import DealEngine
 import DealStats
 import XCTest
 
