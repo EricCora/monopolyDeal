@@ -560,6 +560,8 @@ struct SetupView: View {
                     Text("Bot").tag(PlayerController.bot)
                 }
                 .pickerStyle(.menu)
+                // The name field gives way, so Human and Bot stay on one line.
+                .fixedSize()
                 .accessibilityIdentifier("setup.controller.\(index)")
                 if app.setup.playerCount > 1 {
                     // The same move as holding and dragging the card, for anyone who'd rather tap.
