@@ -46,6 +46,10 @@ struct LocalGameView: View {
             .allowsHitTesting(match.winningPlay == nil && !match.shouldShowShield && match.summary == nil)
             // The shield and the results own accessibility while they cover the table.
             .accessibilityHidden(true, isEnabled: match.winningPlay != nil || match.shouldShowShield || match.summary != nil)
+            if app.firstGameTips && match.winningPlay == nil && match.summary == nil && !match.shouldShowShield {
+                FirstGameTipBanner(match: match)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
             if match.shouldShowShield {
                 PassDeviceShield(match: match)
                     .transition(.opacity)

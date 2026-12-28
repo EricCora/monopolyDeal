@@ -4,9 +4,11 @@ import { PROPERTY_RENT_SCALES, PROPERTY_SET_SIZES, formatPropertyColor, type Pro
 
 interface RulesDrawerProps {
   onClose: () => void;
+  /** Present where a new game can be started, so the walkthrough can be reopened. */
+  onStartFirstGame?: () => void;
 }
 
-export function RulesDrawer({ onClose }: RulesDrawerProps) {
+export function RulesDrawer({ onClose, onStartFirstGame }: RulesDrawerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -61,6 +63,10 @@ export function RulesDrawer({ onClose }: RulesDrawerProps) {
           </button>
         </header>
         <p className="rules-drawer-subtitle">Quick lookup for sets, rent ladders, and pending interaction meanings.</p>
+
+        {onStartFirstGame ? (
+          <button type="button" className="secondary-button" onClick={onStartFirstGame}>Play a guided first game</button>
+        ) : null}
 
         <section className="rules-drawer-section">
           <h4>Your Turn</h4>

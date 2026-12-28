@@ -1,0 +1,61 @@
+.first-game-offer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+}
+
+.first-game-offer p,
+.first-game-tip p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.first-game-offer div,
+.first-game-tip div {
+  display: flex;
+  gap: 8px;
+}
+
+.first-game-offer button,
+.first-game-tip button {
+  min-height: 44px;
+}
+
+/* Over the opponents at the top, clear of the hand and the turn buttons. */
+.first-game-tip {
+  position: fixed;
+  z-index: 60;
+  top: max(var(--safe-top, 0px), 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(620px, calc(100vw - 16px));
+  padding: 8px 12px;
+  border-radius: 16px;
+}
+
+.first-game-tip p {
+  flex: 1;
+}
+
+.first-game-tip button {
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .first-game-tip {
+    flex-wrap: wrap;
+  }
+
+  .first-game-tip p {
+    flex-basis: 100%;
+  }
+}
+
+.first-game-offer button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}

@@ -82,6 +82,8 @@ import { GameShell } from './ui/layout/GameShell';
 import { ActionConfirmDialog } from './ui/components/ActionConfirmDialog';
 import { MultiplayerChatDock } from './ui/components/MultiplayerChatDock';
 import { RulesDrawer } from './ui/components/RulesDrawer';
+import { FirstGameOffer, FirstGameTips } from './walkthrough/FirstGameViews';
+import { firstGameOffered, markFirstGameOffered, shouldOfferFirstGame } from './walkthrough/firstGame';
 import {
   getMultiplayerSessionPresetDefinition,
   type MatchMode,
@@ -1339,6 +1341,27 @@ function App() {
     ], { seed: challenge.seed, mode: 'daily_challenge' });
   }, [dailyChallenge, startGameWithPlayers]);
 
+  const [firstGameSeen, setFirstGameSeen] = useState(firstGameOffered);
+  const [firstGameTipsOn, setFirstGameTipsOn] = useState(false);
+  const endFirstGameTips = useCallback(() => setFirstGameTipsOn(false), []);
+  const dismissFirstGame = () => { markFirstGameOffered(); setFirstGameSeen(true); };
+  const startFirstGame = () => {
+    dismissFirstGame();
+    setShowRulesDrawer(false);
+    startPracticeGame('classic', 'easy');
+    setFirstGameTipsOn(true);
+  };
+  if (firstGameTipsOn && screen !== 'game') setFirstGameTipsOn(false);
+  const offerFirstGame = shouldOfferFirstGame({
+    offered: firstGameSeen,
+    activeGame: Boolean(homeActiveGame),
+    savedGames: savedSlots.length,
+    finishedGames: history.length + Object.keys(lifetime.players).length,
+  });
+  // Anyone who has started a game by any route has had their chance. Nothing is written for it:
+  // the save or the history it leaves already rules the offer out next time.
+  if (game && !firstGameSeen) setFirstGameSeen(true);
+
   // An older autosave or manual slot keeps the goal for the day it was dealt.
   const localDailyGoal = game && !isRetry && localMatchMode === 'daily_challenge'
     ? ensureTodayDailyChallenge(dailyChallenge, game.createdAt).targetTurns
@@ -2427,6 +2450,7 @@ function App() {
           showMultiplayer={true}
           activeGame={homeActiveGame}
           panel={homePanel}
+          offer={offerFirstGame ? <FirstGameOffer onStart={startFirstGame} onSkip={dismissFirstGame} /> : undefined}
           roomResume={canResumeFromHome(multiplayerRecoveryEntry) ? {
             code: multiplayerRecoveryEntry.roomCode,
             mode: isTurnRoomCode(multiplayerRecoveryEntry.roomCode) ? 'Turn-by-turn' : 'Live',
@@ -3046,7 +3070,8 @@ function App() {
         />
       ) : null}
 
-      {(screen === 'home' || screen === 'game' || screen === 'multiplayer' || screen === 'school') && showRulesDrawer ? <RulesDrawer onClose={() => setShowRulesDrawer(false)} /> : null}
+      {(screen === 'home' || screen === 'game' || screen === 'multiplayer' || screen === 'school') && showRulesDrawer ? <RulesDrawer onClose={() => setShowRulesDrawer(false)} onStartFirstGame={screen === 'home' ? startFirstGame : undefined} /> : null}
+      {firstGameTipsOn && screen === 'game' && game && prompt ? <FirstGameTips game={game} prompt={prompt} viewerId="p1" onEnd={endFirstGameTips} /> : null}
 
       <ReportButton getSnapshot={() => ({
         screen,

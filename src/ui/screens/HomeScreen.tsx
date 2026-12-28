@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { GameVariant } from '../../cards/catalog';
 import type { BotDifficulty } from '../../engine/types';
 import { triedToday } from '../../stats/dailyStatus';
@@ -9,6 +9,8 @@ import { releaseExperience } from '../releaseExperience';
 import { HomePanel } from './HomePanel';
 
 interface HomeScreenProps {
+  /** The first-game offer, when this player should see it. */
+  offer?: ReactNode;
   tableStyle?: TableStylePreset;
   error: string | null;
   showDailyChallenge: boolean;
@@ -75,6 +77,7 @@ export function HomeScreen({
   showMultiplayer,
   activeGame,
   panel = null,
+  offer,
   roomResume,
   reducedEffects = false,
   onNewGame,
@@ -147,6 +150,7 @@ export function HomeScreen({
           </button>
         </header>
         <h1 className="sr-only" aria-label="Monopoly Deal Local">Monopoly Deal</h1>
+        {offer}
         {homeHierarchy ? primaryPlay : null}
         {roomResume && roomDeadline !== expiredRoomDeadline ? (
           <button type="button" className="home-row home-back-to-room" onClick={roomResume.onResume}>

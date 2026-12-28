@@ -110,6 +110,9 @@ final class AppModel {
     var lifetime = LifetimeStats()
     var achievements = AchievementState()
     var dailyChallenge: DailyChallenge
+    /// Home offers a guided first game to someone who has never played here.
+    var firstGameOffer = false
+    var firstGameTips = false
     var pendingJoinCode: String?
     var replayRematchMatch: Double?
     var storedRoom: RoomSession?
@@ -193,6 +196,21 @@ final class AppModel {
         lifetime = store.lifetimeStats()
         achievements = store.achievements()
         dailyChallenge = store.dailyChallenge()
+        firstGameOffer = !launch.suppressesFirstGameOffer && FirstGameTip.shouldOffer(
+            offered: store.firstGameOffered(), activeGame: activeGame != nil,
+            savedGames: savedSlots.count, finishedGames: history.count + lifetime.players.count)
+    }
+
+    func dismissFirstGame() {
+        store.markFirstGameOffered()
+        firstGameOffer = false
+    }
+
+    /// An ordinary Easy practice game, with tips.
+    func startFirstGame() {
+        dismissFirstGame()
+        startPractice()
+        firstGameTips = true
     }
 
     func feedback(_ tone: Feedback.Tone) {
@@ -226,6 +244,7 @@ final class AppModel {
     // MARK: Local games
 
     private func open(_ game: GameState, mode: MatchMode, options: MatchOptions = MatchOptions(), log: GameLog?) {
+        firstGameTips = false
         localMatch?.stop()
         let match = LocalMatch(
             game: game,
@@ -333,6 +352,7 @@ final class AppModel {
         localMatch?.saveNow()
         localMatch?.stop()
         localMatch = nil
+        firstGameTips = false
         reloadStoredData()
     }
 
@@ -788,6 +808,10 @@ struct LaunchOptions {
             && ["127.0.0.1", "localhost"].contains(serverURL?.host ?? "")
     }
     #endif
+    /// UI tests start from empty throwaway folders. Only those that ask for the offer see it.
+    var suppressesFirstGameOffer: Bool {
+        defaults.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true && !defaults.bool(forKey: "firstGameOffer")
+    }
     var serverURL: URL? { defaults.string(forKey: "serverURL").flatMap(URL.init(string:)) }
     var seed: Int? { defaults.object(forKey: "seed") == nil ? nil : defaults.integer(forKey: "seed") }
     var storeDirectory: URL? {

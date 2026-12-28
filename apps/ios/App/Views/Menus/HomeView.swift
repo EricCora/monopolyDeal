@@ -11,6 +11,7 @@ struct HomeView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var titleBottom: CGFloat = 17
     @State private var practiceOptions = false
     @State private var showRules = false
+    @State private var guidedGameAsked = false
 
     private var style: TableTheme { app.preferences.tableStyle }
     private var polishHome: Bool { ReleaseExperience.homeHierarchy }
@@ -27,6 +28,7 @@ struct HomeView: View {
                             HStack(spacing: 24) {
                                 VStack(spacing: 10) {
                                     HomeWordmark(accent: style.accent, compact: geometry.size.height < 550, christmas: style.circuit.isChristmas)
+                                    if app.firstGameOffer { FirstGameOfferCard() }
                                     playButtons
                                     resumeRoomRow
                                     modeList(panel)
@@ -54,7 +56,10 @@ struct HomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
             app.reloadStoredData()
         }
-        .sheet(isPresented: $showRules) { RulesView() }
+        // The game starts once Rules is out of the way.
+        .sheet(isPresented: $showRules, onDismiss: {
+            if guidedGameAsked { guidedGameAsked = false; app.startFirstGame() }
+        }) { RulesView(onStartFirstGame: { guidedGameAsked = true }) }
     }
 
     // MARK: Home
@@ -101,6 +106,7 @@ struct HomeView: View {
                 .accessibilityLabel("Table appearance: \(style.label)")
                 .accessibilityIdentifier("home.appearance")
             }
+            if app.firstGameOffer { FirstGameOfferCard() }
             if case let .deal(_, hand, turns) = panel {
                 Button { app.startDailyChallenge() } label: {
                     VStack(spacing: 6) {
@@ -999,11 +1005,20 @@ struct SettingsView: View {
 // MARK: Rules
 
 struct RulesView: View {
+    /// Present where a new game can be started, so the walkthrough can be reopened.
+    var onStartFirstGame: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
+                if let onStartFirstGame {
+                    Button("Play a guided first game", systemImage: "graduationcap") {
+                        onStartFirstGame()
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("rules.walkthrough")
+                }
                 Section("Your Turn") {
                     rule("Draw 2 cards, or 5 if your hand is empty.")
                     rule("Play up to 3 cards: to your Bank, your properties, or as actions.")
