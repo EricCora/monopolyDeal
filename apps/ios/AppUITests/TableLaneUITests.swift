@@ -142,5 +142,14 @@ final class TableLaneUITests: XCTestCase {
         }
         return nil
     }
+
+    func testSmallTableControlsAreAtLeast44Points() throws {
+        try open("sets-6-2")
+        deeds.firstMatch.tap()
+        let back = app.buttons["Back to table"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        shot("lane-sheet")
+        XCTAssertGreaterThanOrEqual(back.frame.height, 43.99)
+    }
 }
 #endif
