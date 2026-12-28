@@ -388,6 +388,7 @@ extension Action {
 // MARK: Response
 
 private struct CounterPanel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     var session: any TableSession
     var actions: TableActions
     var request: CounterRequest
@@ -418,12 +419,13 @@ private struct CounterPanel: View {
                     HStack(alignment: .center, spacing: 12) {
                         card(width: cardWidth)
                         VStack(spacing: 8) {
-                            // Scrolls only when large text can't fit, so the stake is never cut off.
-                            ViewThatFits(in: .vertical) {
-                                explanation
+                            // Scrolls only at the largest text sizes, so the stake is never cut off.
+                            if typeSize.isAccessibilitySize {
                                 ScrollView { explanation.frame(maxWidth: .infinity) }
+                                    .frame(maxHeight: max(76, geometry.size.height - 170))
+                            } else {
+                                explanation.frame(maxWidth: .infinity)
                             }
-                            .frame(maxHeight: max(76, geometry.size.height - 170))
                             responseButtons
                         }
                     }
