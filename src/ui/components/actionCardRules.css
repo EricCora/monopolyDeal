@@ -1,0 +1,10 @@
+/* Rules: one name and one sentence per action card. */
+.rules-cards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.rules-cards dd {
+  margin: 0;
+}

@@ -1043,6 +1043,7 @@ struct RulesView: View {
                     rule("Payment: the target chooses which Bank cards and properties to pay with, and gets no change back.")
                     rule("Complete sets are safe from Sly Deal and Forced Deal, but not from Deal Breaker.")
                 }
+                RulesActionCards()
             }
             .navigationTitle("Rules")
             .navigationBarTitleDisplayMode(.inline)

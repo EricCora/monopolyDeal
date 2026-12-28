@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { ActionCardRules } from './ActionCardRules';
 import { PROPERTY_RENT_SCALES, PROPERTY_SET_SIZES, formatPropertyColor, type PropertyColor } from '../../cards/catalog';
 
 interface RulesDrawerProps {
@@ -116,6 +117,8 @@ export function RulesDrawer({ onClose }: RulesDrawerProps) {
             <li>Complete sets are safe from Sly Deal and Forced Deal, but not from Deal Breaker.</li>
           </ul>
         </section>
+
+        <ActionCardRules />
       </div>
     </div>
   );
