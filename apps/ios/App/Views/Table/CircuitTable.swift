@@ -335,6 +335,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     .padding(.vertical, 4)
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .accessibilityIdentifier("circuit.deeds")
                 .overlay {
                     if stats.lanes.isEmpty {
                         Text(mine ? "Your properties go here" : "No properties yet")

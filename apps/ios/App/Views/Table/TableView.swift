@@ -284,6 +284,7 @@ struct TableView: View {
                     action: drawAction ?? passAction, endTurnLabel: endTurnLabel, extras: extras,
                     goalLabel: isRetry ? "Retry Practice" : dailyGoalLabel, coach: showCoach
                 ) { menuButton } hand: { width in hand(cardWidth: width, landscape: true) }
+                .tableTestFrame()
                 .onAppear(perform: noteTurnedSideways)
             } else {
                 landscapeTable.onAppear(perform: noteTurnedSideways)
