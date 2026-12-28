@@ -151,7 +151,7 @@ struct PromptPanel: View {
             .onChange(of: session.game?.history.count) {
                 guard skipSent == skipFrom, let game = session.game, let viewerId = session.viewerId else { return }
                 if let loss = game.history.dropFirst(skipFrom).lazy.compactMap({ PromptCopy.lossLine(game, event: $0, viewerId: viewerId) }).first {
-                    skipNotice = loss
+                    self.skipNotice = loss
                 }
             }
             .task(id: skipNotice) {
