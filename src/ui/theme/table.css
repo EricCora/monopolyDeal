@@ -3392,3 +3392,7 @@
 }
 .table-notice { animation: notice-in 200ms ease-out; }
 @keyframes notice-in { from { opacity: 0; } }
+
+/* Small table controls reach 44 px. */
+.sheet-close { width: 44px; height: 44px; }
+.table-menu button { min-height: 44px; }
