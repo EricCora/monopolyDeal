@@ -77,6 +77,7 @@ import {
 } from './stats';
 import { selectHomePanel } from './stats/homePanel';
 import { recordMatchAction } from './stats/matchActions';
+import { personalize } from './ui/table/wording';
 import type { ActionVariantView } from './ui/components/PlayChooser';
 import { GameShell } from './ui/layout/GameShell';
 import { ActionConfirmDialog } from './ui/components/ActionConfirmDialog';
@@ -2228,7 +2229,7 @@ function App() {
     setIsSharing(true);
     setShareStatus(null);
     try {
-      const blob = await generatePostGameSharePng(summary);
+      const blob = await generatePostGameSharePng(game ? personalize(summary, game.players) : summary);
       const copied = await copyImageToClipboard(blob).catch(() => false);
       if (copied) {
         recordGrowthMetric('share_image_success');

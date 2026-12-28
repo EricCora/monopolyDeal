@@ -161,7 +161,7 @@ function PaymentPanel(props: PromptPanelProps & { request: PaymentRequest; varia
         title={`Pay ${nameOf(game, request.sourcePlayerId)} $${request.amount}`}
         subtitle={readable(payableCount === 0 ? request.reason
           : isShortfall && totalPayableValue === 0
-            ? `${request.reason}. These ${payableCount} $0 card${payableCount === 1 ? '' : 's'} still go toward the payment.`
+            ? `${request.reason}. ${payableCount === 1 ? 'Your $0 card still goes' : `These ${payableCount} $0 cards still go`} toward the payment.`
             : isShortfall ? `${request.reason}. You must pay with all available cards.` : request.reason)}
       />
       {rival ? <RivalStrip player={rival} variant={variant} /> : null}

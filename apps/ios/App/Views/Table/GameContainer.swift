@@ -182,13 +182,16 @@ struct PostGameView: View {
     @State private var shareImage: Image?
     @State private var finalPlay: FinalPlay?
 
+    /// The summary as this screen says it: the only human who never picked a name is "You".
+    private var shown: PostGameSummary { summary.personalized(game.players) }
+
     private var winningSets: [BoardLane] {
         guard let winner = game.players.first(where: { $0.id == game.winnerId }) else { return [] }
         return BoardLane.lanes(for: winner, variant: game.variant ?? .classic).filter(\.isComplete)
     }
 
     private var botWon: Bool { game.players.first { $0.id == game.winnerId }?.controller == .bot }
-    private var showConfetti: Bool { !botWon && summary.winnerName != nil && !reduceMotion && !app.preferences.reducedEffects }
+    private var showConfetti: Bool { !botWon && shown.winnerName != nil && !reduceMotion && !app.preferences.reducedEffects }
 
     var body: some View {
         ZStack {
@@ -246,7 +249,7 @@ struct PostGameView: View {
                     .shadow(color: Palette.gold.opacity(0.6), radius: 16)
                     .symbolEffect(.bounce, options: .nonRepeating, value: summary.endedAt)
             }
-            Text(botWon ? "\(summary.winnerName ?? "Bot") wins" : winnerHeadline(summary.winnerName))
+            Text(botWon ? "\(shown.winnerName ?? "Bot") wins" : winnerHeadline(shown.winnerName))
                 .font(.system(.largeTitle, design: .rounded, weight: .black))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
@@ -262,7 +265,7 @@ struct PostGameView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text("\(summary.turnCount) turns · \(formatDuration(summary.durationSec))")
+            Text("\(shown.turnCount) turns · \(formatDuration(shown.durationSec))")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(SoftWhite(0.75))
         }
@@ -302,7 +305,7 @@ struct PostGameView: View {
     }
 
     private func seriesScore(_ series: MatchSeries) -> some View {
-        let scores = game.players.map { "\($0.name) \(series.wins[$0.id] ?? 0)" }.joined(separator: ", ")
+        let scores = game.players.map { "\($0.name == Wording.youName(game.players) ? "You" : $0.name) \(series.wins[$0.id] ?? 0)" }.joined(separator: ", ")
         let winner = game.players.first { $0.id == series.winnerId }?.name
         return VStack(spacing: 2) {
             Text(winner.map { "\($0) takes the series" } ?? "Best of \(series.bestOf), game \(series.gameNumber)")
@@ -352,12 +355,12 @@ struct PostGameView: View {
 
     private var recap: some View {
         VStack(alignment: .leading, spacing: 10) {
-            recapRow("Winning move", displayText(summary.winningMove), icon: "flag.checkered")
-            if displayText(summary.momentumShift) != displayText(summary.winningMove) {
-                recapRow("Momentum shift", displayText(summary.momentumShift), icon: "chart.line.uptrend.xyaxis")
+            recapRow("Winning move", displayText(shown.winningMove), icon: "flag.checkered")
+            if displayText(shown.momentumShift) != displayText(shown.winningMove) {
+                recapRow("Momentum shift", displayText(shown.momentumShift), icon: "chart.line.uptrend.xyaxis")
             }
-            if !summary.highlightCards.isEmpty {
-                recapRow("Standout cards", summary.highlightCards.joined(separator: ", "), icon: "sparkles")
+            if !shown.highlightCards.isEmpty {
+                recapRow("Standout cards", shown.highlightCards.joined(separator: ", "), icon: "sparkles")
             }
         }
         .padding(14)
@@ -380,7 +383,7 @@ struct PostGameView: View {
 
     private var standings: some View {
         VStack(spacing: 2) {
-            ForEach(summary.players) { row in
+            ForEach(shown.players) { row in
                 HStack(spacing: 10) {
                     Text("\(row.rank)")
                         .font(.headline.weight(.black))
@@ -445,7 +448,7 @@ struct PostGameView: View {
                 if let shareImage {
                     ShareLink(
                         item: shareImage,
-                        preview: SharePreview("\(summary.winnerName ?? "Nobody") won Monopoly Deal", image: shareImage)
+                        preview: SharePreview("\(shown.winnerName == "You" ? "I" : shown.winnerName ?? "Nobody") won Monopoly Deal", image: shareImage)
                     ) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
@@ -460,7 +463,7 @@ struct PostGameView: View {
     }
 
     private func renderShareImage() {
-        let renderer = ImageRenderer(content: ShareCardView(summary: summary, style: app.preferences.tableStyle, celebratesWinner: !botWon))
+        let renderer = ImageRenderer(content: ShareCardView(summary: shown, style: app.preferences.tableStyle, celebratesWinner: !botWon))
         renderer.scale = 3
         if let image = renderer.uiImage { shareImage = Image(uiImage: image) }
     }

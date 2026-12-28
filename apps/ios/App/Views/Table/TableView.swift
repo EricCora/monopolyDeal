@@ -213,7 +213,7 @@ struct TableView: View {
                 .presentationBackground(.ultraThinMaterial)
         }
         .sheet(isPresented: $ui.showLog) {
-            EventLogSheet(events: session.game?.history ?? [], playerNames: session.game?.players.map(\.name) ?? [], playerNamesByID: Dictionary(uniqueKeysWithValues: session.game?.players.map { ($0.id, $0.name) } ?? []))
+            EventLogSheet(events: session.game?.history ?? [], playerNames: session.game?.players.map(\.name) ?? [], playerNamesByID: Dictionary(uniqueKeysWithValues: session.game?.players.map { ($0.id, $0.name) } ?? []), variant: session.variant, you: youName)
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
         }
@@ -689,10 +689,17 @@ struct TableView: View {
     /// The most recent thing to happen, so you can see what the last player did.
     /// A property taken from you stands out.
     private var latestEventText: (text: String, againstYou: Bool)? {
-        if let rentResult { return (rentResult, false) }
+        if let rentResult { return (Wording.say(rentResult, you: youName), false) }
         guard rentContext == nil, (session.isViewersPrompt || session.thinkingPlayerId != nil), let event = session.game?.history.last else { return nil }
         if let loss = lossLine(event) { return (loss, true) }
-        return (displayText(event.message), false)
+        return latestLine.map { ($0, false) }
+    }
+
+    private var youName: String? { session.game.flatMap { Wording.youName($0.players) } }
+
+    /// The newest event worth showing, in the log's words.
+    private var latestLine: String? {
+        session.game.flatMap { GameLogModel.latestLine($0.history, playerNames: $0.players.map(\.name), variant: session.variant, you: youName) }
     }
 
     /// Names what a steal cost the viewer, in place of the engine's card-swap line.
@@ -755,7 +762,7 @@ struct TableView: View {
             return "\(session.playerName(thinking)) is thinking…"
         }
         if !session.isViewersPrompt {
-            if rentResult == nil, let last = game.history.last, session.viewerId != nil { return lossLine(last) ?? displayText(last.message) }
+            if rentResult == nil, let last = game.history.last, session.viewerId != nil { return lossLine(last) ?? latestLine ?? "" }
             return "Waiting for \(session.playerName(prompt.playerId))."
         }
         switch prompt.kind {

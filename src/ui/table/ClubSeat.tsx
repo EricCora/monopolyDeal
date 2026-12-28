@@ -1,3 +1,4 @@
+import { cardCount } from './wording';
 import { ChristmasScore } from '../christmas/ChristmasScene';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { tableScoreboard } from './tableScoreboardModel';
@@ -84,9 +85,9 @@ export function ClubOpponent({ player, goal, active, selected, status, onOpen }:
   const { complete, bank, lanes } = tableScoreboard(player, 'classic', goal, false);
   return <button type="button" className="club-rival" aria-pressed={selected} onClick={onOpen}
     aria-current={active ? 'true' : undefined}
-    aria-label={`Inspect ${player.name}, ${complete} of ${goal} sets, bank $${bank}, ${player.hand.length} cards${status ? ', ' + status : ''}`}>
+    aria-label={`Inspect ${player.name}, ${complete} of ${goal} sets, bank $${bank}, ${cardCount(player.hand.length)}${status ? ', ' + status : ''}`}>
     <span><strong>{active ? '▶ ' : ''}{player.name}</strong><b>${bank}</b></span>
-    <small>{status ?? `${complete}/${goal} sets · ${player.hand.length} cards`}</small>
+    <small>{status ?? `${complete}/${goal} sets · ${cardCount(player.hand.length)}`}</small>
     <span className="club-suits">
       {lanes.length === 0 ? <em>No deeds</em> : null}
       {lanes.slice(0, lanes.length > 7 ? 6 : 7).map(lane => {

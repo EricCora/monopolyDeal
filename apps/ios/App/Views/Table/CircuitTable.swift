@@ -239,7 +239,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     if let payer {
                         Text("Charge $\(payer.amount)").foregroundStyle(palette.caution)
                     } else {
-                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                        Text("\(stats.complete)/\(goal) sets · \(Wording.cards(player.hand.count))")
                         if session.variant == .no_mercy { DebtBadge(player: player) }
                     }
                 }
@@ -301,7 +301,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                             }
                             if session.variant == .no_mercy { DebtBadge(player: player) }
                         }
-                        Text("\(stats.complete)/\(goal) sets · \(player.hand.count) cards")
+                        Text("\(stats.complete)/\(goal) sets · \(Wording.cards(player.hand.count))")
                             .font(.system(size: 10, weight: .semibold))
                     }
                     if player.bank.isEmpty {
@@ -382,7 +382,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 Text("Draw \(game.drawPile.count)")
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(game.drawPile.count) cards in the deck")
+            .accessibilityLabel("\(Wording.cards(game.drawPile.count)) in the deck")
             .accessibilityIdentifier("table.deck")
 
             Button { ui.showDiscards = true } label: {
@@ -395,7 +395,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Discard pile, \(game.discardPile.count) cards")
+            .accessibilityLabel("Discard pile, \(Wording.cards(game.discardPile.count))")
             .accessibilityHint("Shows every discarded card")
             .accessibilityIdentifier("table.discards")
         }

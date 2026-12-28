@@ -285,7 +285,7 @@ struct CentrePiles: View {
                     .contentTransition(.numericText())
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(session.game?.drawPile.count ?? 0) cards in the deck")
+            .accessibilityLabel("\(Wording.cards(session.game?.drawPile.count ?? 0)) in the deck")
             .accessibilityIdentifier("table.deck")
 
             Button {
@@ -307,7 +307,7 @@ struct CentrePiles: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Discard pile, \(session.game?.discardPile.count ?? 0) cards")
+            .accessibilityLabel("Discard pile, \(Wording.cards(session.game?.discardPile.count ?? 0))")
             .accessibilityHint("Shows every discarded card")
             .accessibilityIdentifier("table.discards")
         }
@@ -501,11 +501,11 @@ private struct SeatPill: View {
         var parts = [
             player.name,
             "\(Engine.countCompleteSets(player, variant)) of \(needed) sets complete",
-            "\(player.hand.count) cards in hand",
+            "\(Wording.cards(player.hand.count)) in hand",
             "Bank \(Engine.totalBankValue(player, variant)) dollars",
         ]
         if let scoreboard {
-            parts = [player.name, scoreboard.spoken(showLanes: true), "\(player.hand.count) cards in hand"]
+            parts = [player.name, scoreboard.spoken(showLanes: true), "\(Wording.cards(player.hand.count)) in hand"]
         }
         if isCurrent { parts.append("their turn") }
         if variant == .no_mercy, let debts = player.debts?.count, debts > 0 { parts.append("\(debts) debts owed") }

@@ -1,6 +1,6 @@
 import { formatPropertyColor, getCardDefinition, type GameVariant } from '../../cards/catalog';
 import type { GameEvent } from '../../engine';
-import { sayAs } from './wording';
+import { phrase, sayAs } from './wording';
 
 export type LogFilter = 'all' | 'action' | 'money' | 'property';
 export type LogTone = 'action' | 'money' | 'property' | 'turn' | 'neutral';
@@ -133,7 +133,7 @@ export function buildLogTurns(events: GameEvent[], playerNames: string[], finish
     current.playerName ??= actor;
     current.entries.push({
       id: `${index}`,
-      message: sayAs(message, you),
+      message: phrase(message, you),
       actor,
       timestamp: event.timestamp,
       ...(event.automatedForPlayerId ? { automatedForPlayerId: event.automatedForPlayerId } : {}),

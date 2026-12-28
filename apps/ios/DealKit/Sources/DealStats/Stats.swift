@@ -377,7 +377,8 @@ public enum PostGame {
         let events = state.history
         let winner = state.players.first { $0.id == state.winnerId }
         let trimmedWinner = winner?.name.trimmingCharacters(in: .whitespaces)
-        func isImpactful(_ event: GameEvent) -> Bool { impactful.contains(event.type) }
+        // The resolved line ends every response window, so it says nothing about the game.
+        func isImpactful(_ event: GameEvent) -> Bool { impactful.contains(event.type) && event.message != Wording.chainResolved }
 
         var winningIndex = -1
         if let trimmedWinner, !trimmedWinner.isEmpty {
@@ -389,7 +390,7 @@ public enum PostGame {
         let fallbackSwing = events.last(where: isImpactful)?.message ?? events.last?.message ?? "No key swing captured this match."
         var momentum: GameEvent?
         let searchEnd = winningIndex >= 0 ? winningIndex - 1 : events.count - 1
-        if searchEnd >= 0 { momentum = events[0...searchEnd].last(where: isImpactful) }
+        if searchEnd >= 0 { momentum = events[0...searchEnd].last { isImpactful($0) && $0.type != "bank" } } // Banking is routine.
         momentum = momentum ?? winningEvent ?? events.last
 
         var ordered: [GameEvent] = []

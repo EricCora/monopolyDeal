@@ -590,11 +590,11 @@ extension OpponentSummary {
         var parts = [
             player.name,
             "\(Engine.countCompleteSets(player, variant)) of \(needed) sets complete",
-            "\(player.hand.count) cards in hand",
+            "\(Wording.cards(player.hand.count)) in hand",
             "Bank \(Engine.totalBankValue(player, variant)) dollars",
         ]
         if let scoreboard {
-            parts = [player.name, scoreboard.spoken(showLanes: true), "\(player.hand.count) cards in hand"]
+            parts = [player.name, scoreboard.spoken(showLanes: true), "\(Wording.cards(player.hand.count)) in hand"]
         }
         if variant == .no_mercy, let debts = player.debts?.count, debts > 0 { parts.append("\(debts) debts owed") }
         if let connection, !connection.connected { parts.append("disconnected") }
@@ -955,6 +955,8 @@ struct EventLogSheet: View {
     var events: [GameEvent]
     var playerNames: [String]
     var playerNamesByID: [PlayerId: String] = [:]
+    var variant: GameVariant = .classic
+    var you: String?
 
     @State private var filter = Filter.all
 
@@ -972,7 +974,7 @@ struct EventLogSheet: View {
     }
 
     private var turns: [LogTurn] {
-        GameLogModel.turns(events, playerNames: playerNames, playerNamesByID: playerNamesByID).compactMap { turn in
+        GameLogModel.turns(events, playerNames: playerNames, playerNamesByID: playerNamesByID, variant: variant, you: you).compactMap { turn in
             var next = turn
             next.entries = turn.entries.filter(filter.allows)
             return next.entries.isEmpty ? nil : next
@@ -1108,7 +1110,7 @@ struct BankFan: View {
                     .padding(.trailing, CGFloat(cards.count - 1) * 9)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Spread out all \(cards.count) bank cards")
+                .accessibilityLabel(cards.count == 1 ? "Spread out the bank card" : "Spread out all \(cards.count) bank cards")
                 .accessibilityIdentifier("bank.pile")
             }
         }
