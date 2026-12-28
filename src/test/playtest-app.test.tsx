@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGame, type GameState } from '../engine';
+import { applyAction, createGame, getLegalActions, type GameState } from '../engine';
 import App from '../App';
 import { AppErrorBoundary } from '../ui/AppErrorBoundary';
 import { pendingRequestBanner } from '../ui/screens/pendingRequestBanner';
@@ -94,8 +94,16 @@ describe('table copy and controls', () => {
 });
 
 describe('live table controls', () => {
-  function stubRoom(hostPlayerId: 'p1' | 'p2') {
+  function stubRoom(hostPlayerId: 'p1' | 'p2', coveredResponder = false) {
     const gameState = createGame({ seed: 5, players: [{ id: 'p1', name: 'Ann' }, { id: 'p2', name: 'Bo' }] } as Parameters<typeof createGame>[0]);
+    if (coveredResponder) {
+      gameState.currentPlayerIndex = 1;
+      gameState.turn.phase = 'action';
+      gameState.players[1].hand = ['debt_collector#1'];
+      const attack = applyAction(gameState, { type: 'play_action', playerId: 'p2', cardId: 'debt_collector#1', targetPlayerId: 'p1' });
+      expect(attack.error).toBeUndefined();
+      Object.assign(gameState, attack.state);
+    }
     const now = Date.now();
     const leaves: unknown[] = [];
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -112,7 +120,8 @@ describe('live table controls', () => {
             { id: 'p1', name: 'Ann', handCount: 5, bankCount: 0, completeSets: 0, connected: true, lastSeenAt: now, reconnectDeadlineMs: now + 30_000, isHost: hostPlayerId === 'p1' },
             { id: 'p2', name: 'Bo', handCount: 5, bankCount: 0, completeSets: 0, connected: true, lastSeenAt: now, reconnectDeadlineMs: now + 30_000, isHost: hostPlayerId === 'p2' },
           ],
-          promptPlayerId: 'p1', legalActions: [{ label: 'Draw cards', action: { type: 'draw_cards', playerId: 'p1' } }],
+          promptPlayerId: 'p1', botSeatIds: coveredResponder ? ['p1'] : [],
+          legalActions: coveredResponder ? getLegalActions(gameState, 'p1') : [{ label: 'Draw cards', action: { type: 'draw_cards', playerId: 'p1' } }],
           gameState, paused: false, revision: 3, turnSnapshotCount: 0, checkpointSlots: [], canStart: false,
           reconnectDeadlineMs: now + 30_000, serverTime: now,
         });
@@ -129,6 +138,14 @@ describe('live table controls', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^play now/i }));
     await screen.findByRole('button', { name: /forget room/i }, { timeout: 4000 });
   }
+
+  it('hides Coach when a bot is answering a human turn on behalf of the viewer', async () => {
+    localStorage.setItem('monopolyDeal.uiPreferences.v1', JSON.stringify({ version: 1, experimental: { aiCoach: true } }));
+    stubRoom('p1', true);
+    await openTable();
+    expect(screen.queryByLabelText('Coach hint')).toBeNull();
+    expect(screen.queryByLabelText('AI coach hint')).toBeNull();
+  });
 
   it('offers Pause to the host but not to a guest', async () => {
     stubRoom('p1');

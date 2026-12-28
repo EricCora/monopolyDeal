@@ -13,6 +13,7 @@ import {
   setRoomReady,
   startRoom,
   undoRoomAction,
+  resetTurnRoomActions,
   applyRoomAction,
   watchRoom,
   leaveRoom,
@@ -158,6 +159,31 @@ describe('turn timers', () => {
     expect(clock?.playerId).toBe(getNextPrompt(room.game!).playerId);
     expect(clock?.deadlineMs).toBeNull();
     expect(nextRoomAutomation(room)).toBeNull();
+  });
+
+  it('keeps automated draws out of Undo and Reset, including after a reconnect', () => {
+    for (const cover of [false, true]) {
+      const { room, host } = twoPlayerRoom(cover ? { botFill: true } : { turnTimerSeconds: 45 });
+      if (cover) disconnectRoomSeat(room, host.playerId, host.sessionToken);
+      const next = nextRoomAutomation(room)!;
+      expect(next.reason).toBe(cover ? 'bot_seat' : 'timer');
+      expect(runRoomAutomation(room, next.at)).toBe(true);
+      if (cover) reconnectRoom(room, host.playerId, host.sessionToken);
+      expect(room.game!.turn.phase).toBe('action');
+      expect(roomView(room, host.playerId, host.sessionToken).turnSnapshotCount).toBe(0);
+      expect(() => undoRoomAction(room, host.playerId, host.sessionToken)).toThrow('no_turn_snapshot');
+      expect(() => resetTurnRoomActions(room, host.playerId, host.sessionToken)).toThrow('no_turn_snapshot');
+    }
+  });
+
+  it('clears the manual draw and replay mark when automation takes over mid-turn', () => {
+    const { room, host } = twoPlayerRoom({ turnTimerSeconds: 45 });
+    applyRoomAction(room, host.playerId, host.sessionToken, getLegalActions(room.game!, host.playerId)[0].action);
+    expect(room.turnSnapshots).toHaveLength(1);
+    room.game!.players[0].hand = ['money_1#1'];
+    expect(runRoomAutomation(room, nextRoomAutomation(room)!.at)).toBe(true);
+    expect(room.turnSnapshots).toHaveLength(0);
+    expect(room.replayMarks).toEqual([]);
   });
 
   it('moves for the player when a timed turn runs out, with a legal move', () => {

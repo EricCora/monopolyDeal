@@ -216,6 +216,41 @@ final class NearbyTableTests: XCTestCase {
         XCTAssertNil(table.apply(move, by: promptId, revision: table.revision, now: 0))
     }
 
+    func testReturningSeatCannotUndoTheCoveringBotsDraw() throws {
+        var table = NearbyTable(hostName: "Host")
+        _ = join(&table, "Guest", token: "guest")
+        XCTAssertTrue(table.reorder(["p2", "p1"]))
+        table.start(seed: 5, now: 0)
+        table.disconnect("p2")
+        XCTAssertTrue(table.coverWithBot("p2"))
+        XCTAssertEqual(table.botToMove?.seatId, "p2")
+        XCTAssertNil(table.apply(Action(.draw_cards, playerId: "p2"), by: "p2", revision: nil, now: 1, automated: true))
+        XCTAssertEqual(join(&table, "Guest", token: "guest"), "p2")
+        XCTAssertFalse(table.canUndo("p2"))
+        XCTAssertEqual(table.undo(by: "p2", revision: nil), .notYourMove)
+        XCTAssertEqual(table.resetTurn(by: "p2", revision: nil), .notYourMove)
+        XCTAssertEqual(table.log?.actions.count, 1)
+    }
+
+    func testAutomatedPlayClearsEarlierManualUndoAndReplayMarks() throws {
+        var table = NearbyTable(hostName: "Host")
+        _ = join(&table, "Guest")
+        table.start(seed: 5, now: 0)
+        XCTAssertNil(table.apply(Action(.draw_cards, playerId: "p1"), by: "p1", revision: nil, now: 0))
+        XCTAssertTrue(table.canUndo("p1"))
+        for automated in [true, false] {
+            let game = try XCTUnwrap(table.game)
+            let move = try XCTUnwrap(Engine.getLegalActions(game, "p1").first {
+                $0.action.type == .play_to_bank || $0.action.type == .play_property
+            })
+            XCTAssertNil(table.apply(move.action, by: "p1", revision: nil, now: 1, automated: automated))
+            XCTAssertEqual(table.canUndo("p1"), !automated)
+        }
+        XCTAssertNil(table.resetTurn(by: "p1", revision: nil))
+        XCTAssertEqual(table.log?.actions.count, 2)
+        XCTAssertFalse(table.canUndo("p1"))
+    }
+
     func testUndoIsOnlyForTheTurnsPlayer() throws {
         var table = NearbyTable(hostName: "Eric")
         _ = join(&table, "Anna")
