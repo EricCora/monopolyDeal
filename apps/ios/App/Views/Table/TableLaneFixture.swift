@@ -57,6 +57,8 @@ enum TableLaneFixture {
         case "noplays":
             game.turn.playsUsed = 3
             hand = ["pass_go#1", "money_1#1", "money_2#1"]
+        case "rapid":
+            hand = ["money_1#1", "money_2#1", "money_3#1", "money_1#2"]
         case "lastplay":
             game.turn.playsUsed = 2
         case "discard", "ending":

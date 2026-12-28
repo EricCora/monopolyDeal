@@ -195,5 +195,78 @@ final class TableLaneUITests: XCTestCase {
         XCTAssertTrue(travelling.firstMatch.waitForNonExistence(timeout: 12))
         shot("travel-payment-landed")
     }
+
+    private var handCards: XCUIElementQuery {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'hand[.][0-9]+'"))
+    }
+
+    private func tapCard(_ index: Int) {
+        element("hand.\(index)").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+    }
+
+    /// Nothing left in the air, each card of the hand shown once and reachable, and the bank to match.
+    private func expectAtRest(hand: Int, bank: Int, _ step: String) {
+        XCTAssertTrue(element("table.travel").waitForNonExistence(timeout: 12), step)
+        Thread.sleep(forTimeInterval: 0.6)
+        shot("rest-\(step)")
+        XCTAssertEqual(handCards.count, hand, step)
+        for card in handCards.allElementsBoundByIndex {
+            XCTAssertTrue(card.isHittable, "\(step): \(card.identifier) \(card.frame)")
+        }
+        XCTAssertEqual(app.buttons["table.bank"].exists ? app.buttons["table.bank"].label : "Bank, 0 dollars",
+                       "Bank, \(bank) dollar\(bank == 1 ? "" : "s")", step)
+    }
+
+    func testRapidPlaysUndoAndBackgroundingMidFlightLoseNoCard() throws {
+        try open("rapid", ["-travelSeconds", "4"])
+        // Two plays while the first is still in the air.
+        tapCard(0)
+        Thread.sleep(forTimeInterval: 0.7)
+        tapCard(0)
+        XCTAssertTrue(element("table.travel").exists)
+        expectAtRest(hand: 2, bank: 3, "rapid")
+
+        // Undo, then undo again before the first card has landed.
+        app.buttons["action.undo"].tap()
+        app.buttons["action.undo"].tap()
+        expectAtRest(hand: 4, bank: 0, "undo-twice")
+
+        // Undo a card while it is still on its way out.
+        tapCard(0)
+        app.buttons["action.undo"].tap()
+        expectAtRest(hand: 4, bank: 0, "undo-mid-flight")
+
+        // Leave the app with a card in the air.
+        tapCard(0)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        app.activate()
+        XCTAssertTrue(element("table.hand").waitForExistence(timeout: 10))
+        let resume = app.buttons["Resume"]
+        if resume.waitForExistence(timeout: 2) { resume.tap() }
+        expectAtRest(hand: 3, bank: 1, "background")
+        tapCard(0)
+        expectAtRest(hand: 2, bank: 3, "play-after")
+    }
+
+    func testRealSpeedAndReducedEffectsTravelLeaveEveryCardInPlace() throws {
+        for reduced in ["NO", "YES"] {
+            try open("rapid", ["-reducedEffects", reduced])
+            Thread.sleep(forTimeInterval: 1)
+            tapCard(0)
+            Thread.sleep(forTimeInterval: 1.5)
+            tapCard(0)
+            tapCard(0)
+            Thread.sleep(forTimeInterval: 1.5)
+            app.buttons["action.undo"].tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            shot("real-speed-reduced-\(reduced)")
+            let hand = handCards.count
+            XCTAssertTrue(hand == 2 || hand == 1, "\(reduced): \(hand)")
+            for card in handCards.allElementsBoundByIndex {
+                XCTAssertTrue(card.isHittable, "\(reduced): \(card.identifier)")
+            }
+        }
+    }
 }
 #endif
