@@ -1,4 +1,6 @@
 import { autoSlotName, LOCAL_MATCH_KEY, NO_MATCH_OPTIONS, recoverSwitch, switchGame, type GameTarget, type LocalMatchOptions } from './persistence/gameSwitch';
+import { loadPausedClock, nextClock, savePausedClock, type LocalClock } from './ui/table/turnClock';
+import { DEAL_FLIGHT_MS, DEAL_STAGGER_MS } from './ui/components/HandFan';
 import { GameSwitchBar } from './ui/GameSwitchBar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatPropertyColor, getCardDefinition, isEveryColorWild, type GameVariant, type PropertyColor } from './cards/catalog';
@@ -308,7 +310,10 @@ function App() {
   const [activeGameRevision, setActiveGameRevision] = useState(0);
   const [chooser, setChooser] = useState<PlayChooserState | null>(null);
   const [localMatch, setLocalMatch] = useState<LocalMatchOptions>(NO_MATCH_OPTIONS);
-  const [localClock, setLocalClock] = useState<{ playerId: string; startedAt: number; deadlineMs: number | null } | null>(null);
+  const [localClock, setLocalClock] = useState<LocalClock | null>(null);
+  const clockRef = useRef<LocalClock | null>(null);
+  const clockCarryRef = useRef<{ playerId: string; remainingMs: number } | null>(null);
+  const [dealing, setDealing] = useState(false);
   const [newUnlocks, setNewUnlocks] = useState<string[]>([]);
   const [replayView, setReplayView] = useState<{ log: GameReplayLog; returnTo: Screen; mode?: MatchMode; turnBased?: boolean; source?: MatchRecordV1; resumeIndex?: number; review?: boolean } | null>(null);
   const replayLogRef = useRef<GameReplayLog | null>(null);
@@ -1772,19 +1777,55 @@ function App() {
 
   // Every local game shows a turn clock. Speed games also run out, and then a bot moves.
   const clockOwnerId = game && prompt && !isGameOver(game).done ? prompt.playerId : null;
-  const clockRuns = !isRetry && localMatch.speed && !isBotPromptPlayer && !shouldShowShield && !isPaused;
+  const clockRuns = !isRetry && localMatch.speed && !isBotPromptPlayer && !shouldShowShield;
+  const clockStopped = isPaused || dealing;
+
+  // A new game's clock waits for the opening deal to land.
+  const dealingGameId = game && game.history.length === 0 ? game.createdAt : null;
+  const openingCards = game?.players[0]?.hand.length ?? 0;
   useEffect(() => {
+    if (dealingGameId == null || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    setDealing(true);
+    const handle = window.setTimeout(() => setDealing(false), openingCards * DEAL_STAGGER_MS + DEAL_FLIGHT_MS);
+    return () => {
+      window.clearTimeout(handle);
+      setDealing(false);
+    };
+  }, [dealingGameId, openingCards]);
+
+  const gameCreatedAt = game?.createdAt ?? 0;
+  useEffect(() => {
+    const show = (clock: LocalClock | null) => {
+      clockRef.current = clock;
+      setLocalClock(clock);
+    };
     if (!clockOwnerId) {
-      setLocalClock(null);
+      show(null);
       return;
     }
-    const startedAt = Date.now();
-    setLocalClock({ playerId: clockOwnerId, startedAt, deadlineMs: clockRuns ? startedAt + (localMatch.speedSeconds ?? DEFAULT_SPEED_SECONDS) * 1000 : null });
-  }, [clockOwnerId, clockRuns, game?.createdAt, localMatch.speedSeconds]);
+    const now = Date.now();
+    const limitMs = (localMatch.speedSeconds ?? DEFAULT_SPEED_SECONDS) * 1000;
+    const previous = clockRef.current;
+    const stored = !previous && isPaused && !isRetry ? loadPausedClock(gameCreatedAt) : null;
+    if (stored?.remainingMs != null) clockCarryRef.current = { playerId: clockOwnerId, remainingMs: stored.remainingMs };
+    if (clockCarryRef.current?.playerId !== clockOwnerId) clockCarryRef.current = null;
+    const clock = nextClock(previous, {
+      playerId: clockOwnerId, runs: clockRuns, stopped: clockStopped, limitMs, now,
+      usedMs: stored?.usedMs, remainingMs: clockCarryRef.current?.remainingMs,
+    });
+    if (clock.runs) clockCarryRef.current = null;
+    show(clock);
+    if (isRetry) return;
+    savePausedClock(isPaused && clock.pausedAt != null ? {
+      gameCreatedAt,
+      usedMs: clock.pausedAt - clock.startedAt,
+      remainingMs: clock.deadlineMs == null ? clockCarryRef.current?.remainingMs ?? null : clock.deadlineMs - clock.pausedAt,
+    } : null);
+  }, [clockOwnerId, clockRuns, clockStopped, gameCreatedAt, isPaused, isRetry, localMatch.speedSeconds]);
 
-  const deadlineMs = localClock?.deadlineMs ?? null;
+  const deadlineMs = localClock && localClock.pausedAt == null ? localClock.deadlineMs : null;
   useEffect(() => {
-    if (isRetry || deadlineMs == null || !game || !prompt || screen !== 'game' || legalActions.length === 0) return undefined;
+    if (isRetry || clockStopped || deadlineMs == null || !game || !prompt || screen !== 'game' || legalActions.length === 0) return undefined;
     const handle = window.setTimeout(() => {
       const choice = chooseHeuristicAction(game, prompt.playerId, legalActions);
       const action = choice?.action && legalActions.some((item) => actionsEqualForLegality(item.action, choice.action))
@@ -1792,10 +1833,14 @@ function App() {
         : legalActions[0].action;
       runAction(action, true);
       // If it's still this player's decision, the next step follows shortly.
-      setLocalClock((current) => (current ? { ...current, deadlineMs: Date.now() + TIMED_OUT_STEP_MS } : current));
+      setLocalClock((current) => {
+        const next = current ? { ...current, deadlineMs: Date.now() + TIMED_OUT_STEP_MS } : current;
+        clockRef.current = next;
+        return next;
+      });
     }, Math.max(0, deadlineMs - Date.now()));
     return () => window.clearTimeout(handle);
-  }, [deadlineMs, game, isRetry, legalActions, prompt, runAction, screen]);
+  }, [clockStopped, deadlineMs, game, isRetry, legalActions, prompt, runAction, screen]);
 
   const undoLastPlay = () => {
     if (isPaused || !humanTurn || turnSnapshots.length === 0) return;

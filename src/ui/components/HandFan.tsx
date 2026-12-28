@@ -32,7 +32,9 @@ const MOVE_TOLERANCE = 12;
 const FOCUS_SCALE = 1.5;
 const HOVER_SCALE = 1.14;
 const DRAG_TO_PLAY = 90;
-const DEAL_STAGGER_MS = 95;
+export const DEAL_STAGGER_MS = 95;
+/** How long one dealt card takes to land. */
+export const DEAL_FLIGHT_MS = 340;
 
 interface Gesture {
   pointerId: number;

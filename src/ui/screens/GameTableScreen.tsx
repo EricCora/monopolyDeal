@@ -173,7 +173,7 @@ interface GameTableScreenProps {
   shareResultStatus?: string | null;
   onShareResult?: () => void;
   /** Null shows no clock, as in a game that hasn't started it yet. */
-  turnClock?: { playerId: string; startedAt: number; deadlineMs: number | null } | null;
+  turnClock?: { playerId: string; startedAt: number; deadlineMs: number | null; pausedAt?: number | null } | null;
   series?: { bestOf: number; wins: Record<string, number>; gameNumber: number; winnerId?: string } | null;
   botSeatIds?: string[];
   isSpectator?: boolean;
@@ -415,7 +415,8 @@ function PlaysPips({ used, total }: { used: number; total: number }) {
   );
 }
 
-function TurnClockPill({ clock, now, paused }: { clock: { startedAt: number; deadlineMs: number | null }; now: number; paused: boolean }) {
+function TurnClockPill({ clock, now: tick, paused }: { clock: { startedAt: number; deadlineMs: number | null; pausedAt?: number | null }; now: number; paused: boolean }) {
+  const now = clock.pausedAt ?? Math.max(tick, clock.startedAt);
   const remaining = clock.deadlineMs == null ? null : clock.deadlineMs - now;
   const urgent = remaining != null && remaining <= 10_000;
   const shown = remaining == null ? now - clock.startedAt : Math.ceil(remaining / 1000) * 1000;
