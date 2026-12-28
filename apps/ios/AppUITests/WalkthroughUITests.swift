@@ -1,6 +1,6 @@
 import XCTest
 
-/// The guided first game and the action cards in Rules.
+/// The guided first game, the action cards in Rules and the Table School ticks.
 final class WalkthroughUITests: XCTestCase {
     private var app: XCUIApplication!
     private let folder = "uitest-\(UUID().uuidString)"
@@ -61,5 +61,27 @@ final class WalkthroughUITests: XCTestCase {
         for _ in 0..<10 where !reopen.isHittable { app.swipeDown(velocity: .fast) }
         reopen.tap()
         XCTAssertTrue(app.staticTexts["walkthrough.tip"].waitForExistence(timeout: 10))
+    }
+
+    func testAFinishedLessonKeepsItsTick() {
+        launch(["-landscapeTable", "YES"])
+        let school = app.buttons["home.school"]
+        XCTAssertTrue(school.waitForExistence(timeout: 20))
+        if !school.isHittable { app.swipeUp() }
+        school.tap()
+        let lesson = app.buttons["school.rent"]
+        XCTAssertTrue(lesson.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(lesson.value as? String, "Finished")
+        lesson.tap()
+        let pay = app.buttons["payment.submit"]
+        XCTAssertTrue(pay.waitForExistence(timeout: 10))
+        app.buttons["payment.card.0"].tap()
+        pay.tap()
+        XCTAssertTrue(app.staticTexts["school.why"].waitForExistence(timeout: 5))
+        app.buttons["Back to Table School"].tap()
+        XCTAssertTrue(lesson.waitForExistence(timeout: 10))
+        XCTAssertEqual(lesson.value as? String, "Finished")
+        XCTAssertNotEqual(app.buttons["school.justSayNo"].value as? String, "Finished")
+        shot("school-tick")
     }
 }

@@ -29,4 +29,14 @@ final class FirstGameTests: XCTestCase {
         store.markFirstGameOffered()
         XCTAssertTrue(DealStore(directory: folder).firstGameOffered())
     }
+
+    func testAFinishedLessonIsRememberedOnce() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = DealStore(directory: folder)
+        XCTAssertEqual(store.finishedLessons(), [])
+        store.markLessonFinished("rent")
+        store.markLessonFinished("rent")
+        XCTAssertEqual(DealStore(directory: folder).finishedLessons(), ["rent"])
+    }
 }
