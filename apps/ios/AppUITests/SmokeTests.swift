@@ -96,6 +96,22 @@ final class GameplayUITests: XCTestCase {
         }
     }
 
+    func testBotWinShowsLastSetBeforeDefeat() {
+        // The bot draws and plays both Dark Blue properties on its first turn.
+        launch(seed: 116, winSets: 1)
+        startPractice("Classic, Easy")
+        app.buttons["action.draw"].tap()
+        app.buttons["action.pass"].tap()
+        let reveal = app.descendants(matching: .any)["winningPlay.reveal"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 6))
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "bot-winning-set"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(app.staticTexts["postgame.winner"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["postgame.winner"].label.contains("House Bot"))
+    }
+
     /// On the sideways iPhone table the hand runs off the bottom edge, but only the rules
     /// line under each card's name may go, so the names stay readable.
     func testHandCardNamesStayOnScreen() throws {
