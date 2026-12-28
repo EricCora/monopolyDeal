@@ -59,7 +59,8 @@ enum ClubFixture {
 
     private static func counterWindow(_ name: String) -> (GameState, GameLog) {
         let parts = name.split(separator: "-").map(String.init)
-        let youAttack = parts.last == "attacker"
+        // "skip": nothing to answer with. "pick": the bot can't answer, so your choice is next. "hand": not played yet.
+        let youAttack = ["attacker", "pick", "hand"].contains(parts.last)
         let seats = [PlayerConfig(id: "p1", name: "You", controller: .human), PlayerConfig(id: "p2", name: "House Bot", controller: .bot)]
         var game = Engine.createGame(GameConfig(players: seats, seed: 11))
         game.turnCount = 5
@@ -73,6 +74,8 @@ enum ClubFixture {
         case "rent": card = "rent_red_yellow#1"
         case "forced": card = "forced_deal#1"
         case "breaker": card = "deal_breaker#1"
+        case "anyrent": card = "rent_color#1"
+        case "debt": card = "debt_collector#1"
         default: card = "sly_deal#1"
         }
         let attacker = youAttack ? 0 : 1, target = 1 - attacker
@@ -87,6 +90,16 @@ enum ClubFixture {
         game.players[target].hand = ["just_say_no#1", "money_1#1"]
         // "deep" spends one; without a second, a bot game would answer by itself and show no prompt.
         if parts.last == "deep" { game.players[target].hand.append("just_say_no#3") }
+        if ["skip", "pick"].contains(parts.last) { game.players[target].hand = ["money_1#1"] }
+        if parts[0] == "debt" {
+            put(target, .brown, ["brown_1#1"])
+            game.players[target].bank = ["money_4#1"]
+        }
+        if parts.last == "hand" {
+            put(attacker, .red, ["red_1#1"])
+            game.players[attacker].hand = [card]
+            return (game, GameLog(initial: game))
+        }
         func apply(_ action: Action) {
             let result = Engine.applyPresentedAction(game, action)
             precondition(result.error == nil, "Counter fixture: rejected move in \(name)")
