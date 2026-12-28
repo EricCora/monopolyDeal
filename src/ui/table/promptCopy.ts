@@ -1,6 +1,6 @@
 import { formatPropertyColor, getCardDefinition, type GameVariant, type PropertyColor } from '../../cards/catalog';
-import { cardMoneyValue, isCompletePropertySet, movablePropertyCards, PROPERTY_COLORS, propertySets } from '../../engine/core';
-import type { CounterRequest, GameEvent, GameState, PlayerState } from '../../engine/types';
+import { attachedPropertyCards, cardMoneyValue, isCompletePropertySet, movablePropertyCards, PROPERTY_COLORS, propertySets, totalPayableValue } from '../../engine/core';
+import type { CounterRequest, GameEvent, GameState, PaymentRequest, PlayerState } from '../../engine/types';
 
 // What a response window says. Mirrors PromptCopy.swift. A target is chosen after the
 // response, so a card or set is named only when a single pick is possible.
@@ -11,29 +11,33 @@ function joined(items: string[], last = 'or'): string {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${last} ${items[items.length - 1]}`;
 }
 
-/** "Pink, Red ×2": counted by color, so a long list never has to drop anything. */
-function byColor(colors: PropertyColor[]): string[] {
+interface Held { color: PropertyColor; cardId: string; shack?: boolean }
+
+/** "Pink, Red ×2": counted by color, so a long list never has to drop anything. A Shack rides along. */
+function byColor(held: Held[]): string[] {
   return PROPERTY_COLORS.flatMap((color) => {
-    const count = colors.filter((candidate) => candidate === color).length;
-    return count === 0 ? [] : [`${formatPropertyColor(color)}${count > 1 ? ` ×${count}` : ''}`];
+    const group = held.filter((entry) => entry.color === color);
+    if (group.length === 0) return [];
+    const shacks = group.filter((entry) => entry.shack).length;
+    const count = group.length > 1 ? ` ×${group.length}` : '';
+    const rider = shacks === 0 ? '' : group.length === 1 ? ' with its Shack' : ` (${shacks} with ${shacks === 1 ? 'a Shack' : 'Shacks'})`;
+    return [`${formatPropertyColor(color)}${count}${rider}`];
   });
 }
 
-interface Held { color: PropertyColor; cardId: string }
-
 const oneCard = (held: Held, variant: GameVariant) =>
-  `${formatPropertyColor(held.color)} ${getCardDefinition(held.cardId, variant).kind === 'wild' ? 'Wild' : 'property'}`;
+  `${formatPropertyColor(held.color)} ${getCardDefinition(held.cardId, variant).kind === 'wild' ? 'Wild' : 'property'}${held.shack ? ' and its Shack' : ''}`;
 
 function takesOne(held: Held[], variant: GameVariant): string {
   if (held.length === 0) return 'You have nothing they can take.';
   if (held.length === 1) return `Takes your ${oneCard(held[0], variant)}.`;
-  return `Takes one of your properties: ${joined(byColor(held.map((entry) => entry.color)))}.`;
+  return `Takes one of your properties: ${joined(byColor(held))}.`;
 }
 
 function tableProperties(player: PlayerState, variant: GameVariant): Held[] {
   return PROPERTY_COLORS.flatMap((color) => player.properties[color]
     .filter(({ cardId }) => ['property', 'wild'].includes(getCardDefinition(cardId, variant).kind))
-    .map(({ cardId }) => ({ color, cardId })));
+    .map(({ cardId, setId }) => ({ color, cardId, shack: attachedPropertyCards(player, color, cardId, setId).length > 0 })));
 }
 
 function noMercyStake(game: GameState, request: CounterRequest, color: PropertyColor | undefined, effect: string): string {
@@ -50,15 +54,39 @@ function noMercyStake(game: GameState, request: CounterRequest, color: PropertyC
         return color !== undefined && (card.color === color || Boolean(card.colors?.includes(color)));
       });
       return matches.length === 1 ? `Takes your ${oneCard(matches[0], variant)}.`
-        : `Takes all of these: ${joined(byColor(matches.map((entry) => entry.color)), 'and')}.`;
+        : `Takes all of these: ${joined(byColor(matches), 'and')}.`;
     }
-    case 'repossession': return 'You keep one property; the rest go to other players.';
+    case 'repossession': {
+      const held = tableProperties(target, variant).length;
+      if (held === 0) return 'Nothing is taken: you have no properties.';
+      return held === 1 ? 'Nothing is taken: you keep your only property.' : 'You keep one property; the rest go to other players.';
+    }
     case 'tax_collector': return target.bank.length > 1 ? 'You keep one Bank card; the rest go to other players.' : 'You have only one Bank card or none, so you keep it.';
     case 'tough_luck': return 'Takes one card type from your hand.';
     case 'forced_debt': return 'Gives you a debt chip.';
     case 'unfair_trade': return source.bank.length > 0 ? `Swaps your $${worth(target.bank)} Bank for their $${worth(source.bank)} Bank.` : 'They have no Bank, so nothing changes.';
     default: return `${getCardDefinition(request.actionCardId, variant).name} will affect you.`;
   }
+}
+
+/** What a payment can really cost: cards on the table, plus a No Mercy debt chip for the rest. */
+function paymentSplit(game: GameState, payment: PaymentRequest, payer: PlayerState): { paid: number; debt: number } {
+  const variant = game.variant ?? 'classic';
+  const paid = Math.min(payment.amount, totalPayableValue(payer, variant));
+  const chipFree = (payer.debtChipsRemaining ?? 3) > 0 && (payer.debts ?? payer.debtsOwed ?? []).length < 3;
+  return { paid, debt: variant === 'no_mercy' && chipFree ? payment.amount - paid : 0 };
+}
+
+function paymentStake(game: GameState, payment: PaymentRequest, payer: PlayerState): string {
+  const { paid, debt } = paymentSplit(game, payment, payer);
+  const reason = payment.reason.replace(/_/g, ' ');
+  if (paid === payment.amount) return `${reason}: pay $${paid} unless you stop it.`;
+  if (debt > 0) {
+    return paid === 0 ? `${reason}: owe $${debt} as a debt, unless you stop it.`
+      : `${reason}: pay $${paid}, all you have, and owe $${debt} as a debt, unless you stop it.`;
+  }
+  return paid === 0 ? `${reason}: you have nothing to pay the $${payment.amount} with.`
+    : `${reason}: pay $${paid}, all you have of the $${payment.amount}, unless you stop it.`;
 }
 
 /** What the target stands to lose. */
@@ -68,22 +96,22 @@ function stake(game: GameState, request: CounterRequest): string {
   const target = game.players.find((player) => player.id === request.targetPlayerId)!;
   const { effect } = request;
   switch (effect.kind) {
-    case 'payment': return `${effect.payload.reason}: pay $${effect.payload.amount} unless you stop it.`.replace(/_/g, ' ');
+    case 'payment': return paymentStake(game, effect.payload, target);
     case 'sly_deal': return takesOne(movablePropertyCards(target, variant), variant);
     case 'forced_deal': {
       const mine = movablePropertyCards(target, variant);
       const theirs = movablePropertyCards(source, variant);
       if (mine.length === 0 || theirs.length === 0) return 'Nothing can be swapped.';
       const give = mine.length === 1 ? `your ${formatPropertyColor(mine[0].color)}`
-        : `one of yours (${joined(byColor(mine.map((entry) => entry.color)))})`;
+        : `one of yours (${joined(byColor(mine))})`;
       const get = theirs.length === 1 ? `their ${formatPropertyColor(theirs[0].color)}`
-        : `one of theirs (${joined(byColor(theirs.map((entry) => entry.color)))})`;
+        : `one of theirs (${joined(byColor(theirs))})`;
       return `Swaps ${give} for ${get}.`;
     }
     case 'deal_breaker': {
       const complete = PROPERTY_COLORS.flatMap((color) => propertySets(target, color, variant)
-        .filter((set) => isCompletePropertySet(set.entries, color, variant)).map(() => color));
-      return complete.length === 1 ? `Takes your complete ${formatPropertyColor(complete[0])} set.`
+        .filter((set) => isCompletePropertySet(set.entries, color, variant)).map((set) => ({ color, cardId: set.entries[0].cardId })));
+      return complete.length === 1 ? `Takes your complete ${formatPropertyColor(complete[0].color)} set.`
         : `Takes one complete set: ${joined(byColor(complete))}.`;
     }
     case 'no_mercy': return noMercyStake(game, request, effect.payload.color, effect.payload.effect);
@@ -94,7 +122,14 @@ function stake(game: GameState, request: CounterRequest): string {
 function blocked(game: GameState, request: CounterRequest): string {
   const { effect } = request;
   switch (effect.kind) {
-    case 'payment': return `You won't collect $${effect.payload.amount}.`;
+    case 'payment': {
+      const payer = game.players.find((player) => player.id === request.targetPlayerId)!;
+      const { paid, debt } = paymentSplit(game, effect.payload, payer);
+      // With more than two seats others may still pay, or already have.
+      const from = game.players.length > 2 ? ` from ${payer.name}` : '';
+      if (paid === 0) return debt > 0 ? `You won't collect a $${debt} debt${from}.` : `${payer.name} had nothing to pay with.`;
+      return debt > 0 ? `You won't collect $${paid} now or a $${debt} debt${from}.` : `You won't collect $${paid}${from}.`;
+    }
     case 'sly_deal': return "You won't take a property.";
     case 'forced_deal': return 'Nothing gets swapped.';
     case 'deal_breaker': return "You won't take a set.";

@@ -13,7 +13,7 @@ public struct CounterCopy: Equatable, Sendable {
 /// What a response window says. Mirrors `src/ui/table/promptCopy.ts`. A target is chosen
 /// after the response, so a card or set is named only when a single pick is possible.
 public enum PromptCopy {
-    private typealias Held = (color: PropertyColor, cardId: String)
+    private typealias Held = (color: PropertyColor, cardId: String, shack: Bool)
 
     public static func counter(_ request: CounterRequest, game: GameState, viewerId: PlayerId) -> CounterCopy {
         let variant = game.resolvedVariant
@@ -63,40 +63,75 @@ public enum PromptCopy {
         return "\(items.dropLast().joined(separator: ", ")) \(last) \(items[items.count - 1])"
     }
 
-    /// "Pink, Red ×2": counted by color, so a long list never has to drop anything.
-    private static func byColor(_ colors: [PropertyColor]) -> [String] {
+    /// "Pink, Red ×2": counted by color, so a long list never has to drop anything. A Shack rides along.
+    private static func byColor(_ held: [Held]) -> [String] {
         PropertyColor.allCases.compactMap { color in
-            let count = colors.filter { $0 == color }.count
-            return count == 0 ? nil : "\(color.label)\(count > 1 ? " ×\(count)" : "")"
+            let group = held.filter { $0.color == color }
+            if group.isEmpty { return nil }
+            let shacks = group.filter(\.shack).count
+            let count = group.count > 1 ? " ×\(group.count)" : ""
+            let rider = shacks == 0 ? "" : group.count == 1 ? " with its Shack" : " (\(shacks) with \(shacks == 1 ? "a Shack" : "Shacks"))"
+            return "\(color.label)\(count)\(rider)"
         }
     }
 
     private static func oneCard(_ held: Held, _ variant: GameVariant) -> String {
-        "\(held.color.label) \(Catalog.card(held.cardId, variant).kind == .wild ? "Wild" : "property")"
+        "\(held.color.label) \(Catalog.card(held.cardId, variant).kind == .wild ? "Wild" : "property")\(held.shack ? " and its Shack" : "")"
     }
 
     private static func takesOne(_ held: [Held], _ variant: GameVariant) -> String {
         if held.isEmpty { return "You have nothing they can take." }
         if held.count == 1 { return "Takes your \(oneCard(held[0], variant))." }
-        return "Takes one of your properties: \(joined(byColor(held.map(\.color))))."
+        return "Takes one of your properties: \(joined(byColor(held)))."
     }
 
     private static func movable(_ player: PlayerState, _ variant: GameVariant) -> [Held] {
-        Engine.movablePropertyCards(player, variant).map { ($0.color, $0.cardId) }
+        Engine.movablePropertyCards(player, variant).map { ($0.color, $0.cardId, false) }
     }
 
     private static func tableProperties(_ player: PlayerState, _ variant: GameVariant) -> [Held] {
         PropertyColor.allCases.flatMap { color in
             player.properties[color].compactMap { entry -> Held? in
                 let kind = Catalog.card(entry.cardId, variant).kind
-                return kind == .property || kind == .wild ? (color, entry.cardId) : nil
+                guard kind == .property || kind == .wild else { return nil }
+                let shack = player.properties[color].contains { $0.attachedToCardId == entry.cardId && $0.setId == entry.setId }
+                return (color, entry.cardId, shack)
             }
         }
     }
 
+    /// What a payment can really cost: cards on the table, plus a No Mercy debt chip for the rest.
+    private static func paymentSplit(_ game: GameState, _ payment: PaymentRequest, _ payer: PlayerState) -> (paid: Int, debt: Int) {
+        let variant = game.resolvedVariant
+        let paid = min(payment.amount, Engine.totalPayableValue(payer, variant))
+        let chipFree = (payer.debtChipsRemaining ?? 3) > 0 && (payer.debts ?? []).count < 3
+        return (paid, variant == .no_mercy && chipFree ? payment.amount - paid : 0)
+    }
+
+    private static func paymentStake(_ game: GameState, _ payment: PaymentRequest, payer: PlayerState) -> String {
+        let (paid, debt) = paymentSplit(game, payment, payer)
+        let reason = payment.reason.replacingOccurrences(of: "_", with: " ")
+        if paid == payment.amount { return "\(reason): pay $\(paid) unless you stop it." }
+        if debt > 0 {
+            return paid == 0 ? "\(reason): owe $\(debt) as a debt, unless you stop it."
+                : "\(reason): pay $\(paid), all you have, and owe $\(debt) as a debt, unless you stop it."
+        }
+        return paid == 0 ? "\(reason): you have nothing to pay the $\(payment.amount) with."
+            : "\(reason): pay $\(paid), all you have of the $\(payment.amount), unless you stop it."
+    }
+
+    private static func blockedPayment(_ game: GameState, _ payment: PaymentRequest, payerId: PlayerId) -> String {
+        guard let payer = Engine.player(game, payerId) else { return "You won't collect $\(payment.amount)." }
+        let (paid, debt) = paymentSplit(game, payment, payer)
+        // With more than two seats others may still pay, or already have.
+        let from = game.players.count > 2 ? " from \(payer.name)" : ""
+        if paid == 0 { return debt > 0 ? "You won't collect a $\(debt) debt\(from)." : "\(payer.name) had nothing to pay with." }
+        return debt > 0 ? "You won't collect $\(paid) now or a $\(debt) debt\(from)." : "You won't collect $\(paid)\(from)."
+    }
+
     private static func blocked(_ game: GameState, _ request: CounterRequest) -> String {
         switch request.effect {
-        case .payment(let payment): "You won't collect $\(payment.amount)."
+        case .payment(let payment): blockedPayment(game, payment, payerId: request.targetPlayerId)
         case .slyDeal: "You won't take a property."
         case .forcedDeal: "Nothing gets swapped."
         case .dealBreaker: "You won't take a set."
@@ -111,22 +146,22 @@ public enum PromptCopy {
               let target = Engine.player(game, request.targetPlayerId) else { return "" }
         switch request.effect {
         case .payment(let payment):
-            return "\(payment.reason): pay $\(payment.amount) unless you stop it.".replacingOccurrences(of: "_", with: " ")
+            return paymentStake(game, payment, payer: target)
         case .slyDeal:
             return takesOne(movable(target, variant), variant)
         case .forcedDeal:
             let mine = movable(target, variant), theirs = movable(source, variant)
             if mine.isEmpty || theirs.isEmpty { return "Nothing can be swapped." }
-            let give = mine.count == 1 ? "your \(mine[0].color.label)" : "one of yours (\(joined(byColor(mine.map(\.color)))))"
-            let get = theirs.count == 1 ? "their \(theirs[0].color.label)" : "one of theirs (\(joined(byColor(theirs.map(\.color)))))"
+            let give = mine.count == 1 ? "your \(mine[0].color.label)" : "one of yours (\(joined(byColor(mine))))"
+            let get = theirs.count == 1 ? "their \(theirs[0].color.label)" : "one of theirs (\(joined(byColor(theirs))))"
             return "Swaps \(give) for \(get)."
         case .dealBreaker:
-            let complete = PropertyColor.allCases.flatMap { color in
+            let complete = PropertyColor.allCases.flatMap { color -> [Held] in
                 Engine.propertySets(target, color, variant)
                     .filter { Engine.isCompletePropertySet($0.entries, color, variant) }
-                    .map { _ in color }
+                    .map { (color, $0.entries.first?.cardId ?? "", false) as Held }
             }
-            if complete.count == 1 { return "Takes your complete \(complete[0].label) set." }
+            if complete.count == 1 { return "Takes your complete \(complete[0].color.label) set." }
             return "Takes one complete set: \(joined(byColor(complete)))."
         case .noMercy(let effect):
             return noMercyStake(request, effect: effect.effect, color: effect.color, source: source, target: target, variant: variant)
@@ -148,9 +183,11 @@ public enum PromptCopy {
                 return color.map { card.color == $0 || card.colors.contains($0) } == true
             }
             if matches.count == 1 { return "Takes your \(oneCard(matches[0], variant))." }
-            return "Takes all of these: \(joined(byColor(matches.map(\.color)), "and"))."
+            return "Takes all of these: \(joined(byColor(matches), "and"))."
         case "repossession":
-            return "You keep one property; the rest go to other players."
+            let held = tableProperties(target, variant).count
+            if held == 0 { return "Nothing is taken: you have no properties." }
+            return held == 1 ? "Nothing is taken: you keep your only property." : "You keep one property; the rest go to other players."
         case "tax_collector":
             return target.bank.count > 1 ? "You keep one Bank card; the rest go to other players." : "You have only one Bank card or none, so you keep it."
         case "tough_luck":
