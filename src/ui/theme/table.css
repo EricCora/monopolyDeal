@@ -3502,6 +3502,7 @@
 }
 
 /* The only way back out of a rent play. */
+.action-bar button[aria-label='Cancel rent'],
 button[aria-label='Cancel rent'] {
   min-height: 44px;
 }
