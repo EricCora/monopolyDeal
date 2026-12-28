@@ -165,7 +165,9 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     }
                     .padding()
                 }
-                Button("Back to table") { openLane = nil }
+                Button { openLane = nil } label: {
+                    Text("Back to table").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
             }
         }
     }
@@ -430,7 +432,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     if !chooser.fromHand {
                         Spacer(minLength: 0)
                         Button { ui.clearSelection() } label: {
-                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                            Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
                         }.accessibilityLabel("Cancel")
                     }
                 }
