@@ -3408,7 +3408,7 @@
 
 .rival-strip {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   gap: 4px;
   overflow-x: auto;
 }
