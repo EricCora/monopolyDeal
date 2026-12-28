@@ -107,5 +107,16 @@ final class TableLaneUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["Ada's turn"].waitForExistence(timeout: 5))
     }
+
+    func testABlockedCardsMessageSitsBesideTheHand() throws {
+        try open("noplays")
+        element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        let notice = element("table.notice")
+        XCTAssertTrue(notice.waitForExistence(timeout: 3))
+        shot("blocked-card")
+        let hand = element("table.hand").frame
+        XCTAssertLessThanOrEqual(notice.frame.maxY, hand.minY + 1)
+        XCTAssertGreaterThanOrEqual(notice.frame.maxY, hand.minY - 20, "\(notice.frame) \(hand)")
+    }
 }
 #endif
