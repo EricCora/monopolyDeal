@@ -14,6 +14,7 @@ final class PromptChooserUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = [
             "-seed", "11", "-clubTablePreview", "-counterCase", name, "-botDelayMs", "60",
+            "-landscapeTable", "YES", // Phones stay upright without it.
             "-storeDirectory", "uitest-\(UUID().uuidString)",
         ]
         app.launch()
