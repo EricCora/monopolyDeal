@@ -30,7 +30,7 @@ function actorFromNamePrefix(event: GameEvent, players: PlayerState[], preferred
   if (sameName.length > 1 && preferredSeat && sameName.some((p) => p.id === preferredSeat)) {
     return preferredSeat;
   }
-  return sameName[0]?.id ?? null;
+  return sameName.length === 1 ? sameName[0].id : null;
 }
 
 function pendingActionSource(pending: GameState['pending'], cardId: string): string | null {
@@ -58,7 +58,9 @@ export function resolveSpotlight(
   // A room poll may include several moves. A discard ends the previous play,
   // even when an earlier action and its discard arrive in the same update.
   const events = after.history.slice(before.history.length);
-  const newEvents = events.slice(events.map((event) => event.type).lastIndexOf('discard') + 1);
+  const types = events.map(event => event.type);
+  const turnBoundary = types.lastIndexOf('turn_passed');
+  const newEvents = events.slice(Math.max(turnBoundary, types.lastIndexOf('discard')) + 1);
   const hasNewDiscardCard = after.discardPile.length > before.discardPile.length;
   if (newEvents.length === 0 && !hasNewDiscardCard) return null;
 
@@ -113,10 +115,10 @@ export function resolveSpotlight(
   const isRealPlay = Boolean(actionEvent) || Boolean(pendingActor) || newEvents.some((event) => event.type === 'heist');
   if (!isRealPlay) return null;
 
-  const actingSeat = before.players[before.currentPlayerIndex]?.id;
+  const actingSeat = turnBoundary < 0 ? before.players[before.currentPlayerIndex]?.id : null;
   const validActingSeat = actingSeat && after.players.some((p) => p.id === actingSeat) ? actingSeat : null;
-  const actorId = (actionEvent ? actorFromEventDetails(actionEvent, after.players) : null)
-    ?? pendingActor
+  const actorId = pendingActor
+    ?? (actionEvent ? actorFromEventDetails(actionEvent, after.players) : null)
     ?? (actionEvent ? actorFromNamePrefix(actionEvent, after.players, validActingSeat) : null)
     ?? validActingSeat;
   if (!actorId || actorId === viewerId) return null;

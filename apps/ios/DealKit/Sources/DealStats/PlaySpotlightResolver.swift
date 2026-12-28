@@ -35,7 +35,8 @@ public enum PlaySpotlightResolver {
 
         // One room update can contain both a play and a later discard.
         let events = after.history.dropFirst(before.history.count)
-        let newEvents = events.suffix(from: events.lastIndex { $0.type == "discard" }.map { $0 + 1 } ?? events.startIndex)
+        let crossedTurn = events.contains { $0.type == "turn_passed" }
+        let newEvents = events.suffix(from: events.lastIndex { $0.type == "discard" || $0.type == "turn_passed" }.map { $0 + 1 } ?? events.startIndex)
         let hasNewDiscardCard = after.discardPile.count > before.discardPile.count
         guard !newEvents.isEmpty || hasNewDiscardCard else {
             return nil
@@ -77,9 +78,9 @@ public enum PlaySpotlightResolver {
             return nil
         }
 
-        let actingSeat = beforeActingSeat(before: before, after: after)
-        let actorId = actionEvent.flatMap { actor(from: $0, in: after.players) }
-            ?? pendingSource?.playerId
+        let actingSeat = crossedTurn ? nil : beforeActingSeat(before: before, after: after)
+        let actorId = pendingSource?.playerId
+            ?? actionEvent.flatMap { actor(from: $0, in: after.players) }
             ?? actionEvent.flatMap { namePrefixActor(from: $0, in: after.players, preferredSeat: actingSeat) }
             ?? actingSeat
         guard let actorId else { return nil }
@@ -164,7 +165,7 @@ public enum PlaySpotlightResolver {
         if matches.count > 1, let preferredSeat, matches.contains(where: { $0.id == preferredSeat }) {
             return preferredSeat
         }
-        return matches.first?.id
+        return matches.count == 1 ? matches.first?.id : nil
     }
 
     private static func newActionCard(before: GameState, after: GameState, variant: GameVariant) -> String? {
