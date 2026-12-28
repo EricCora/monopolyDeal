@@ -929,8 +929,8 @@ export function GameTableScreen({
     previousSpotlightGameRef.current = game;
     const cue = resolveSpotlight(previous, game, viewerId, schoolCounterActor);
     if (!cue) return undefined;
-    if (cue.isJustSayNo) {
-      if (!reducedMotion) setNoStamp({ id: Date.now(), playerName: cue.playerName });
+    if (cue.isJustSayNo && !reducedMotion) {
+      setNoStamp({ id: Date.now(), playerName: cue.playerName });
       return undefined;
     }
     setSpotlight({ id: Date.now(), cardId: cue.cardId, playerName: cue.playerName });

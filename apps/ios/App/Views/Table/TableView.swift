@@ -913,7 +913,7 @@ struct TableView: View {
                 viewerId: session.viewerId,
                 schoolCounterActor: school?.counterActor(for: game.discardPile.last ?? "")
               ) else { return }
-        if cue.isJustSayNo {
+        if cue.isJustSayNo && cardsAnimate {
             stampJustSayNo(by: cue.playerName)
             return
         }
@@ -933,8 +933,7 @@ struct TableView: View {
     private func stampJustSayNo(by name: String) {
         let stamp = JustSayNoStamp(playerName: name)
         AccessibilityNotification.Announcement("Just Say No, from \(name)").post()
-        guard !app.preferences.reducedEffects else { return }
-        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.55)) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.55)) {
             ui.noStamp = stamp
         }
         Task {

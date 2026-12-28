@@ -33,7 +33,9 @@ public enum PlaySpotlightResolver {
             return nil
         }
 
-        let newEvents = Array(after.history.dropFirst(before.history.count))
+        // One room update can contain both a play and a later discard.
+        let events = after.history.dropFirst(before.history.count)
+        let newEvents = events.suffix(from: events.lastIndex { $0.type == "discard" }.map { $0 + 1 } ?? events.startIndex)
         let hasNewDiscardCard = after.discardPile.count > before.discardPile.count
         guard !newEvents.isEmpty || hasNewDiscardCard else {
             return nil
@@ -56,11 +58,13 @@ public enum PlaySpotlightResolver {
 
         // Discards never announce a play, regardless of card kind or variant.
         let actionEvent = newEvents.last(where: { $0.type == "action" || $0.type == "go_again" })
-        if actionEvent == nil && newEvents.contains(where: { $0.type == "discard" }) {
-            return nil
-        }
-
-        guard let cardId = newActionCard(before: before, after: after, variant: variant) else {
+        // A draw can reshuffle Pass Go itself. Use the public event, never a hidden hand.
+        let cardId: String
+        if let added = newActionCard(before: before, after: after, variant: variant) {
+            cardId = added
+        } else if actionEvent?.details?.kind == "draw", actionEvent?.details?.reason == "pass_go" {
+            cardId = variant == .no_mercy ? "pass_go_go_go" : "pass_go"
+        } else {
             return nil
         }
 

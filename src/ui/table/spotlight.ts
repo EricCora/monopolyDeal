@@ -55,7 +55,10 @@ export function resolveSpotlight(
   if (!before || before.createdAt !== after.createdAt || isGameOver(after).done) return null;
   if (after.history.length < before.history.length) return null;
 
-  const newEvents = after.history.slice(before.history.length);
+  // A room poll may include several moves. A discard ends the previous play,
+  // even when an earlier action and its discard arrive in the same update.
+  const events = after.history.slice(before.history.length);
+  const newEvents = events.slice(events.map((event) => event.type).lastIndexOf('discard') + 1);
   const hasNewDiscardCard = after.discardPile.length > before.discardPile.length;
   if (newEvents.length === 0 && !hasNewDiscardCard) return null;
 
@@ -85,7 +88,6 @@ export function resolveSpotlight(
   const actionEvent = [...newEvents].reverse().find(
     (event) => event.type === 'action' || event.type === 'go_again',
   );
-  if (!actionEvent && newEvents.some((event) => event.type === 'discard')) return null;
 
   const added = after.discardPile.slice(Math.min(before.discardPile.length, after.discardPile.length));
   let cardId = [...added].reverse().find((id) => {
@@ -99,6 +101,11 @@ export function resolveSpotlight(
       const def = getCardDefinition(top, variant);
       if (def.kind === 'action' && def.actionKind !== 'just_say_no') cardId = top;
     }
+  }
+  // Pass Go can shuffle itself straight back into the deck. Its public draw
+  // event identifies the face without looking at the player's hand.
+  if (!cardId && actionEvent?.details?.kind === 'draw' && actionEvent.details.reason === 'pass_go') {
+    cardId = variant === 'no_mercy' ? 'pass_go_go_go' : 'pass_go';
   }
   if (!cardId) return null;
 

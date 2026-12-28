@@ -920,7 +920,7 @@ struct PlaySpotlightView: View {
     var compactChip = false
 
     private var cardName: String {
-        Catalog.lookup(spotlight.cardId, variant).map { CardText.spokenName($0) } ?? "a card"
+        Catalog.lookup(spotlight.cardId, variant)?.name ?? "a card"
     }
 
     var body: some View {
