@@ -118,5 +118,29 @@ final class TableLaneUITests: XCTestCase {
         XCTAssertLessThanOrEqual(notice.frame.maxY, hand.minY + 1)
         XCTAssertGreaterThanOrEqual(notice.frame.maxY, hand.minY - 20, "\(notice.frame) \(hand)")
     }
+
+    func testCompletingASetLightsItsTileAndLeavesTheHeaderClear() throws {
+        try open("complete")
+        element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        XCTAssertTrue(element("table.cardFeedback").waitForExistence(timeout: 4))
+        // The badge leaves after 1.25 s, so measure one capture of the screen instead of
+        // asking for each element in turn.
+        let tree = try app.snapshot()
+        shot("set-complete")
+        let badge = try XCTUnwrap(find(tree) { $0.identifier == "table.cardFeedback" })
+        let header = try XCTUnwrap(find(tree) { $0.identifier == "table.status" })
+        let tile = try XCTUnwrap(find(tree) { $0.identifier.hasPrefix("circuit.deed.p1.") })
+        XCTAssertGreaterThanOrEqual(badge.frame.minY, header.frame.maxY - 1, "\(badge.frame) covers \(header.frame)")
+        XCTAssertFalse(badge.frame.intersects(tile.frame), "\(badge.frame) covers \(tile.frame)")
+        XCTAssertEqual(tile.value as? String, "Just completed")
+    }
+
+    private func find(_ node: XCUIElementSnapshot, _ match: (XCUIElementSnapshot) -> Bool) -> XCUIElementSnapshot? {
+        if match(node) { return node }
+        for child in node.children {
+            if let found = find(child, match) { return found }
+        }
+        return nil
+    }
 }
 #endif
