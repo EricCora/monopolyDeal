@@ -151,5 +151,48 @@ final class TableLaneUITests: XCTestCase {
         shot("lane-sheet")
         XCTAssertGreaterThanOrEqual(back.frame.height, 43.99)
     }
+
+    func testAPlayedCardTravelsAndUndoBringsItBack() throws {
+        // Slowed so the copy can be measured on its way.
+        try open("lastplay", ["-travelSeconds", "4"])
+        let travelling = element("table.travel")
+        XCTAssertFalse(travelling.exists, "Nothing moves until a card does")
+        let start = element("hand.0").frame
+        element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        XCTAssertTrue(travelling.waitForExistence(timeout: 2))
+        shot("travel-play-1")
+        let first = travelling.frame
+        Thread.sleep(forTimeInterval: 1)
+        shot("travel-play-2")
+        XCTAssertLessThan(travelling.frame.midY, start.midY, "\(first) \(travelling.frame)")
+        XCTAssertTrue(travelling.waitForNonExistence(timeout: 8))
+        shot("travel-play-landed")
+
+        app.buttons["action.undo"].tap()
+        XCTAssertTrue(travelling.waitForExistence(timeout: 2))
+        shot("travel-undo-1")
+        Thread.sleep(forTimeInterval: 1)
+        shot("travel-undo-2")
+        XCTAssertTrue(travelling.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(element("hand.1").exists)
+        shot("travel-undo-landed")
+    }
+
+    func testAPaymentFliesEachCard() throws {
+        try open("collect", ["-travelSeconds", "4"])
+        element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        let charge = app.buttons["chooser.0"]
+        XCTAssertTrue(charge.waitForExistence(timeout: 5))
+        charge.tap()
+        let travelling = app.descendants(matching: .any).matching(identifier: "table.travel")
+        let paying = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in travelling.count >= 2 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [paying], timeout: 15), .completed)
+        shot("travel-payment-1")
+        Thread.sleep(forTimeInterval: 1)
+        shot("travel-payment-2")
+        XCTAssertTrue(travelling.firstMatch.waitForNonExistence(timeout: 12))
+        shot("travel-payment-landed")
+    }
 }
 #endif
