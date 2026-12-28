@@ -198,4 +198,23 @@ final class PromptCopyTests: XCTestCase {
         XCTAssertEqual(PromptCopy.lossLine(state, event: event, viewerId: "p2"), "Ann took your Red property.")
         XCTAssertNil(PromptCopy.lossLine(state, event: event, viewerId: "p1"))
     }
+
+    func testKeepsPickerHeadlinesShort() {
+        let deal = PendingDeal(sourcePlayerId: "p1", targetPlayerId: "p2", actionCardId: "x")
+        XCTAssertEqual(PromptCopy.selectionHeadline(.slyDeal(deal)), "Steal a property")
+        XCTAssertEqual(PromptCopy.selectionHeadline(.forcedDeal(deal)), "Swap properties")
+        XCTAssertEqual(PromptCopy.selectionHeadline(.dealBreaker(deal)), "Steal a set")
+        XCTAssertEqual(PromptCopy.selectionHeadline(.rent(PendingRent(sourcePlayerId: "p1", actionCardId: "x", color: .red, amount: 3))), "Choose who pays")
+        XCTAssertNil(PromptCopy.selectionHeadline(nil))
+    }
+
+    func testOffersCancelOnlyOnTheRentTarget() {
+        let rent = PendingInteraction.rent(PendingRent(sourcePlayerId: "p1", actionCardId: "x", color: .red, amount: 3))
+        XCTAssertTrue(PromptCopy.canCancelPick(rent, canUndo: true))
+        XCTAssertFalse(PromptCopy.canCancelPick(rent, canUndo: false))
+        let deal = PendingDeal(sourcePlayerId: "p1", targetPlayerId: "p2", actionCardId: "x")
+        for pending: PendingInteraction in [.slyDeal(deal), .forcedDeal(deal), .dealBreaker(deal)] {
+            XCTAssertFalse(PromptCopy.canCancelPick(pending, canUndo: true))
+        }
+    }
 }

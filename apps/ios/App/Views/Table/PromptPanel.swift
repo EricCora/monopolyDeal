@@ -480,8 +480,7 @@ private struct PaymentPanel: View {
         var label = Catalog.card(cardId, session.variant).name
         if inCompleteSet { label += ", breaks complete set" }
         if completesTheirs, let game = session.game {
-            // Name the sets this card is part of finishing, with whatever is already picked.
-            let colors = RivalSets.setsCompleted(game, paying: selected.filter { $0 != cardId } + [cardId])
+            let colors = RivalSets.setsAdded(game, by: cardId, selected: selected)
             label += ", would complete their \(colors.map(\.label).joined(separator: " and ")) set"
         }
         return label
