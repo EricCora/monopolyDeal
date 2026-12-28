@@ -117,6 +117,14 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 .frame(maxHeight: .infinity)
                 hand(handWidth)
                     .allowsHitTesting(chooser == nil || chooser?.fromHand == true)
+                    .overlay(alignment: .top) {
+                        // A refusal sits right above the card that was refused.
+                        if let notice = ui.notice {
+                            TableNotice(notice: notice, ui: ui)
+                                .alignmentGuide(.top) { $0[.bottom] + 4 }
+                        }
+                    }
+                    .zIndex(1)
                     .padding(.bottom, 18)
             }
             .frame(width: geo.size.width, height: geo.size.height)

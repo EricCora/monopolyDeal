@@ -1045,22 +1045,11 @@ struct TableView: View {
     @ViewBuilder
     private var toast: some View {
         if let notice = ui.notice {
-            Label(notice, systemImage: "info.circle.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .dealGlass(tint: Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .padding(.bottom, 200)
-                .padding(.horizontal, 20)
-                .transition(.opacity)
-                .onTapGesture { ui.notice = nil }
-                .task(id: notice) {
-                    AccessibilityNotification.Announcement(notice).post()
-                    try? await Task.sleep(for: .seconds(3.5))
-                    ui.notice = nil
-                }
-                .accessibilityIdentifier("table.notice")
+            // The sideways circuit table anchors its own notice to the hand.
+            if !(isLandscape(tableSize) && circuitPlay) {
+                TableNotice(notice: notice, ui: ui)
+                    .padding(.bottom, 200)
+            }
         } else if session.prompt?.kind != .payment, let message = session.errorMessage {
             Text(message)
                 .font(.subheadline.weight(.semibold))
