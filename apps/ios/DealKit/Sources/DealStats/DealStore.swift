@@ -252,8 +252,11 @@ public final class DealStore: @unchecked Sendable {
     @discardableResult
     public func record(_ match: MatchRecord) -> RecordedMatch {
         var history = matchHistory()
+        // A local game finished again from an old save starts at the same moment but ends at
+        // another, and never counts twice.
         guard !history.contains(where: {
-            $0.id == match.id || (match.surface == .local && $0.surface == .local && $0.startedAt == match.startedAt)
+            $0.id == match.id || (match.surface == .local && $0.surface == .local
+                && $0.startedAt == match.startedAt && $0.endedAt != match.endedAt)
         }) else {
             return RecordedMatch(lifetime: lifetimeStats(), unlocked: [])
         }
