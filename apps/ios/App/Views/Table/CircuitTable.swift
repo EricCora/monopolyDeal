@@ -122,10 +122,12 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     .environment(\.cardTravel, travel)
                     .allowsHitTesting(chooser == nil || chooser?.fromHand == true)
                     .overlay(alignment: .top) {
-                        // A refusal sits right above the card that was refused.
-                        if let notice = ui.notice {
-                            TableNotice(notice: notice, ui: ui)
-                                .alignmentGuide(.top) { $0[.bottom] + 4 }
+                        // A refusal sits right above the card that was refused: it hangs
+                        // from the bottom of a line of no height along the hand's top.
+                        Color.clear.frame(height: 0).overlay(alignment: .bottom) {
+                            if let notice = ui.notice {
+                                TableNotice(notice: notice, ui: ui).padding(.bottom, 4)
+                            }
                         }
                     }
                     .zIndex(1)
