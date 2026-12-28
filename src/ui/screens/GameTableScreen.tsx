@@ -1701,7 +1701,7 @@ export function GameTableScreen({
         </section>
       ) : null}
 
-      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled={!reducedMotion} duration={flightDuration}>
+      <CardFlights className="table-main" flightKey={flightKey ?? game.updatedAt} enabled crossFade={reducedMotion} duration={flightDuration}>
         <button
           type="button"
           className={`table-status ${isViewersPrompt ? 'is-yours' : ''}`}

@@ -461,3 +461,8 @@
   .club-table .club-seat.two-rows .club-deed>span{line-height:1.4}
   .club-table .club-seat.two-rows .club-deed>b{padding-block:1px}
 }
+
+/* Holds a banked or set card's face for its flight; the table shows only the total. */
+.club-table .club-bank,.club-table .club-rival{position:relative}
+.flip-mark{position:absolute;inset:0;overflow:hidden;visibility:hidden;pointer-events:none}
+.club-deed .flip-mark,.club-bank .flip-mark{margin:0;padding:0}

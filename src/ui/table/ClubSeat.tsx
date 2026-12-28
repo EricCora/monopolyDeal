@@ -3,7 +3,14 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { tableScoreboard } from './tableScoreboardModel';
 import { getCardDefinition, formatPropertyColor, getSetSize } from '../../cards/catalog';
 import { getRentAmount, getSetCompletionCount, type PlayerState } from '../../engine';
+import { CardView } from '../components/CardView';
 import { boardLanes, bankTotal, cssColor, type BoardLane } from './boardModel';
+
+/** Where a card sits when the table only shows its total or its set. It keeps the
+ * card's face so a flight can start or land there. */
+function FlipMark({ cardId }: { cardId: string }) {
+  return <span className="flip-mark" aria-hidden="true" data-flip-id={cardId}><CardView cardId={cardId} width={44} decorative /></span>;
+}
 
 interface Props {
   player: PlayerState;
@@ -56,6 +63,7 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
       </button>
       <button type="button" className="club-bank" onClick={onBank} aria-label={`${player.name} bank $${bankTotal(player, 'classic')}`}>
         Bank<b>${bankTotal(player, 'classic')}</b>
+        {player.bank.map(id => <FlipMark key={id} cardId={id} />)}
       </button>
       <div className="club-deeds" ref={rail} style={twoRows ? { '--deed-columns': Math.ceil(lanes.length / 2) } as CSSProperties : undefined}>
         {lanes.length === 0 && <span className="club-empty">{me ? 'Play a property to start a set' : 'No properties yet'}</span>}
@@ -71,7 +79,7 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
             style={{ '--suit': cssColor(lane.color), '--type': dark ? '#192d21' : 'white' } as CSSProperties}
             aria-label={`${player.name}, ${label} · ${tail}, rent $${rent}`}>
             <span>{label}</span><b>${rent}<small>{lane.isComplete ? '✓' : tail}</small></b>
-            {lane.entries.map(entry => <i aria-hidden="true" key={entry.cardId} data-flip-id={entry.cardId} />)}
+            {lane.entries.map(entry => <FlipMark key={entry.cardId} cardId={entry.cardId} />)}
           </button>;
         })}
       </div>
@@ -84,7 +92,7 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
 export function ClubOpponent({ player, goal, active, selected, status, onOpen }:
   Pick<Props, 'player' | 'goal' | 'status' | 'onOpen'> & { active: boolean; selected: boolean }) {
   const { complete, bank, lanes } = tableScoreboard(player, 'classic', goal, false);
-  return <button type="button" className="club-rival" aria-pressed={selected} onClick={onOpen}
+  return <button type="button" className="club-rival" data-flip-origin={player.id} aria-pressed={selected} onClick={onOpen}
     aria-current={active ? 'true' : undefined}
     aria-label={`Inspect ${player.name}, ${complete} of ${goal} sets, bank $${bank}, ${player.hand.length} cards${status ? ', ' + status : ''}`}>
     <span><strong>{active ? '▶ ' : ''}{player.name}</strong><b>${bank}</b></span>
@@ -98,5 +106,6 @@ export function ClubOpponent({ player, goal, active, selected, status, onOpen }:
       })}
       {lanes.length > 7 && <em>+{lanes.length - 6}</em>}
     </span>
+    {[...player.bank, ...boardLanes(player, 'classic').flatMap(lane => lane.entries.map(entry => entry.cardId))].map(id => <FlipMark key={id} cardId={id} />)}
   </button>;
 }
