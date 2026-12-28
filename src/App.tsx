@@ -1016,6 +1016,7 @@ function App() {
       viewerId: multiplayerRoomView.yourPlayerId,
     });
     appendMatchRecord(onlineRecord);
+    if (status.winnerId !== multiplayerRoomView.yourPlayerId) emitFeedback('loss');
     const nextAchievements = applyMatchToAchievementState(loadAchievementState(), onlineRecord);
     saveAchievementState(nextAchievements);
     setAchievementState(nextAchievements);
@@ -1033,7 +1034,7 @@ function App() {
         }))
         .catch(() => undefined);
     }
-  }, [appendMatchRecord, multiplayerApiBase, multiplayerGame, multiplayerRoomView, multiplayerSession, recordGrowthMetric, screen]);
+  }, [appendMatchRecord, multiplayerApiBase, multiplayerGame, multiplayerRoomView, multiplayerSession, recordGrowthMetric, screen, emitFeedback]);
 
   useEffect(() => {
     const yourPlayerId = multiplayerRoomView?.yourPlayerId;
@@ -1516,12 +1517,13 @@ function App() {
     setSelectedCardId(null);
     setSelectedPaymentCards([]);
     setTurnSnapshots([]);
+    if (nextState.players.find((player) => player.id === status.winnerId)?.controller === 'bot') emitFeedback('loss');
     const reveal = winningPlay(previousState, nextState);
     if (reveal) setWinReveal(reveal);
     else setScreen('game_over');
     clearActiveGame();
     if (!counted) recordGrowthMetric('game_completed');
-  }, [appendMatchRecord, localMatchMode, recordGrowthMetric]);
+  }, [appendMatchRecord, localMatchMode, recordGrowthMetric, emitFeedback]);
 
   const runAction = useCallback((action: Action, automated = false) => {
     if (!game || isPaused || isGameOver(game).done) return;
@@ -1535,7 +1537,8 @@ function App() {
       return;
     }
     recordMatchAction(result.state, action, result.events, automated);
-    emitFeedback(cardFeedbackPolished && action.type === 'play_to_bank' ? 'tap' : 'success');
+    const byBot = automated && game.players.find((player) => player.id === action.playerId)?.controller === 'bot';
+    emitFeedback(byBot ? 'bot' : cardFeedbackPolished && action.type === 'play_to_bank' ? 'tap' : 'success');
     setError(null);
     const previousPromptPlayerId = prompt?.playerId ?? null;
     const nextPromptPlayerId = getNextPrompt(result.state).playerId;
@@ -1846,6 +1849,7 @@ function App() {
     if (isPaused || !humanTurn || turnSnapshots.length === 0) return;
     const previousState = turnSnapshots[turnSnapshots.length - 1];
     setGame(previousState);
+    emitFeedback('undo');
     setTurnSnapshots((prev) => prev.slice(0, -1));
     if (!isRetry) {
       const mark = replayMarksRef.current.pop();
@@ -1862,6 +1866,7 @@ function App() {
     if (isPaused || !humanTurn || turnSnapshots.length === 0) return;
     const firstState = turnSnapshots[0];
     setGame(firstState);
+    emitFeedback('undo');
     setTurnSnapshots([]);
     if (!isRetry) {
       const mark = replayMarksRef.current[0];
@@ -2794,9 +2799,11 @@ function App() {
           onClearPayment={() => setSelectedPaymentCards([])}
           onSubmitSelectedPayment={submitMultiplayerSelectedPayment}
           onUndoLastPlay={() => {
+            emitFeedback('undo');
             void undoMultiplayerAction();
           }}
           onResetTurnPlays={() => {
+            emitFeedback('undo');
             void resetMultiplayerTurn();
           }}
           onCloseChooser={() => {
