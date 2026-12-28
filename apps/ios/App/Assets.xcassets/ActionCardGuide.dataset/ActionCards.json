@@ -17,14 +17,14 @@
     "rent_green_dark_blue",
     "rent_railroad_utility"
    ],
-   "text": "Pick one of the card's two colors where you have property. Every other player pays you that color's rent."
+   "text": "Pick one of the card's two colors where you have property. Every other player pays you that color's rent. A color made of only any-color Wilds can't be charged."
   },
   {
    "name": "Rent (Any Color)",
    "cards": [
     "rent_color"
    ],
-   "text": "Pick any color where you have property, then one player to pay that color's rent."
+   "text": "Pick any color where you have property, then one player to pay that color's rent. A color made of only any-color Wilds can't be charged."
   },
   {
    "name": "Double Rent",
@@ -107,14 +107,14 @@
     "rent_green_dark_blue",
     "rent_railroad_utility"
    ],
-   "text": "Pick one of the card's two colors where you have property. Every other player pays you that color's rent."
+   "text": "Pick one of the card's two colors where you have property. Every other player pays you that color's rent. A color made of only Every-color Wilds can't be charged."
   },
   {
    "name": "Rent (Any Color)",
    "cards": [
     "rent_any_color"
    ],
-   "text": "Pick any color where you have property. Every other player pays you that color's rent."
+   "text": "Pick any color where you have property. Every other player pays you that color's rent. A color made of only Every-color Wilds can't be charged."
   },
   {
    "name": "Double Rent",
@@ -126,7 +126,7 @@
     "double_rent_railroad_utility",
     "double_rent_any_color"
    ],
-   "text": "A rent card of its own: pick one of its colors where you have property, and every other player pays you twice the rent."
+   "text": "A rent card of its own: pick one of its colors where you have property, and every other player pays you twice the rent. A color made of only Every-color Wilds can't be charged."
   },
   {
    "name": "Deal Breaker",
@@ -140,7 +140,7 @@
    "cards": [
     "forced_debt"
    ],
-   "text": "A player you choose gives you a debt chip. After a later draw they must repay you with one card from their hand. A player with no chips left can't be picked."
+   "text": "A player you choose gives you a debt chip. After a later draw they must repay you with one card from their hand, which uses one of their 3 plays. A player with no chips left can't be picked."
   },
   {
    "name": "Go Again",
