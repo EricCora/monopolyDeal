@@ -85,6 +85,8 @@ enum ClubFixture {
         }
         game.players[attacker].hand = [card, "just_say_no#2"]
         game.players[target].hand = ["just_say_no#1", "money_1#1"]
+        // "deep" spends one; without a second, a bot game would answer by itself and show no prompt.
+        if parts.last == "deep" { game.players[target].hand.append("just_say_no#3") }
         func apply(_ action: Action) {
             let result = Engine.applyPresentedAction(game, action)
             precondition(result.error == nil, "Counter fixture: rejected move in \(name)")
