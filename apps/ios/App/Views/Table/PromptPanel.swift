@@ -689,7 +689,24 @@ private struct RentTargetPanel: View {
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("prompt.\(index)")
             }
+            if PromptCopy.canCancelPick(session.game?.pending, canUndo: session.canUndo) {
+                CancelRentButton(session: session)
+            }
         }
+    }
+}
+
+/// Takes the rent card back. No other pick can be: a response window has already opened.
+struct CancelRentButton: View {
+    var session: any TableSession
+
+    var body: some View {
+        Button("Cancel") { session.undo() }
+            .font(.headline.weight(.semibold))
+            .frame(minWidth: 88, minHeight: 44)
+            .buttonStyle(.glass)
+            .accessibilityLabel("Cancel rent")
+            .accessibilityIdentifier("action.cancelRent")
     }
 }
 

@@ -17,7 +17,11 @@ export function recordMatchAction(
   moves[action.type] = (moves[action.type] ?? 0) + 1;
   if (action.type === 'pay_request') {
     const count = new Set(action.cards).size;
-    for (const event of events) if (event.type === 'pay') event.paymentAssetCount = count;
+    for (const event of events) {
+      if (event.type !== 'pay') continue;
+      event.paymentAssetCount = count;
+      event.paymentCardIds = [...new Set(action.cards)];
+    }
   }
   if (automated && player.controller !== 'bot') {
     for (const event of events) event.automatedForPlayerId = player.id;

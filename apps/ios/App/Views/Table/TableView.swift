@@ -298,6 +298,10 @@ struct TableView: View {
 
         if !session.isReplay && !rentPayersOnTable {
             PromptPanel(session: session, actions: actions, ui: ui)
+        } else if rentPayersOnTable && PromptCopy.canCancelPick(session.game?.pending, canUndo: session.canUndo) {
+            CancelRentButton(session: session)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 6)
         }
 
         toast
@@ -765,8 +769,7 @@ struct TableView: View {
         case .debt:
             return "Repay your debt: tap a card from your hand."
         default:
-            // The panel takes either card first, so the engine's "yours, then theirs" would mislead.
-            if case .forcedDeal(let request) = game.pending { return "Swap properties with \(session.playerName(request.targetPlayerId))" }
+            if let headline = PromptCopy.selectionHeadline(game.pending) { return headline }
             // Engine prompts start with the player's name, which reads oddly on your own screen.
             let name = "\(session.playerName(prompt.playerId)): "
             let text = prompt.text.hasPrefix(name) ? String(prompt.text.dropFirst(name.count)) : prompt.text

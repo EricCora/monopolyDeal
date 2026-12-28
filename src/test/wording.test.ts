@@ -75,7 +75,7 @@ describe('wording', () => {
     const game = createGame({ seed: 13, players: [{ id: 'p1', name: 'Player 1' }, { id: 'p2', name: 'Bo', controller: 'bot' }] });
     game.winnerId = 'p1';
     game.history = events([
-      ['action', 'Player 1 played Deal Breaker on Bo.'],
+      ['deal_breaker', 'Player 1 played Deal Breaker on Bo.'],
       ['bank', 'Bo banked $1.'],
       ['property', 'Player 1 placed Red in red.'],
       ['counter', 'Action resolved after counter chain.'],

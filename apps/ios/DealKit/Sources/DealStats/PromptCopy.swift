@@ -122,6 +122,31 @@ public enum PromptCopy {
             : "\(reason): your $0 \(cards == 1 ? "card still goes" : "cards still go") toward the $\(payment.amount), unless you stop it."
     }
 
+    /// A status line short enough never to truncate. The engine's prompt stays as it is, for replays and rooms.
+    public static func selectionHeadline(_ pending: PendingInteraction?) -> String? {
+        switch pending {
+        case .slyDeal: "Steal a property"
+        case .forcedDeal: "Swap properties"
+        case .dealBreaker: "Steal a set"
+        case .rent: "Choose who pays"
+        case .debtCard: "Use the debt card"
+        case .noMercy(let request):
+            switch request.step {
+            case "heist_pick": "Take a Bank card"
+            case "market_crash_pick": "Take a property"
+            case "tough_luck_choice": "Pick a card type"
+            default: request.step?.hasSuffix("_distribute") == true ? "Choose who gets it" : "Resolve the card"
+            }
+        case .counter, .payment, nil: nil
+        }
+    }
+
+    /// Only a rent target is picked before anything else can happen, so only that play can be taken back.
+    public static func canCancelPick(_ pending: PendingInteraction?, canUndo: Bool) -> Bool {
+        guard case .rent = pending else { return false }
+        return canUndo
+    }
+
     /// Cards that must go over even when together they are worth nothing, such as a Classic rainbow Wild.
     private static func payableCards(_ game: GameState, _ payer: PlayerState) -> Int {
         let variant = game.resolvedVariant
