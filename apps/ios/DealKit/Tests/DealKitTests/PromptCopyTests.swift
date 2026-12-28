@@ -167,6 +167,15 @@ final class PromptCopyTests: XCTestCase {
         XCTAssertEqual(try copy(sayNo(broke, "p2"), "p1").detail, "House Bot had nothing to pay with. Let it stand.")
     }
 
+    func testTellsAPayerHoldingOnlyZeroValueCardsThatTheyStillGoOver() throws {
+        let one0 = play(table([:], [.brown: ["wild_all#1"]], (["debt_collector#1"], ["just_say_no#1"])), "debt_collector#1")
+        XCTAssertEqual(try copy(one0, "p2").detail, "Debt Collector: your $0 card still goes toward the $5, unless you stop it.")
+        XCTAssertEqual(try copy(sayNo(one0, "p2"), "p1").detail, "You won't get House Bot's $0 card. Let it stand.")
+        let two0 = play(table([:], [.brown: ["wild_all#1"], .red: ["wild_all#2"]], (["debt_collector#1"], ["just_say_no#1"])), "debt_collector#1")
+        XCTAssertEqual(try copy(two0, "p2").detail, "Debt Collector: your $0 cards still go toward the $5, unless you stop it.")
+        XCTAssertEqual(try copy(sayNo(two0, "p2"), "p1").detail, "You won't get House Bot's $0 cards. Let it stand.")
+    }
+
     func testCountsNoMercyDebtForWhatAPayerCannotCover() throws {
         let short = play(table([:], [.brown: ["brown_1#1"]], (["yoink#1"], ["just_say_no#1"]), variant: .no_mercy), "yoink#1")
         XCTAssertEqual(try copy(short, "p2").detail, "Yoink!: pay $1, all you have, and owe $9 as a debt, unless you stop it.")
