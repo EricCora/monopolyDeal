@@ -352,7 +352,11 @@ function App() {
 
   useEffect(() => {
     if (!localGame || isGameOver(localGame).done) return;
-    saveActiveGame(localGame, localMatchMode);
+    try {
+      saveActiveGame(localGame, localMatchMode);
+    } catch {
+      setError('Could not save this game. Your browser may be out of storage.');
+    }
   }, [localGame, localMatchMode]);
 
   useEffect(() => {
@@ -1413,8 +1417,12 @@ function App() {
       matchMode: localMatchMode,
     });
     setSavedSlots(next.slots);
+    forgetSwitch(slotId);
     setError(null);
   };
+
+  // Once the player changes the slot themselves, Undo no longer applies to it.
+  const forgetSwitch = (slotId: string) => setUndoSwitch((slot) => (slot?.id === slotId ? null : slot));
 
   const renameSavedSlot = (slotId: string) => {
     const target = savedSlots.find((slot) => slot.id === slotId);
@@ -1423,6 +1431,7 @@ function App() {
     if (!nextName) return;
     const next = renameSavedGameSlot(slotId, nextName);
     setSavedSlots(next.slots);
+    forgetSwitch(slotId);
     setError(null);
   };
 
@@ -1434,6 +1443,7 @@ function App() {
     const slot = before[index];
     const next = deleteSavedGameSlot(slotId);
     setSavedSlots(next.slots);
+    forgetSwitch(slotId);
     setDeletedSave({ kind: 'slot', id: `slot:${slot.id}:${Date.now()}`, label: slot.name, slot, index });
     setError(null);
   };
@@ -1781,7 +1791,7 @@ function App() {
   // Every local game shows a turn clock. Speed games also run out, and then a bot moves.
   const clockOwnerId = game && prompt && !isGameOver(game).done ? prompt.playerId : null;
   const clockRuns = !isRetry && localMatch.speed && !isBotPromptPlayer && !shouldShowShield;
-  const clockStopped = isPaused || dealing;
+  const clockStopped = isPaused || dealing || screen !== 'game';
 
   // A new game's clock waits for the opening deal to land.
   const dealingGameId = game && game.history.length === 0 ? game.createdAt : null;
@@ -1808,12 +1818,13 @@ function App() {
     }
     const now = Date.now();
     const limitMs = (localMatch.speedSeconds ?? DEFAULT_SPEED_SECONDS) * 1000;
-    const previous = clockRef.current;
+    const previous = clockRef.current?.gameCreatedAt === gameCreatedAt ? clockRef.current : null;
+    if (!previous) clockCarryRef.current = null;
     const stored = !previous && isPaused && !isRetry ? loadPausedClock(gameCreatedAt) : null;
     if (stored?.remainingMs != null) clockCarryRef.current = { playerId: clockOwnerId, remainingMs: stored.remainingMs };
     if (clockCarryRef.current?.playerId !== clockOwnerId) clockCarryRef.current = null;
     const clock = nextClock(previous, {
-      playerId: clockOwnerId, runs: clockRuns, stopped: clockStopped, limitMs, now,
+      gameCreatedAt, playerId: clockOwnerId, runs: clockRuns, stopped: clockStopped, limitMs, now,
       usedMs: stored?.usedMs, remainingMs: clockCarryRef.current?.remainingMs,
     });
     if (clock.runs) clockCarryRef.current = null;
@@ -2296,6 +2307,8 @@ function App() {
     setRiskyActionConfirmation(null);
     setShowRulesDrawer(false);
     setTableActionHint(null);
+    clockRef.current = null;
+    clockCarryRef.current = null;
     setLocalClock(null);
     setError(null);
   };

@@ -1,5 +1,6 @@
 /** The local turn clock. Stopped time never counts, so both ends move when it starts again. */
 export interface LocalClock {
+  gameCreatedAt: number;
   playerId: string;
   startedAt: number;
   deadlineMs: number | null;
@@ -36,13 +37,14 @@ export function savePausedClock(stored: StoredClock | null) {
 }
 
 export function nextClock(current: LocalClock | null, input: {
-  playerId: string; runs: boolean; stopped: boolean; limitMs: number; now: number;
+  gameCreatedAt: number; playerId: string; runs: boolean; stopped: boolean; limitMs: number; now: number;
   usedMs?: number; remainingMs?: number | null;
 }): LocalClock {
-  const { playerId, runs, stopped, now } = input;
+  const { gameCreatedAt, playerId, runs, stopped, now } = input;
   let clock = current;
-  if (!clock || clock.playerId !== playerId || clock.runs !== runs) {
+  if (!clock || clock.gameCreatedAt !== gameCreatedAt || clock.playerId !== playerId || clock.runs !== runs) {
     clock = {
+      gameCreatedAt,
       playerId,
       runs,
       startedAt: now - (input.usedMs ?? 0),

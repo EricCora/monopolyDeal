@@ -242,6 +242,8 @@ struct HandFan: View {
 
     /// Deals a new game's first hand one card at a time.
     private func dealOpeningHand() async {
+        // Behind the pass-the-phone screen there is no hand yet. It is dealt when the player shows it.
+        guard session.viewerId != nil else { return }
         guard animatesDeal, session.game?.history.isEmpty == true, !allCards.isEmpty else {
             dealtCount = nil
             session.tableReady()

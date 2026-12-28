@@ -78,7 +78,7 @@ it('gives a different game its own clock, and stops this one while the player is
   expect(clock()).toBe('0:10 left this turn');
   goHome();
   click(/saved games/i);
-  click(/^(load|resume|continue|play)/i);
+  click(/^load$/i);
   expect(clock()).toBe('0:30 left this turn');
 });
 

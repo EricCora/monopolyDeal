@@ -374,10 +374,17 @@ final class AppModel {
     func overwriteSlot(_ slot: SavedSlot) {
         guard let match = localMatch, let game = match.game else { return }
         savedSlots = (try? store.upsertSlot(id: slot.id, name: slot.name, state: game, mode: match.mode, log: match.log, options: match.options)) ?? savedSlots
+        forgetSwitch(slot)
+    }
+
+    /// Once the player changes the slot themselves, Undo no longer applies to it.
+    private func forgetSwitch(_ slot: SavedSlot) {
+        if undoSwitch?.id == slot.id { undoSwitch = nil }
     }
 
     func renameSlot(_ slot: SavedSlot, name: String) {
         savedSlots = store.renameSlot(id: slot.id, name: name)
+        forgetSwitch(slot)
     }
 
     /// Deletes a slot and returns where it was, so Undo can put it back there.
@@ -385,6 +392,7 @@ final class AppModel {
     func deleteSlot(_ slot: SavedSlot) -> Int {
         let index = savedSlots.firstIndex { $0.id == slot.id } ?? 0
         savedSlots = store.deleteSlot(id: slot.id)
+        forgetSwitch(slot)
         return index
     }
 

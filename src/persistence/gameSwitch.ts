@@ -1,4 +1,5 @@
 import { isGameOver, type GameState } from '../engine';
+import { normalizeGameState } from '../engine/core';
 import type { MatchMode } from '../ui/experience';
 import { loadActiveReplay, saveActiveReplay, type GameReplayLog } from './replays';
 import { loadActiveGame, loadMatchHistory, loadSavedGames, saveActiveGame, saveSavedGames, MAX_SAVED_GAME_SLOTS, type SavedGameSlotV1 } from './storage';
@@ -46,6 +47,10 @@ interface SwitchPlan {
   destination: Destination;
   removeId?: string;
   insert: SavedGameSlotV1 | null;
+  /** When the game being left was last saved, or null when there was none. */
+  from?: number | null;
+  /** The slot this switch empties, so an abandoned switch can put it back. */
+  taken?: SavedGameSlotV1;
 }
 
 const JOURNAL = 'monopolyDeal.gameSwitch.v1';
@@ -65,14 +70,44 @@ function commit({ destination, insert, removeId }: SwitchPlan) {
   localStorage.removeItem(JOURNAL);
 }
 
+const sameState = (a: GameState, b: GameState) => JSON.stringify(normalizeGameState(a)) === JSON.stringify(normalizeGameState(b));
+
+/** The switch failed, and the player carried on with the game they were in. */
+function overtaken({ destination, from }: SwitchPlan) {
+  if (from === undefined) return false;
+  const active = loadActiveGame();
+  return (active?.timestamp ?? null) !== from && !(active && sameState(active.gameState, destination.gameState));
+}
+
+function readJournal(): SwitchPlan | null {
+  try {
+    return JSON.parse(localStorage.getItem(JOURNAL) ?? 'null') as SwitchPlan | null;
+  } catch {
+    localStorage.removeItem(JOURNAL);
+    return null;
+  }
+}
+
 export function recoverSwitch() {
   try {
-    const pending = localStorage.getItem(JOURNAL);
-    if (pending) commit(JSON.parse(pending));
+    const plan = readJournal();
+    if (!plan) return true;
+    if (!overtaken(plan)) {
+      commit(plan);
+      return true;
+    }
+    const { taken } = plan;
+    if (taken) saveSavedGames({ version: 1, slots: [taken, ...loadSavedGames().slots.filter(slot => slot.id !== taken.id)] });
+    localStorage.removeItem(JOURNAL);
     return true;
   } catch {
     return false;
   }
+}
+
+/** Unfinished, and either started or part of a best-of-3 that has been. */
+function worthKeeping(game: GameState) {
+  return !isGameOver(game).done && (game.history.length > 0 || (loadLocalMatch(game.createdAt).series?.gameNumber ?? 1) > 1);
 }
 
 export function switchGame(target: GameTarget, discard = false) {
@@ -89,11 +124,13 @@ export function switchGame(target: GameTarget, discard = false) {
     }
   }
   const { gameState, matchMode = 'hot_seat', exchangeId } = target;
-  if (exchangeId && !slots.some(slot => slot.id === exchangeId && slot.updatedAt === (target as SavedGameSlotV1).updatedAt)) {
+  const taken = exchangeId ? slots.find(slot => slot.id === exchangeId && slot.updatedAt === (target as SavedGameSlotV1).updatedAt) : undefined;
+  if (exchangeId && !taken) {
     throw new Error('changed_slot');
   }
   let insert: SavedGameSlotV1 | null = null;
-  if (!discard && !target.resume && current && current.gameState.history.length && !isGameOver(current.gameState).done) {
+  if (!discard && !target.resume && current && worthKeeping(current.gameState)
+    && !slots.some(slot => slot.id !== exchangeId && sameState(slot.gameState, current.gameState))) {
     if (!exchangeId && slots.length >= MAX_SAVED_GAME_SLOTS) return null;
     const now = Date.now();
     insert = {
@@ -107,7 +144,9 @@ export function switchGame(target: GameTarget, discard = false) {
     log: target.fresh ? { initial: structuredClone(gameState), actions: [] }
       : target.log === undefined ? loadActiveReplay(gameState) : target.log,
   };
-  const plan = { destination, insert, removeId: exchangeId };
+  // Resuming changes nothing on disk, so it works even when storage is full.
+  if (target.resume) return { ...destination, undo: null };
+  const plan: SwitchPlan = { destination, insert, removeId: exchangeId, from: current?.timestamp ?? null, taken };
   if (insert || exchangeId) localStorage.setItem(JOURNAL, JSON.stringify(plan));
   commit(plan);
   return { ...destination, undo: insert };

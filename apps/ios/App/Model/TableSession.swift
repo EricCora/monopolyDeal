@@ -311,6 +311,7 @@ final class LocalMatch: TableSession {
         }
         let byBot = game.players.first { $0.id == action.playerId }?.controller == .bot
         let wasBotsMove = promptPlayer?.controller == .bot
+        let previousTurn = Engine.currentPlayer(game).id
         errorMessage = nil
         let previousPrompt = prompt?.playerId
         let nextPrompt = Engine.nextPrompt(result.state).playerId
@@ -331,8 +332,10 @@ final class LocalMatch: TableSession {
         next.recordAcceptedAction(action, automated: automated, historyStart: max(0, next.history.count - result.events.count))
         self.game = next
         refreshDerived()
-        // One cue a move: your turn coming round matters more than the bot's last card.
-        if wasBotsMove && promptPlayer?.controller != .bot && !Engine.isGameOver(next).done {
+        // One cue a move: being needed matters more than the bot's last card. A bot
+        // answering during your own turn is not a new turn.
+        let calledUpon = Engine.currentPlayer(next).id != previousTurn || Engine.currentPlayer(next).id != promptPlayer?.id
+        if wasBotsMove && calledUpon && promptPlayer?.controller != .bot && !Engine.isGameOver(next).done {
             onFeedback(.turn)
         } else {
             onFeedback(automated && byBot ? .bot : ReleaseExperience.cardFeedback && action.type == .play_to_bank ? .tap : .success)
