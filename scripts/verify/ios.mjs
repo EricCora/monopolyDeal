@@ -184,6 +184,15 @@ function runLogged(command, args, options, log) {
   return { ok: result.status === 0, status: result.status, output, seconds: seconds(start) };
 }
 
+/** Class/test → { message, at }: the first error each failed DealKit test logged. */
+export function dealKitErrors(output) {
+  const out = {};
+  for (const [, file, line, suite, test, message] of output.matchAll(/^(?:.*\/)?([^/\n:]+\.swift):(\d+): error: -\[DealKitTests\.(\w+) (\w+)\] : (.*)$/gm)) {
+    out[`${suite}/${test}`] ??= { message: message.slice(0, 400), at: `${file}:${line}` };
+  }
+  return out;
+}
+
 /**
  * DealKit's Swift tests on macOS (no simulator): conformance with the TypeScript engine, fuzzed games,
  * bots, saves, nearby play, and online matches against the room server. `--parallel` runs test
@@ -212,7 +221,7 @@ export function runDealKit(checkout, cache, serverUrl, { parallel = true, log } 
   }
   // A crashed test process shows up only in the log.
   for (const m of result.output.matchAll(/-XCTest DealKitTests\.(\w+)\/(\w+) [^']*' exited/g)) failed.push(`${m[1]}/${m[2]}`);
-  return { ...result, tests, failed: [...new Set(failed)] };
+  return { ...result, tests, failed: [...new Set(failed)], errors: dealKitErrors(result.output) };
 }
 
 const xcodebuildBase = (cache) => ['-project', 'MonopolyDeal.xcodeproj', '-scheme', 'MonopolyDeal', '-derivedDataPath', join(cache, 'dd')];

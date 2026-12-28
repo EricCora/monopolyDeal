@@ -79,6 +79,10 @@ node scripts/verify/plan-diff.mjs --base origin/master --count 50 --json /tmp/mo
 
 The optional failure replay reads historical trees without running historical code. It distinguishes automatically selected cases from explicitly requested ones. It returns nonzero if evidence is missing, unknown, unreadable or empty. Use `--until` for an exclusive timestamp. Inspect misses before changing selection. A recorded stage failure identifies the stage, sometimes without a test name.
 
+## Why a UI test failed
+
+Each failed or retried UI test leaves its message, line and a picture from the moment it failed in `failures/<result bundle name>/` in the verify state folder, for a week. The first 12 per run get a picture, which needs `ffmpeg`. Saving them never changes a result. For a result bundle from an earlier run: `node scripts/verify/failures.mjs <bundle.xcresult>`. Xcode records some landscape tests sideways.
+
 ## When the Mac is busy
 
 Run `npm run verify` or `npm run ios:verify` directly. Each command protects its own local simulator work. A surrounding heavy lock reserves the Mac before the verifier can see the queue. Use `-- --local` to require local execution, and `npm run verify -- --force --local` to require fresh local evidence.
