@@ -957,6 +957,7 @@ struct EventLogSheet: View {
     var playerNamesByID: [PlayerId: String] = [:]
 
     @State private var filter = Filter.all
+    @Environment(\.dismiss) private var dismiss
 
     private enum Filter: String, CaseIterable {
         case all = "All", actions = "Actions", money = "Money", property = "Property"
@@ -1001,6 +1002,12 @@ struct EventLogSheet: View {
             }
             .navigationTitle("Game Log")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // A landscape phone has no sheet to swipe down, so it needs a button.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }.accessibilityIdentifier("log.done")
+                }
+            }
         }
         .accessibilityIdentifier("log")
     }
