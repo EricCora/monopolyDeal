@@ -83,5 +83,29 @@ final class TableLaneUITests: XCTestCase {
         XCTAssertTrue(last.isHittable)
         shot("own-sets-short-end")
     }
+
+    func testTheDockCountsPlaysAndCardsStillToDiscard() throws {
+        try open("noplays")
+        shot("dock-no-plays")
+        XCTAssertTrue(app.staticTexts["No plays left"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["Choose a card"].exists)
+
+        // Plays are spent but End Turn wasn't pressed, so the turn waits for it afterwards.
+        try open("discard")
+        shot("dock-discard")
+        XCTAssertTrue(app.staticTexts["Discard 2"].waitForExistence(timeout: 5))
+
+        // End Turn was pressed, so the last discard ends the turn.
+        try open("ending")
+        shot("dock-ending")
+        XCTAssertTrue(app.staticTexts["Discard 2 more"].waitForExistence(timeout: 5))
+        for _ in 0..<2 {
+            element("hand.0").coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+            let discard = app.buttons["chooser.0"]
+            XCTAssertTrue(discard.waitForExistence(timeout: 5))
+            discard.tap()
+        }
+        XCTAssertTrue(app.staticTexts["Ada's turn"].waitForExistence(timeout: 5))
+    }
 }
 #endif
