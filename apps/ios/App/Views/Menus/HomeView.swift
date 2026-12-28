@@ -584,7 +584,7 @@ struct SetupView: View {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(SoftWhite(0.75))
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Turn order")
@@ -731,7 +731,7 @@ struct SavedGamesView: View {
                 Image(systemName: "ellipsis.circle")
                     .font(.title3)
                     .foregroundStyle(SoftWhite(0.85))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("More for \(active.gameState.resolvedVariant.label) Game")
             .accessibilityIdentifier("saves.inProgress.more")
@@ -778,7 +778,7 @@ struct SavedGamesView: View {
                 Image(systemName: "ellipsis.circle")
                     .font(.title3)
                     .foregroundStyle(SoftWhite(0.85))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("More for \(slot.name)")
         }

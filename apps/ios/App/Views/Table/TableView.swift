@@ -1212,8 +1212,13 @@ struct CoachBubble: View {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(SoftWhite(0.8))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Close hint")
+                // A full-size target without a taller header.
+                .padding(.vertical, -14)
+                .padding(.trailing, -12)
             }
             Text(hint.topActionLabel)
                 .font(.subheadline.weight(.bold))
