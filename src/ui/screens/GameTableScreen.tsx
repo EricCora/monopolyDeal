@@ -21,6 +21,7 @@ import { CENTRE, PILE_GAP, VIEWER_AREA, VIEWER_PILL, pileGrid, tableFrame, table
 import { CardFlights } from '../components/CardFlights';
 import { TableScoreboard } from '../table/TableScoreboard';
 import { releaseExperience } from '../releaseExperience';
+import { noticeBottom } from '../table/noticePlacement';
 import { dockHeadline, headerDiscardText } from '../table/turnCopy';
 import { resolveCardFeedback, type CardFeedback } from '../table/cardFeedback';
 import { resolveSpotlight } from '../table/spotlight';
@@ -1849,7 +1850,8 @@ export function GameTableScreen({
       ) : null}
 
       {notice ? (
-        <button type="button" className="table-notice glass-panel" onClick={() => setNotice(null)} role="status">
+        <button type="button" className="table-notice glass-panel" onClick={() => setNotice(null)} role="status"
+          style={{ bottom: noticeBottom(document.querySelector('.game-table-screen .hand-fan')?.getBoundingClientRect(), window.innerHeight) }}>
           <Icon name="info" /> {notice}
         </button>
       ) : null}

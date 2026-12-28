@@ -320,7 +320,7 @@ export function HandFan({
           >
             <div
               key={shake?.card === cardId ? shake.token : 0}
-              className={`hand-fan-card-inner ${arrives && !reducedMotion ? 'is-arriving' : ''} ${shake?.card === cardId ? 'is-shaking' : ''}`}
+              className={`hand-fan-card-inner ${arrives && !reducedMotion ? 'is-arriving' : ''} ${shake?.card === cardId ? (reducedMotion ? 'is-blocked' : 'is-shaking') : ''}`}
               style={arrives ? { animationDelay: `${arrivalIndex * DEAL_STAGGER_MS}ms` } : undefined}
             >
               <CardView

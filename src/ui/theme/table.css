@@ -3384,3 +3384,11 @@
 @media (prefers-reduced-motion: reduce) {
   .action-bar .primary-button.is-end-turn-ready { animation: none; }
 }
+
+/* A refused card is outlined instead of shaken when motion is reduced. */
+.hand-fan-card-inner.is-blocked { outline: 3px solid var(--caution, #f8dc93); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .hand-fan-card-inner.is-shaking { outline: 3px solid var(--caution, #f8dc93); outline-offset: 2px; }
+}
+.table-notice { animation: notice-in 200ms ease-out; }
+@keyframes notice-in { from { opacity: 0; } }
