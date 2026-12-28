@@ -41,8 +41,10 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
       observer?.disconnect();
     };
   }, [lanes.length]);
+  // Six or more of your own colors wrap onto a second row, where the screen has room.
+  const twoRows = me && lanes.length >= 6;
   return (
-    <div className={`club-seat ${me ? 'mine' : ''}`} data-flip-origin={player.id}>
+    <div className={`club-seat ${me ? 'mine' : ''}${twoRows ? ' two-rows' : ''}`} data-flip-origin={player.id}>
       <button type="button" onClick={onOpen} className="club-identity" aria-label={me ? 'Your bank and cards' : `Show ${player.name}'s whole board`}>
         <i aria-hidden="true">{player.name.slice(0, 1).toUpperCase()}</i>
         <span><strong>{me ? 'You' : player.name}
@@ -55,7 +57,7 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
       <button type="button" className="club-bank" onClick={onBank} aria-label={`${player.name} bank $${bankTotal(player, 'classic')}`}>
         Bank<b>${bankTotal(player, 'classic')}</b>
       </button>
-      <div className="club-deeds" ref={rail}>
+      <div className="club-deeds" ref={rail} style={twoRows ? { '--deed-columns': Math.ceil(lanes.length / 2) } as CSSProperties : undefined}>
         {lanes.length === 0 && <span className="club-empty">{me ? 'Play a property to start a set' : 'No properties yet'}</span>}
         {lanes.map(lane => {
           const count = lane.entries.filter(entry => ['property', 'wild'].includes(getCardDefinition(entry.cardId).kind)).length;
