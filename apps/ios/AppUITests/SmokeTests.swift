@@ -658,6 +658,83 @@ final class GameplayUITests: XCTestCase {
         }
     }
 
+    /// Payment, Forced Deal and Sly Deal inside the room an 874x402 pt iPhone gives the table
+    /// (750x381 inside its safe area), with five seats, eight rival set groups and long card rows.
+    func testRivalSetsAndChoosersFitASmallerPhone() throws {
+        func open(_ name: String, extra: [String] = []) {
+            app.terminate()
+            app.launchArguments = [
+                "-seed", "11", "-clubTablePreview", "-chooserCase", name, "-phoneContent", "750x381",
+                "-botDelayMs", "60", "-storeDirectory", "uitest-\(UUID().uuidString)",
+            ] + extra
+            app.launch()
+        }
+        func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+        func button(containing text: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        /// The panel is bottom-aligned in a 381 pt area centred in the window.
+        func assertFits(_ elements: [XCUIElement], _ context: String) {
+            let window = app.windows.firstMatch.frame
+            let area = window.insetBy(dx: (window.width - 750) / 2, dy: (window.height - 381) / 2)
+            for item in elements {
+                XCTAssertTrue(item.exists && item.isHittable, "\(context): \(item) is not reachable")
+                XCTAssertGreaterThanOrEqual(item.frame.minY, area.minY - 1, "\(context): \(item) spills above")
+                XCTAssertLessThanOrEqual(item.frame.maxY, area.maxY + 1, "\(context): \(item) spills below")
+            }
+        }
+
+        open("payment")
+        let pay = app.buttons["payment.submit"]
+        XCTAssertTrue(pay.waitForExistence(timeout: 20))
+        let strip = element("rival.strip")
+        XCTAssertTrue(button(containing: "would complete their Railroad set").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("payment.warning").exists == false)
+        for _ in 0..<4 where !button(containing: "would complete their Railroad set").isHittable {
+            element("payment.cards").swipeLeft()
+        }
+        button(containing: "would complete their Railroad set").tap()
+        let warning = element("payment.warning")
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertEqual(warning.label, "This completes their Railroad set")
+        XCTAssertTrue(element("Railroad, 3 of 4").exists || button(containing: "Railroad, 3 of 4").exists
+            || app.staticTexts["Railroad, 3 of 4"].exists || app.otherElements["Railroad, 3 of 4"].exists)
+        sleep(1)
+        shot("f-payment")
+        assertFits([warning, pay, app.buttons["payment.auto"], app.buttons["payment.clear"]], "payment")
+        XCTAssertGreaterThanOrEqual(app.buttons["payment.auto"].frame.height, 44)
+        XCTAssertGreaterThanOrEqual(app.buttons["payment.clear"].frame.height, 44)
+        XCTAssertLessThanOrEqual(pay.frame.maxY - strip.frame.minY, 369)
+
+        open("payment", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"])
+        XCTAssertTrue(pay.waitForExistence(timeout: 20))
+        app.buttons["payment.auto"].firstMatch.tap()
+        shot("f-payment-large-text")
+        assertFits([pay], "payment, large text")
+
+        open("forced")
+        let give = app.buttons["forced.give.0"], take = app.buttons["forced.take.0"]
+        XCTAssertTrue(take.waitForExistence(timeout: 20))
+        XCTAssertTrue(button(containing: "You have 1 of 2").exists)
+        shot("f-forced")
+        assertFits([take, give, app.staticTexts["You take"], app.staticTexts["You give"]], "forced deal")
+        take.tap()
+        XCTAssertTrue(take.isSelected)
+        take.tap()
+        XCTAssertFalse(take.isSelected, "Tapping the first pick again clears it")
+        take.tap()
+        shot("f-forced-take-first")
+        give.tap()
+        XCTAssertTrue(take.waitForNonExistence(timeout: 10) || app.buttons["chooser.0"].exists, "The second pick swaps")
+
+        open("sly")
+        let first = app.buttons["prompt.0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        XCTAssertTrue(first.label.contains("You have 1 of 2"), first.label)
+        shot("f-sly")
+        assertFits([first], "sly deal")
+    }
+
     func testSpotlightAttributionAndSizing() throws {
         func open(_ scenario: String, reduced: Bool = false) {
             app.terminate()
