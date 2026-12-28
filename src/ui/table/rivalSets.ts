@@ -27,13 +27,16 @@ export function setsCompleted(game: GameState, cards: string[]): PropertyColor[]
   return PROPERTY_COLORS.filter((color) => completeSets(after, color, variant) > completeSets(before, color, variant));
 }
 
+/** Colors this card completes on top of the other picked cards, so each card is credited only with its own. */
+export function setsAdded(game: GameState, card: string, selected: string[]): PropertyColor[] {
+  const others = selected.filter((id) => id !== card);
+  const without = setsCompleted(game, others);
+  return setsCompleted(game, [...others, card]).filter((color) => !without.includes(color));
+}
+
 /** Cards that complete one of their sets, alone or along with what is already picked. */
 export function completingCards(game: GameState, payable: string[], selected: string[]): Set<string> {
-  return new Set(payable.filter((card) => {
-    const others = selected.filter((id) => id !== card);
-    const without = setsCompleted(game, others);
-    return setsCompleted(game, [...others, card]).some((color) => !without.includes(color));
-  }));
+  return new Set(payable.filter((card) => setsAdded(game, card, selected).length > 0));
 }
 
 export function setsWarning(colors: PropertyColor[]): string | null {

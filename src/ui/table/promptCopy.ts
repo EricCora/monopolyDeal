@@ -1,6 +1,6 @@
 import { formatPropertyColor, getCardDefinition, isEveryColorWild, type GameVariant, type PropertyColor } from '../../cards/catalog';
 import { attachedPropertyCards, cardMoneyValue, isCompletePropertySet, movablePropertyCards, PROPERTY_COLORS, propertySets, totalPayableValue } from '../../engine/core';
-import type { CounterRequest, GameEvent, GameState, PaymentRequest, PlayerState } from '../../engine/types';
+import type { CounterRequest, GameEvent, GameState, PaymentRequest, PendingInteraction, PlayerState } from '../../engine/types';
 
 // What a response window says. Mirrors PromptCopy.swift. A target is chosen after the
 // response, so a card or set is named only when a single pick is possible.
@@ -180,4 +180,28 @@ export function lossLine(game: GameState, event: GameEvent, viewerId: string | n
   const owner = game.players.find((player) => player.id === details.sourcePlayerId);
   const color = PROPERTY_COLORS.find((candidate) => owner?.properties[candidate].some(({ cardId }) => details.cardIds.includes(cardId)));
   return `${source} took your complete ${color ? `${formatPropertyColor(color)} ` : ''}set.`;
+}
+
+/** A status line short enough never to truncate. The engine's prompt stays as it is, for replays and rooms. */
+export function selectionHeadline(pending: PendingInteraction | null | undefined): string | null {
+  switch (pending?.kind) {
+    case 'sly_deal': return 'Steal a property';
+    case 'forced_deal': return 'Swap properties';
+    case 'deal_breaker': return 'Steal a set';
+    case 'rent': return 'Choose who pays';
+    case 'debt_card': return 'Use the debt card';
+    case 'no_mercy': {
+      const { step } = pending.payload;
+      if (step === 'heist_pick') return 'Take a Bank card';
+      if (step === 'market_crash_pick') return 'Take a property';
+      if (step === 'tough_luck_choice') return 'Pick a card type';
+      return step?.endsWith('_distribute') ? 'Choose who gets it' : 'Resolve the card';
+    }
+    default: return null;
+  }
+}
+
+/** Only a rent target is picked before anything else can happen, so only that play can be taken back. */
+export function canCancelPick(pending: PendingInteraction | null | undefined, canUndo: boolean): boolean {
+  return pending?.kind === 'rent' && canUndo;
 }

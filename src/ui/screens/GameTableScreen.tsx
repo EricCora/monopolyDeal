@@ -45,7 +45,7 @@ import { pickNewReaction } from '../table/newReaction';
 import type { PostGameSummary } from '../../stats';
 import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
-import { lossLine } from '../table/promptCopy';
+import { canCancelPick, lossLine, selectionHeadline } from '../table/promptCopy';
 import { doubleRentBreakdown, isRentSourceLane, pendingRentContext, rentContextLabel, rentResultText, rentSeatActions } from '../table/rentFlow';
 import '../table/rentFlow.css';
 import { PrivateHandoff } from '../table/PrivateHandoff';
@@ -1113,11 +1113,8 @@ export function GameTableScreen({
     if (landscape && prompt.kind === 'response') {
       return game.pending?.kind === 'counter' && game.pending.payload.sourcePlayerId === viewerId ? 'Answer the block' : 'Respond to the attack';
     }
-    // The panel takes either card first, so the engine's "yours, then theirs" would mislead.
-    if (prompt.kind === 'selection' && game.pending?.kind === 'forced_deal') {
-      const targetId = game.pending.payload.targetPlayerId;
-      return `Swap properties with ${game.players.find((player) => player.id === targetId)?.name ?? 'Player'}`;
-    }
+    const headline = prompt.kind === 'selection' ? selectionHeadline(game.pending) : null;
+    if (headline) return headline;
     // Engine prompts start with the player's name, which reads oddly on your own screen.
     const prefix = `${shieldPlayerName}: `;
     const text = prompt.text.startsWith(prefix) ? prompt.text.slice(prefix.length) : prompt.text;
@@ -1748,6 +1745,9 @@ export function GameTableScreen({
                   <button type="button" className="secondary-button is-icon" aria-label="Reset Turn Plays" onClick={onResetTurnPlays} disabled={inputBlocked}><Icon name="reset" /></button>
                 </>
               ) : null}
+              {rentPayers && canCancelPick(game.pending, turnSnapshotsCount > 0) ? (
+                <button type="button" className="secondary-button" aria-label="Cancel rent" onClick={onUndoLastPlay} disabled={inputBlocked}>Cancel</button>
+              ) : null}
               {coachHint && isViewersPrompt ? (
                 <button type="button" className="secondary-button is-icon" aria-label="Coach hint" aria-expanded={coachOpen} onClick={() => setCoachOpen((open) => !open)}><Icon name="bulb" /></button>
               ) : null}
@@ -1844,6 +1844,7 @@ export function GameTableScreen({
           onClearPayment={onClearPayment}
           onSubmitSelectedPayment={onSubmitSelectedPayment}
           onOpenChoices={(cardId, title, choices) => setPanelChoices({ cardId, title, choices })}
+          onCancelPick={canCancelPick(game.pending, turnSnapshotsCount > 0) ? onUndoLastPlay : undefined}
         />
       ) : null}
 
