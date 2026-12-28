@@ -57,7 +57,7 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
         <span><strong>{me ? 'You' : player.name}
             {me && <ChristmasScore count={complete} goal={goal} size={Math.min(16, 48 / goal)} />}
           </strong>
-          <small>{complete}/{goal} sets · {player.hand.length} {player.hand.length === 1 ? 'card' : 'cards'}</small>
+          <small><span className="club-count">{complete}/{goal} sets ·</span> <span className="club-count">{player.hand.length} {player.hand.length === 1 ? 'card' : 'cards'}</span></small>
           {status && <small>{status}</small>}
         </span>
       </button>

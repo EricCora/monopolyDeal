@@ -466,3 +466,21 @@
 .club-table .club-bank,.club-table .club-rival{position:relative}
 .flip-mark{position:absolute;inset:0;overflow:hidden;visibility:hidden;pointer-events:none}
 .club-deed .flip-mark,.club-bank .flip-mark{margin:0;padding:0}
+
+/* Your count line may take two lines, breaking only between sets and cards. */
+.club-table .club-seat.mine .club-identity small{white-space:normal;line-height:1.2}
+.club-count{white-space:nowrap}
+
+/* Room under the second row. */
+@media (min-height:375px){
+  .club-table .club-seat.two-rows .club-deeds{align-content:start;row-gap:3px;padding:1px 3px 0}
+  .club-table .club-seat.two-rows .club-deed{box-shadow:0 1px 0 #928f76,0 2px 0 #fff9ee,0 3px 0 #776c56}
+  .club-table .club-seat.two-rows .club-deed>span{line-height:1.4}
+  .club-table .club-seat.two-rows .club-deed>b{padding-block:1px}
+}
+@media (min-height:375px){
+  .club-table .club-seat.two-rows{align-content:start}
+}
+@media (min-height:375px) and (max-height:380px){
+  .club-table .club-seat.two-rows .club-deeds{row-gap:2px;padding-top:0}
+}

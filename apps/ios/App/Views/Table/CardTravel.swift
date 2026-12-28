@@ -9,6 +9,9 @@ import SwiftUI
     struct Flight: Identifiable {
         let id = UUID()
         var move: CardMove
+        /// The names of the places it leaves and reaches, fixed when it sets off.
+        var start: String
+        var end: String
     }
 
     static let space = "cardTravel"
@@ -17,6 +20,7 @@ import SwiftUI
     /// Where each card and pile was last laid out. A card that has left keeps its spot.
     @ObservationIgnored var frames: [String: CGRect] = [:]
     @ObservationIgnored private var seen: GameState?
+    @ObservationIgnored private var viewer: PlayerId = ""
     @ObservationIgnored private var cache: (stamp: CardFeedbackCue.Stamp, moves: [CardMove])?
 
     #if DEBUG
@@ -34,7 +38,7 @@ import SwiftUI
         let stamp = CardFeedbackCue.Stamp(game)
         guard stamp != CardFeedbackCue.Stamp(seen) else { return [] }
         if let cache, cache.stamp == stamp { return cache.moves }
-        let moves = CardTravelPlan.moves(before: seen, after: game, viewer: seen.players[0].id)
+        let moves = CardTravelPlan.moves(before: seen, after: game, viewer: viewer)
         cache = (stamp, moves)
         return moves
     }
@@ -46,27 +50,30 @@ import SwiftUI
         return unseen(game).contains { $0.cardId == cardId }
     }
 
-    func follow(_ game: GameState) {
+    func follow(_ game: GameState, viewer: PlayerId) {
+        if viewer != self.viewer {
+            // Another hand is on the table now: nothing already in the air may land in it.
+            self.viewer = viewer
+            flights = []
+            seen = game
+            cache = nil
+            return
+        }
         let moves = unseen(game)
+        let before = seen ?? game
         seen = game
         cache = nil
         guard !moves.isEmpty else { return }
         // A card that moves again replaces its copy, so there's never a second one.
         flights.removeAll { flight in moves.contains { $0.cardId == flight.move.cardId } }
-        flights += moves.map { Flight(move: $0) }
+        flights += moves.map { move in
+            Flight(move: move,
+                   start: CardTravelPlan.spot(move.from, cardId: move.cardId, in: before, viewer: viewer),
+                   end: CardTravelPlan.spot(move.to, cardId: move.cardId, in: game, viewer: viewer))
+        }
     }
 
     func finish(_ id: UUID) { flights.removeAll { $0.id == id } }
-
-    /// Rivals are always seen as their seat: any change puts your own board back.
-    func frame(of place: CardPlace, cardId: String, viewer: PlayerId) -> CGRect? {
-        switch place {
-        case .discard: frames["discard"]
-        case .hand(let id): id == viewer ? frames["card:\(cardId)"] : frames["seat:\(id)"]
-        case .bank(let id): id == viewer ? frames["bank:\(id)"] : frames["seat:\(id)"]
-        case .set(let id, let color): id == viewer ? frames["set:\(id):\(color.rawValue)"] : frames["seat:\(id)"]
-        }
-    }
 }
 
 extension EnvironmentValues {
@@ -134,10 +141,10 @@ private struct TravellingCard: View {
         }
         .task {
             // Where it left from is known now; where it lands needs one layout pass.
-            let start = travel.frame(of: flight.move.from, cardId: flight.move.cardId, viewer: viewer)
+            let start = travel.frames[flight.start]
             from = start
             try? await Task.sleep(for: .milliseconds(20))
-            let end = travel.frame(of: flight.move.to, cardId: flight.move.cardId, viewer: viewer)
+            let end = travel.frames[flight.end]
             guard let start, let end else { return travel.finish(flight.id) }
             to = end
             let seconds = still ? CardTravelPlan.crossFade : travel.seconds

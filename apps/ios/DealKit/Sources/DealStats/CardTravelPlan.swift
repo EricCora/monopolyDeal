@@ -55,7 +55,9 @@ public enum CardTravelPlan {
                 from = .hand(to.owner ?? before.players[before.currentPlayerIndex].id)
             }
             guard let from, from != to else { continue }
-            if case .hand(let a) = from, case .hand(let b) = to, a != b { continue }
+            // Only the viewer's hand is face up: a card entering any other one (a draw through
+            // a reshuffle, an Undo, a swap) just leaves where it was.
+            if case .hand(let owner) = to, owner != viewer { continue }
             var move = CardMove(cardId: cardId, from: from, to: to)
             if let payer = from.owner, let payee = to.owner, payer != payee {
                 move.delay = Double(payments) * stagger
@@ -73,8 +75,16 @@ public enum CardTravelPlan {
         case .discard: "discard"
         case .hand(let id): id == viewer ? "card:\(cardId)" : "seat:\(id)"
         case .bank(let id): id == viewer ? "bank:\(id)" : "seat:\(id)"
-        case .set(let id, let color): id == viewer ? "set:\(id):\(color.rawValue)" : "seat:\(id)"
+        case .set(let id, let color): id == viewer ? "set:\(id):\(lane(of: cardId, id, color, in: game))" : "seat:\(id)"
         }
+    }
+
+    /// The lane's own name, as `BoardLane.id` spells it: a color can hold several sets.
+    private static func lane(of cardId: String, _ owner: PlayerId, _ color: PropertyColor, in game: GameState) -> String {
+        let set = game.players.first { $0.id == owner }.flatMap { player in
+            Engine.propertySets(player, color, game.resolvedVariant).first { set in set.entries.contains { $0.cardId == cardId } }
+        }
+        return "\(color.rawValue)-\(set?.setId ?? "")"
     }
 
     private static func places(_ game: GameState) -> [String: CardPlace] {

@@ -144,13 +144,14 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 }
             }
         }
-        .onChange(of: CardFeedbackCue.Stamp(game), initial: true) { travel.follow(game) }
+        .onChange(of: CardFeedbackCue.Stamp(game), initial: true) { travel.follow(game, viewer: viewer.id) }
         .onChange(of: game.updatedAt) { _, _ in
             ui.dismissHandPreview()
             selected = nil
             openLane = nil
         }
         .onChange(of: session.viewerId) { _, _ in
+            travel.follow(game, viewer: viewer.id)
             ui.dismissHandPreview()
             selected = nil
             openLane = nil
@@ -392,7 +393,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
         .rentSourceOutline(TableRentFlow.pending(game.pending)?.isSource(player, lane.board, session.variant) == true)
         .accessibilityLabel("\(lane.detail). Rent $\(rent)")
         .accessibilityIdentifier("circuit.deed.\(player.id).\(lane.id)")
-        .travelSpot("set:\(player.id):\(color.rawValue)", in: travel)
+        .travelSpot("set:\(player.id):\(lane.id)", in: travel)
     }
 
     private var piles: some View {
