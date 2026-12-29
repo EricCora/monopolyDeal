@@ -446,24 +446,73 @@ public enum Heuristic {
 
 /// Mirrors `src/ai/rollout.ts`, the hard bot.
 public enum MonteCarlo {
+    /// What a card is worth kept in hand. Anything not listed is a little better than an unbanked $1.
+    private static func handValue(_ player: PlayerState, _ variant: GameVariant, limit: Int) -> Double {
+        let values = player.hand.map { cardId -> Double in
+            let card = Catalog.card(cardId, variant)
+            if card.kind == .money { return 5 }
+            return switch card.actionKind {
+            case .deal_breaker, .super_sly_deal: 40
+            case .just_say_no: 35
+            case .sly_deal: 25
+            case .forced_deal: 18
+            default: 7
+            }
+        }
+        // Cards past the limit get discarded, so they are worth nothing.
+        return values.sorted(by: >).prefix(limit).reduce(0, +)
+    }
+
+    /// Cards on the table: complete sets first, then how close each open pile is, then the bank by value.
+    private static func boardValue(_ player: PlayerState, _ variant: GameVariant) -> Double {
+        let complete = Engine.countCompleteSets(player, variant)
+        var value = Double(complete * 220 + (complete >= 2 ? 80 : 0))
+        for color in Engine.propertyColors {
+            for set in Engine.propertySets(player, color, variant) where !Engine.isCompletePropertySet(set.entries, color, variant) {
+                let pile = set.entries.filter { [.property, .wild].contains(Catalog.card($0.cardId, variant).kind) }
+                let progress = min(1, Double(pile.count) / Double(color.setSize))
+                // Any-color Wilds alone never make a set, so they show no progress.
+                let canFinish = pile.contains { !Catalog.isEveryColorWild($0.cardId, variant) }
+                value += Double(pile.count * 12) + (canFinish ? 90 * progress * progress : 0)
+            }
+        }
+        for cardId in player.bank { value += Double(6 + 4 * Engine.cardMoneyValue(cardId, variant)) }
+        return value
+    }
+
     private static func evaluate(_ state: GameState, _ playerId: PlayerId) -> Double {
         guard let me = Engine.player(state, playerId) else { return -999 }
         let variant = state.resolvedVariant
-        let mine = Engine.countCompleteSets(me, variant) * 220 + me.bank.count * 16 + me.hand.count * 6
-        var best: Int?
-        for player in state.players where player.id != playerId {
-            let score = Engine.countCompleteSets(player, variant) * 200 + player.bank.count * 14 + player.hand.count * 5
-            if best == nil || score > best! { best = score }
+        let limit = Engine.ruleset(state).maxHandAtEndTurn
+        let best = state.players.filter { $0.id != playerId }
+            .map { 0.95 * boardValue($0, variant) + Double(5 * min($0.hand.count, limit)) }.max() ?? 0
+        return boardValue(me, variant) + handValue(me, variant, limit: limit) - max(0, best)
+    }
+
+    /// A deal that fits everything the player can see. The cards they can't see (other hands and
+    /// the draw pile) are pooled, sorted so the real deal leaves no trace, and dealt out again.
+    /// The discards are shuffled too, because the engine's reshuffle order follows from theirs.
+    private static func sampleHiddenCards(_ state: GameState, viewer: PlayerId, rand: inout Engine.SeededRandom) -> GameState {
+        var world = state
+        let others = state.players.indices.filter { state.players[$0].id != viewer }
+        var unseen = Engine.shuffle((others.flatMap { state.players[$0].hand } + state.drawPile).sorted(), rand: &rand)
+        for index in others {
+            let count = state.players[index].hand.count
+            world.players[index].hand = Array(unseen.prefix(count))
+            unseen.removeFirst(count)
         }
-        return Double(mine - (best ?? 0))
+        world.drawPile = unseen
+        world.discardPile = Engine.shuffle(state.discardPile.sorted(), rand: &rand)
+        return world
     }
 
     private static func rolloutChoice(_ state: GameState, _ actorId: PlayerId, _ legal: [LegalAction], _ rand: inout Engine.SeededRandom) -> Action {
         if legal.count == 1 { return legal[0].action }
         let top = Array(Heuristic.rank(state, actorId: actorId, legalActions: legal).prefix(3))
         let roll = rand.next()
-        if roll < 0.62 { return top[0].action }
-        if roll < 0.86 { return top[min(1, top.count - 1)].action }
+        // Mostly the best-ranked move, so imagined turns look like real ones, with a little variety.
+        if roll < 0.9 { return top[0].action }
+        if roll < 0.96 { return top[min(1, top.count - 1)].action }
         return top[min(2, top.count - 1)].action
     }
 
@@ -490,6 +539,26 @@ public enum MonteCarlo {
         guard Heuristic.wildMovesThisTurn(state) >= Heuristic.maxWildMovesPerTurn else { return legalActions }
         let others = legalActions.filter { $0.action.type != .move_wild }
         return others.isEmpty ? legalActions : others
+    }
+
+    /// Passing with plays left wastes them when there is a card to put down that only helps from
+    /// the table (money, a property, a building), when Pass Go could draw, or when the hand is over
+    /// the limit and the next step is throwing a card away. The search looks too few moves ahead
+    /// to see this reliably. Cards worth holding, like Deal Breaker, don't count.
+    private static func withoutWastefulPass(_ state: GameState, _ actorId: PlayerId, _ legalActions: [LegalAction]) -> [LegalAction] {
+        let rules = Engine.ruleset(state)
+        guard state.pending == nil, state.turn.phase == .action, state.turn.playsUsed < rules.maxPlaysPerTurn else { return legalActions }
+        let overLimit = (Engine.player(state, actorId)?.hand.count ?? 0) > rules.maxHandAtEndTurn
+        let canDraw = !state.drawPile.isEmpty || !state.discardPile.isEmpty
+        let useful = legalActions.contains { item in
+            switch item.action.type {
+            case .play_to_bank: overLimit || Catalog.card(item.action.cardId ?? "", state.resolvedVariant).kind == .money
+            case .play_property: overLimit || !Catalog.isEveryColorWild(item.action.cardId ?? "", state.resolvedVariant)
+            case .play_action: overLimit || (canDraw && (Engine.drawCount(for: item.action, in: state) ?? 0) > 0)
+            default: false
+            }
+        }
+        return useful ? legalActions.filter { $0.action.type != .pass_turn } : legalActions
     }
 
     /// Choices whose worth lies in which pile or card they touch, not in what happens next.
@@ -521,25 +590,42 @@ public enum MonteCarlo {
     public static func choose(_ state: GameState, actorId: PlayerId, legalActions: [LegalAction], simulations: Int = 16, depth: Int = 10, seed: Int? = nil, timeBudget: Duration? = nil) -> ScoredAction? {
         if legalActions.isEmpty { return nil }
         var rand = Engine.SeededRandom(seed: seed ?? state.turnCount + state.history.count + 17)
+        // Nearby seeds start out nearly alike, so skip the first few numbers.
+        for _ in 0..<3 { _ = rand.next() }
+        // Every move is judged on the same imagined deals, made before any move is tried.
+        let worlds = (0..<simulations).map { _ in
+            (state: sampleHiddenCards(state, viewer: actorId, rand: &rand), seed: 1 + Int(rand.next() * 2147483645))
+        }
         var best: ScoredAction?
         let clock = ContinuousClock()
         let deadline = timeBudget.map { clock.now.advanced(by: $0) }
-        var candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions))
+        var candidates = bestPlacements(state, actorId, withoutWastefulPass(state, actorId, allowedMoves(state, legalActions)))
         if deadline != nil {
             let byAction = Dictionary(candidates.map { ($0.action, $0) }, uniquingKeysWith: { first, _ in first })
             candidates = Heuristic.rank(state, actorId: actorId, legalActions: candidates).compactMap { byAction[$0.action] }
         }
         for legal in candidates {
             if let deadline, best != nil, clock.now >= deadline { break }
-            let first = Engine.applyAction(state, legal.action)
-            if first.error != nil { continue }
             var total = Heuristic.choose(state, actorId: actorId, legalActions: [legal])?.score ?? 0
-            for _ in 0..<simulations {
-                total += simulate(first.state, root: actorId, depth: depth, rand: &rand)
+            var ran = 0
+            var rejected = false
+            for world in worlds {
+                if let deadline, best != nil || ran > 0, clock.now >= deadline { break }
+                let first = Engine.applyAction(world.state, legal.action)
+                if first.error != nil {
+                    rejected = true
+                    break
+                }
+                var playout = Engine.SeededRandom(seed: world.seed)
+                total += simulate(first.state, root: actorId, depth: depth, rand: &playout)
+                ran += 1
             }
-            let average = total / Double(simulations + 1)
+            if rejected { continue }
+            // A move cut short was judged on fewer deals than the others, so it can't be compared.
+            if best != nil && ran < worlds.count { break }
+            let average = total / Double(ran + 1)
             if best == nil || average > best!.score {
-                best = ScoredAction(action: legal.action, label: legal.label, score: average, reason: "\(simulations) rollout simulations estimated this as strongest expected value.")
+                best = ScoredAction(action: legal.action, label: legal.label, score: average, reason: "\(ran) rollout simulations estimated this as strongest expected value.")
             }
         }
         return drawingBeforeEmptyOpeningPass(

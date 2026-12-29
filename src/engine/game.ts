@@ -1507,7 +1507,10 @@ export function applyAction(currentState: GameState, action: Action): ApplyResul
 
     state.pending = null;
     if (variant === 'no_mercy' && total < req.amount) issueDebt(state, payer, collector, req.amount - total);
-    pushEvent(events, 'pay', `${payer.name} paid ${collector.name} $${Math.min(total, req.amount)} (${req.reason}).`);
+    // There is no change, so say what really moved, including a Shack that went with its property.
+    const handedOver = [...transferred].reduce((sum, cardId) => sum + cardMoneyValue(cardId, variant), 0);
+    const paidText = handedOver > req.amount ? `$${handedOver} for $${req.amount} owed` : `$${total}`;
+    pushEvent(events, 'pay', `${payer.name} paid ${collector.name} ${paidText} (${req.reason}).`);
     if (req.rentMultiplier && req.rentMultiplier > 1) {
       events[events.length - 1].rentCharge = { amount: req.amount, multiplier: req.rentMultiplier };
     }
