@@ -30,11 +30,12 @@ final class MobileGameplayTests: XCTestCase {
         XCTAssertTrue(partial?.previewText.contains("$2") == true)
         XCTAssertTrue(partial?.previewText.contains("$5") == true)
 
-        let nm = makeGame(variant: .no_mercy)
-        let nmLegal = Engine.getLegalActions(nm, "p1").first { $0.action.type == .play_action && $0.action.cardId == "debt_collector#1" }!
+        var nm = makeGame(variant: .no_mercy)
+        nm.players[0].hand = ["yoink#1"]
+        let nmLegal = Engine.getLegalActions(nm, "p1").first { $0.action.type == .play_action && $0.action.cardId == "yoink#1" }!
         let nmDebt = PromptCopy.actionPreview(nmLegal, game: nm)
         XCTAssertTrue(nmDebt?.previewText.lowercased().contains("debt") == true)
-        XCTAssertTrue(nmDebt?.previewText.contains("$5") == true)
+        XCTAssertTrue(nmDebt?.previewText.contains("$10") == true)
     }
 
     func testHandoffDetailDescribesPublicActionWithoutLeakingHands() {

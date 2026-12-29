@@ -79,12 +79,12 @@ describe('mobile gameplay regressions', () => {
     const nm = createGame({ seed: 21, variant: 'no_mercy', players: [{ id: 'p1', name: 'Ann' }, { id: 'p2', name: 'Bo' }] });
     nm.turn = { phase: 'action', playsUsed: 0, doubleRentMultiplier: 1, endingTurn: false };
     nm.currentPlayerIndex = 0;
-    nm.players[0].hand = ['debt_collector#1'];
+    nm.players[0].hand = ['yoink#1'];
     nm.players[1].bank = [];
-    const nmLegal = getLegalActions(nm, 'p1').find((item) => item.action.type === 'play_action' && item.action.cardId === 'debt_collector#1')!;
+    const nmLegal = getLegalActions(nm, 'p1').find((item) => item.action.type === 'play_action' && item.action.cardId === 'yoink#1')!;
     const nmDebt = previewFn!(nm, nmLegal);
     expect(nmDebt?.previewText).toMatch(/debt/i);
-    expect(nmDebt?.previewText).toMatch(/\$5/);
+    expect(nmDebt?.previewText).toMatch(/\$10/);
   });
 
   it('writes concrete public handoff text instead of a bare turn number', () => {
