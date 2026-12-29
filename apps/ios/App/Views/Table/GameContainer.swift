@@ -230,7 +230,7 @@ struct PostGameView: View {
             set: { if !$0 { finalPlay = nil } }
         )) {
             if let finalPlay {
-                FinalPlayView(replay: finalPlay, onRematch: onFinalPlayRematch ?? (primaryTitle == nil ? nil : onPrimary))
+                FinalPlayView(replay: finalPlay, leadIn: leadIn, rematchTitle: dailyResult == nil ? "Rematch" : (primaryTitle ?? "Try Again"), onRematch: onFinalPlayRematch ?? (primaryTitle == nil ? nil : onPrimary))
             }
         }
         .accessibilityIdentifier("postgame")
@@ -255,7 +255,7 @@ struct PostGameView: View {
                     .font(.system(size: 62))
                     .foregroundStyle(LinearGradient(colors: [Palette.gold, Palette.goldDeep], startPoint: .top, endPoint: .bottom))
                     .shadow(color: Palette.gold.opacity(0.6), radius: 16)
-                    .symbolEffect(.bounce, options: .nonRepeating, value: summary.endedAt)
+                    .symbolEffect(.bounce, options: .nonRepeating, value: showConfetti ? summary.endedAt : 0)
             }
             Text(botWon ? "\(shown.winnerName ?? "Bot") wins" : winnerHeadline(shown.winnerName))
                 .font(.system(.largeTitle, design: .rounded, weight: .black))
@@ -299,6 +299,8 @@ struct PostGameView: View {
             Text("\(result.turns) turns played · Target: \(result.target)")
                 .font(.subheadline)
                 .foregroundStyle(SoftWhite(0.85))
+            Text(botWon ? "Daily Rival won on turn \(result.turns). Both players’ turns count." : "Both players’ turns count.")
+                .font(.caption).foregroundStyle(SoftWhite(0.85))
             if let attempts = result.attempts {
                 Text("\(attempts) \(attempts == 1 ? "attempt" : "attempts") today")
                     .font(.caption)
@@ -361,10 +363,37 @@ struct PostGameView: View {
         .accessibilityLabel("Achievement unlocked: \(unlocked.map(\.label).joined(separator: ", "))")
     }
 
+    private var closingTurn: [LogEntry] {
+        let entries = GameLogModel.turns(game.history, playerNames: game.players.map(\.name), finished: true,
+            variant: game.resolvedVariant, you: Wording.youName(game.players)).first?.entries ?? []
+        return Array(entries.filter { !["draw", "turn_passed", "rent_target"].contains($0.type) }.prefix(6).reversed())
+    }
+
+    private var leadIn: [String] {
+        let events = closingTurn
+        guard let play = events.lastIndex(where: { $0.type == "action" }) else { return [] }
+        return events[..<play].suffix(3).map(\.message)
+    }
+
     private var recap: some View {
         VStack(alignment: .leading, spacing: 10) {
-            recapRow("Winning move", displayText(shown.winningMove), icon: "flag.checkered")
-            if displayText(shown.momentumShift) != displayText(shown.winningMove) {
+            let events = closingTurn
+            if events.count > 1 {
+                SectionTitle(text: "How it ended")
+                ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
+                    Label(displayText(event.message), systemImage: "\(index + 1).circle.fill")
+                        .font(.subheadline.weight(index == events.count - 1 ? .bold : .regular))
+                        .foregroundStyle(index == events.count - 1 ? Palette.gold : Color.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if events.contains(where: { $0.type == "forced_deal" }) && events.contains(where: { $0.type == "deal_breaker" }) {
+                    Text("A swap can complete a rival’s set, making it a target for Deal Breaker.")
+                        .font(.callout).foregroundStyle(SoftWhite(0.85))
+                }
+            } else {
+                recapRow("Winning move", displayText(shown.winningMove), icon: "flag.checkered")
+            }
+            if events.count < 2 && displayText(shown.momentumShift) != displayText(shown.winningMove) {
                 recapRow("Momentum shift", displayText(shown.momentumShift), icon: "chart.line.uptrend.xyaxis")
             }
             if !shown.highlightCards.isEmpty {

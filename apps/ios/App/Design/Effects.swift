@@ -5,11 +5,13 @@ import UIKit
 /// Haptics and short system sounds, each gated by a setting.
 @MainActor
 enum Feedback {
-    enum Tone { case tap, success, error, turn, win, set, steal, undo, loss, bot }
+    enum Tone { case tap, success, error, turn, win, set, steal, undo, loss, bot, block, pay }
 
     static func play(_ tone: Tone, haptics: Bool, sound: Bool) {
         if haptics {
             switch tone {
+            case .block: UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 1)
+            case .pay: UISelectionFeedbackGenerator().selectionChanged()
             case .tap: UIImpactFeedbackGenerator(style: .light).impactOccurred()
             case .success: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             case .error: UINotificationFeedbackGenerator().notificationOccurred(.error)
@@ -32,6 +34,8 @@ enum Feedback {
         }
         if sound {
             switch tone {
+            case .block: AudioServicesPlaySystemSound(1057)
+            case .pay: AudioServicesPlaySystemSound(1103)
             case .tap: AudioServicesPlaySystemSound(1104)
             case .success: AudioServicesPlaySystemSound(1105)
             case .error: AudioServicesPlaySystemSound(1053)

@@ -337,6 +337,10 @@ final class LocalMatch: TableSession {
         let calledUpon = Engine.currentPlayer(next).id != previousTurn || Engine.currentPlayer(next).id != promptPlayer?.id
         if wasBotsMove && calledUpon && promptPlayer?.controller != .bot && !Engine.isGameOver(next).done {
             onFeedback(.turn)
+        } else if !automated && action.type == .counter_response && action.useJustSayNo == true {
+            onFeedback(.block)
+        } else if !automated && action.type == .pay_request && action.cards?.isEmpty == false {
+            onFeedback(.pay)
         } else {
             onFeedback(automated && byBot ? .bot : ReleaseExperience.cardFeedback && action.type == .play_to_bank ? .tap : .success)
         }

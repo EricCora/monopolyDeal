@@ -17,6 +17,8 @@ struct FinalPlayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var app
     var replay: FinalPlay
+    var leadIn: [String] = []
+    var rematchTitle = "Rematch"
     var onRematch: (() -> Void)?
     @State private var step = 0
     @State private var playing = true
@@ -43,6 +45,15 @@ struct FinalPlayView: View {
                         Spacer()
                         Button("Close") { dismiss() }.buttonStyle(SecondaryButtonStyle())
                     }
+                    if !leadIn.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Earlier this turn").font(.caption.bold()).foregroundStyle(Palette.gold)
+                            ForEach(leadIn.indices, id: \.self) { index in
+                                Text(leadIn[index]).font(.subheadline).foregroundStyle(.white)
+                            }
+                        }
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading).glassPanel()
+                    }
                     Text(caption).font(.headline).foregroundStyle(Palette.gold)
                     Group {
                         if transferred {
@@ -50,6 +61,8 @@ struct FinalPlayView: View {
                         } else {
                             CardView(cardId: isCounter ? "just_say_no" : "deal_breaker", variant: replay.variant, width: 64)
                                 .accessibilityHidden(true)
+                                .id(step)
+                                .transition(reduceMotion || app.preferences.reducedEffects ? .identity : .scale(scale: 0.85).combined(with: .opacity))
                         }
                     }
                     .frame(height: 96)
@@ -68,7 +81,7 @@ struct FinalPlayView: View {
                     .buttonStyle(SecondaryButtonStyle())
                     if let url = replay.shareURL { FinalPlayShareLink(url: url) }
                     if let onRematch {
-                        Button("Rematch") {
+                        Button(rematchTitle) {
                             dismiss()
                             onRematch()
                         }
@@ -81,7 +94,7 @@ struct FinalPlayView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeOut(duration: 0.25), value: transferred)
+        .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeOut(duration: 0.25), value: step)
         .task(id: playing ? step : -1) {
             guard playing, !finished else { return }
             do {

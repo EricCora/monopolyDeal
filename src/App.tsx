@@ -1,3 +1,4 @@
+import { finalPlayLeadIn } from './features/finalPlay/leadIn';
 import { autoSlotName, LOCAL_MATCH_KEY, NO_MATCH_OPTIONS, recoverSwitch, switchGame, type GameTarget, type LocalMatchOptions } from './persistence/gameSwitch';
 import { loadPausedClock, nextClock, savePausedClock, type LocalClock } from './ui/table/turnClock';
 import { DEAL_FLIGHT_MS, DEAL_STAGGER_MS } from './ui/components/HandFan';
@@ -1591,7 +1592,10 @@ function App() {
     }
     recordMatchAction(result.state, action, result.events, automated);
     const byBot = automated && game.players.find((player) => player.id === action.playerId)?.controller === 'bot';
-    emitFeedback(byBot ? 'bot' : cardFeedbackPolished && action.type === 'play_to_bank' ? 'tap' : 'success');
+    const cue = action.type === 'counter_response' && action.useJustSayNo ? 'block'
+      : action.type === 'pay_request' && action.cards.length ? 'pay'
+      : cardFeedbackPolished && action.type === 'play_to_bank' ? 'tap' : 'success';
+    emitFeedback(byBot ? 'bot' : cue);
     setError(null);
     const previousPromptPlayerId = prompt?.playerId ?? null;
     const nextPromptPlayerId = getNextPrompt(result.state).playerId;
@@ -2373,6 +2377,13 @@ function App() {
     setScreen('replay');
   };
 
+  const retryLocalResult = postGameDailyOutcome ? () => {
+    startDailyChallengeMatch();
+    setIsSharing(false);
+    setShareStatus(null);
+    recordGrowthMetric('rematch_started');
+  } : startRematch;
+
   const closeFinalPlay = () => {
     if (sharedFinalPlay) window.history.replaceState(null, '', '/');
     setSharedFinalPlay(false);
@@ -2492,11 +2503,13 @@ function App() {
       {finalPlay ? (
         <FinalPlayView
           replay={finalPlay}
+          leadIn={game && !finalPlay.match ? finalPlayLeadIn(game) : undefined}
+          rematchLabel={postGameDailyOutcome && !finalPlay.match ? (isCurrentDaily ? 'Retry today’s deal' : 'Rematch with today’s deal') : undefined}
           reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}
           onClose={closeFinalPlay}
           onRematch={finalPlay.match ? () => void openFinalPlayRematch() : () => {
             closeFinalPlay();
-            startRematch();
+            retryLocalResult();
           }}
           rematchStatus={finalPlayRematchStatus}
           rematchPending={finalPlayRematchPending}
@@ -2504,7 +2517,11 @@ function App() {
       ) : null}
       {screen === 'game' && prompt ? (
         <p className="sr-only" aria-live="polite" aria-atomic="true">
-          Turn update. Active player {prompt.playerId}. Prompt type {prompt.kind}.
+          {promptPlayerState?.name ?? 'Player'}. {({
+            draw: 'Draw cards.', main: 'Choose a card or end your turn.', payment: 'Choose how to pay.',
+            response: 'Respond to the action.', discard: 'Choose a card to discard.',
+            selection: 'Choose a target.', debt: 'Repay a debt.', finished: 'Game over.',
+          } as Record<string, string>)[prompt.kind] ?? 'Check the table for your next move.'}
         </p>
       ) : null}
 
@@ -3036,12 +3053,7 @@ function App() {
           formatDuration={formatDuration}
           onToggleReduceEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
           dailyOutcome={postGameDailyOutcome}
-          onStartRematch={postGameDailyOutcome ? () => {
-            startDailyChallengeMatch();
-            setIsSharing(false);
-            setShareStatus(null);
-            recordGrowthMetric('rematch_started');
-          } : startRematch}
+          onStartRematch={retryLocalResult}
           finalPlayActions={localFinalPlay ? (
             <FinalPlayActions replay={localFinalPlay} onWatch={() => setFinalPlay(localFinalPlay)} />
           ) : undefined}

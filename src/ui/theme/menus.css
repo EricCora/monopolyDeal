@@ -947,3 +947,10 @@
 @media (prefers-reduced-motion: reduce) {
   .saved-games-undo { animation: none; }
 }
+
+.closing-turn { text-align: left; padding: 4px 8px; }
+.closing-turn :is(h2,h3) { font-size: 1rem; margin: 0; }
+.closing-turn ol { padding-left: 1.45rem; margin: 8px 0; }
+.closing-turn li { line-height: 1.45; margin-block: 4px; overflow-wrap: anywhere; }
+.closing-turn li::marker, .closing-turn li:last-child { color: var(--gold); font-weight: 700; }
+.postgame-more summary, .stats-panel summary { cursor: pointer; padding-block: 12px; min-height: 44px; }

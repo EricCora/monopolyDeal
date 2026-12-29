@@ -94,6 +94,9 @@ export function PostGameScreen({
   const winningPlayer = game?.players.find((player) => player.id === postGameSummary.winnerId);
   const winningSets = winningPlayer ? boardLanes(winningPlayer, game?.variant ?? 'classic').filter((lane) => lane.isComplete) : [];
   const defeat = winningPlayer?.controller === 'bot';
+  const closingTurn = shownEvents(replayEvents.slice(replayEvents.map(e => e.type).lastIndexOf('turn_passed') + 1),
+    game?.players.map(player => player.name) ?? [], game?.variant)
+    .filter(event => !['draw', 'turn_passed', 'rent_target'].includes(event.type)).slice(-6);
   const celebrate = celebrationEnabled && !defeat;
 
   return (
@@ -120,6 +123,7 @@ export function PostGameScreen({
         <section className="glass-panel postgame-daily-goal" aria-label="Daily Deal outcome">
           <h3>{dailyOutcome.reachedGoal ? 'Daily goal completed' : 'Daily goal missed'}</h3>
           <p>{plural(postGameSummary.turnCount, 'turn')} played · Goal: win by turn {dailyOutcome.targetTurns}</p>
+          <p>{defeat ? `${winner} won on turn ${postGameSummary.turnCount}. ` : ''}Both players’ turns count.</p>
           {dailyOutcome.attempts !== undefined ? <p>{plural(dailyOutcome.attempts, 'attempt')} today · Best win: {dailyOutcome.bestWinTurnCount === undefined ? 'none recorded' : plural(dailyOutcome.bestWinTurnCount, 'turn')}</p> : null}
         </section>
       ) : null}
@@ -136,7 +140,7 @@ export function PostGameScreen({
       <div className="postgame-actions">
         <button type="button" className="primary-button postgame-primary-action" onClick={onStartRematch} disabled={!game}>{dailyOutcome ? (!dailyOutcome.isToday ? 'Play Today’s Deal' : dailyOutcome.reachedGoal ? 'Play Again' : 'Try Again') : series && !series.winnerId ? 'Next Game' : 'Play Rematch'}</button>
         {finalPlayActions}
-        {onReviewMatch && !dailyOutcome && <ReviewButton onOpen={onReviewMatch} />}
+        {onReviewMatch && <ReviewButton onOpen={onReviewMatch} />}
         {onWatchReplay ? (
           <button type="button" className="secondary-button" onClick={onWatchReplay}><Icon name="pass_go" /> Watch Replay</button>
         ) : null}
@@ -170,8 +174,17 @@ export function PostGameScreen({
       ) : null}
 
       <section className="glass-panel postgame-recap" aria-label="Recap highlights">
-        <RecapRow icon="flag" title="Winning Move"><p>{readable(postGameSummary.winningMove)}</p></RecapRow>
-        {readable(postGameSummary.momentumShift) !== readable(postGameSummary.winningMove) ? (
+        {closingTurn.length > 1 ? (
+          <div className="closing-turn">
+            <h3>How it ended</h3>
+            <ol>{closingTurn.map((event, index) => (
+              <li key={index}>{readable(event.message)}</li>
+            ))}</ol>
+            {closingTurn.some(e => e.type === 'forced_deal') && closingTurn.some(e => e.type === 'deal_breaker') &&
+              <p>A swap can complete a rival’s set, making it a target for Deal Breaker.</p>}
+          </div>
+        ) : <RecapRow icon="flag" title="Winning Move"><p>{readable(postGameSummary.winningMove)}</p></RecapRow>}
+        {closingTurn.length < 2 && readable(postGameSummary.momentumShift) !== readable(postGameSummary.winningMove) ? (
           <RecapRow icon="trend" title="Momentum Shift"><p>{readable(postGameSummary.momentumShift)}</p></RecapRow>
         ) : null}
         {postGameSummary.highlightCards.length > 0 ? (
@@ -203,7 +216,7 @@ export function PostGameScreen({
       ) : null}
 
       <section className="glass-panel postgame-more" aria-label="Match stats">
-        <p className="section-title">Match Details</p>
+        <details><summary className="section-title">Match Details</summary>
         <div className="postgame-kpis">
           <article><h3>Turns</h3><p>{postGameSummary.turnCount}</p></article>
           <article><h3>Duration</h3><p>{formatDuration(postGameSummary.durationSec)}</p></article>
@@ -216,6 +229,7 @@ export function PostGameScreen({
             <li key={`${event.timestamp}-${event.type}-${index}`}>{readable(event.message)}</li>
           ))}
         </ul>
+        </details>
       </section>
 
       {showReplayTimeline ? (

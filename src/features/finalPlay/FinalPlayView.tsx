@@ -43,11 +43,13 @@ export function FinalPlayActions({ replay, onWatch }: { replay: FinalPlay; onWat
   );
 }
 
-export function FinalPlayView({ replay, reducedMotion, onClose, onRematch, rematchStatus, rematchPending, shared }: {
+export function FinalPlayView({ replay, reducedMotion, onClose, onRematch, leadIn, rematchLabel, rematchStatus, rematchPending, shared }: {
   replay: FinalPlay;
   reducedMotion: boolean;
   onClose: () => void;
   onRematch?: () => void;
+  leadIn?: string[];
+  rematchLabel?: string;
   rematchStatus?: string;
   rematchPending?: boolean;
   shared?: boolean;
@@ -85,6 +87,8 @@ export function FinalPlayView({ replay, reducedMotion, onClose, onRematch, remat
         <h1>Final play</h1>
         <button type="button" className="secondary-button" disabled={rematchPending} onClick={onClose}>{shared ? 'Back to game' : 'Close'}</button>
       </div>
+      {leadIn?.length ? <section className="closing-turn"><h2>Earlier this turn</h2>
+        <ol>{leadIn.map((line, i) => <li key={i}>{line}</li>)}</ol></section> : null}
       <p role="status" className="final-play-caption">{caption}</p>
       <div className="final-play-exchange">
         {transferred ? <strong>{replay.winningSets} complete sets</strong>
@@ -110,7 +114,7 @@ export function FinalPlayView({ replay, reducedMotion, onClose, onRematch, remat
           else setPlaying(!playing);
         }}>{finished ? 'Play again' : playing ? 'Pause' : 'Resume'}</button>
         <ShareReplay replay={replay} />
-        {onRematch ? <button type="button" className="primary-button" disabled={rematchPending} onClick={onRematch}>Rematch</button> : null}
+        {onRematch ? <button type="button" className="primary-button" disabled={rematchPending} onClick={onRematch}>{rematchLabel ?? 'Rematch'}</button> : null}
       </div>
       {rematchStatus ? <p role="status">{rematchStatus}</p> : null}
       {shared && replay.match && /iPad|iPhone|iPod/.test(navigator.userAgent) ? (

@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 
-export type FeedbackTone = 'tap' | 'success' | 'error' | 'turn' | 'win' | 'set' | 'steal' | 'undo' | 'loss' | 'bot';
+export type FeedbackTone = 'tap' | 'success' | 'error' | 'turn' | 'win' | 'set' | 'steal' | 'undo' | 'loss' | 'bot' | 'block' | 'pay';
 
 interface UseFeedbackOptions {
   soundEnabled: boolean;
@@ -8,6 +8,8 @@ interface UseFeedbackOptions {
 }
 
 export const VIBRATION: Record<FeedbackTone, number | number[]> = {
+  block: [28, 25, 9],
+  pay: [9, 28, 9],
   tap: 8,
   success: 16,
   error: [18, 25, 18],
@@ -23,6 +25,8 @@ export const VIBRATION: Record<FeedbackTone, number | number[]> = {
 
 // Frequency in hertz and length in seconds for each note.
 const NOTES: Record<FeedbackTone, Array<[number, number]>> = {
+  block: [[340, 0.05], [190, 0.085]],
+  pay: [[1050, 0.025], [1330, 0.045]],
   tap: [[880, 0.03]],
   success: [[520, 0.07]],
   error: [[220, 0.09]],
