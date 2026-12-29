@@ -5,37 +5,48 @@ import SwiftUI
 
 struct TableSchoolView: View {
     @Environment(AppModel.self) private var app
-    @State private var puzzle: SchoolPuzzle?
+    @State private var drill: SchoolDrill?
     @State private var finished: Set<String> = []
 
     var body: some View {
         ZStack {
             TableBackground(style: app.preferences.tableStyle)
                 .ignoresSafeArea()
-            VStack(spacing: 12) {
-                ForEach(SchoolPuzzle.allCases) { item in
+            ScrollView {
+                VStack(spacing: 12) {
+                    ForEach(SchoolDrill.all) { item in
+                        Button {
+                            drill = item
+                        } label: {
+                            HomeRow(title: item.title, detail: item.instruction,
+                                    icon: finished.contains(item.id) ? "checkmark.circle.fill" : "book", accent: app.preferences.tableStyle.accent)
+                        }
+                        .buttonStyle(HomePressStyle())
+                        .glassPanel(cornerRadius: 16)
+                        .accessibilityIdentifier("school.\(item.id)")
+                        .accessibilityValue(finished.contains(item.id) ? "Finished" : "")
+                    }
                     Button {
-                        puzzle = item
+                        app.startFirstGame()
                     } label: {
-                        HomeRow(title: item.title, detail: item.instruction,
-                                icon: finished.contains(item.id) ? "checkmark.circle.fill" : "book", accent: app.preferences.tableStyle.accent)
+                        HomeRow(title: "Guided first game", detail: "A whole easy game with short tips", icon: "graduationcap", accent: app.preferences.tableStyle.accent)
                     }
                     .buttonStyle(HomePressStyle())
                     .glassPanel(cornerRadius: 16)
-                    .accessibilityIdentifier("school.\(item.id)")
-                    .accessibilityValue(finished.contains(item.id) ? "Finished" : "")
+                    .accessibilityIdentifier("school.walkthrough")
                 }
+                .padding()
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            .padding()
-            .frame(maxWidth: 560)
         }
         .navigationTitle("Table School")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
 
         .onAppear { finished = app.store.finishedLessons() }
-        .fullScreenCover(item: $puzzle, onDismiss: { finished = app.store.finishedLessons() }) { item in
-            SchoolTableView(puzzle: item) { puzzle = nil }
+        .fullScreenCover(item: $drill, onDismiss: { finished = app.store.finishedLessons() }) { item in
+            SchoolTableView(drill: item) { drill = nil }
         }
     }
 }
@@ -46,10 +57,10 @@ private struct SchoolTableView: View {
     @State private var session: SchoolSession
     let onLeave: () -> Void
 
-    init(puzzle: SchoolPuzzle, onLeave: @escaping () -> Void) {
-        _session = State(initialValue: SchoolSession(puzzle))
+    init(drill: SchoolDrill, onLeave: @escaping () -> Void) {
+        _session = State(initialValue: SchoolSession(drill))
         self.onLeave = onLeave
-        lesson = puzzle.id
+        lesson = drill.id
     }
 
     var body: some View {
@@ -61,6 +72,11 @@ private struct SchoolTableView: View {
             .overlay(alignment: .bottom) {
                 if let why = session.why {
                     VStack(alignment: .leading, spacing: 10) {
+                        Label(session.succeeded ? "Goal met" : "Not this time",
+                              systemImage: session.succeeded ? "checkmark.circle.fill" : "arrow.counterclockwise.circle.fill")
+                            .font(.headline)
+                            .foregroundStyle(session.succeeded ? Color.green : Color.orange)
+                            .accessibilityIdentifier("school.outcome")
                         Text(why)
                             .accessibilityIdentifier("school.why")
                         HStack {
@@ -82,21 +98,47 @@ private struct SchoolTableView: View {
     }
 }
 
+/// A rent or Just Say No puzzle, or a one-goal lesson.
+struct SchoolDrill: Identifiable {
+    let id: String
+    let title: String
+    let tableTitle: String
+    let instruction: String
+    let opening: GameState
+    let choose: (Action, GameState) -> SchoolLesson.Outcome?
+
+    static var all: [SchoolDrill] {
+        SchoolPuzzle.allCases.map { puzzle in
+            SchoolDrill(id: puzzle.id, title: puzzle.title, tableTitle: puzzle.tableTitle, instruction: puzzle.instruction, opening: puzzle.opening()) { action, game in
+                switch puzzle.choose(action, in: game) {
+                case .resolved(let next, let why)?:
+                    // Both puzzles are about keeping your one complete set.
+                    .finished(next, succeeded: Engine.countCompleteSets(next.players[1], .classic) > 0, why: why)
+                case .rejected(let message)?: .rejected(message)
+                case nil: nil
+                }
+            }
+        } + SchoolLesson.all.map { lesson in
+            SchoolDrill(id: lesson.id, title: lesson.title, tableTitle: lesson.title, instruction: lesson.instruction, opening: lesson.opening(), choose: lesson.choose)
+        }
+    }
+}
+
 /// School owns its snapshot and has no match store, bot, or clock.
 @MainActor
 @Observable
 final class SchoolSession: TableSession {
-    private let puzzle: SchoolPuzzle
+    private let drill: SchoolDrill
     private let initial: GameState
     private(set) var game: GameState?
     private(set) var why: String?
+    private(set) var succeeded = false
     var errorMessage: String?
 
-    init(_ puzzle: SchoolPuzzle) {
-        self.puzzle = puzzle
-        let initial = puzzle.opening()
-        self.initial = initial
-        game = initial
+    init(_ drill: SchoolDrill) {
+        self.drill = drill
+        initial = drill.opening
+        game = drill.opening
     }
 
     var viewerId: PlayerId? { SchoolPuzzle.viewerId }
@@ -105,8 +147,8 @@ final class SchoolSession: TableSession {
         guard why == nil, let game else { return [] }
         return Engine.getLegalActions(game, SchoolPuzzle.viewerId)
     }
-    var title: String { puzzle.tableTitle }
-    var instruction: String { why == nil ? puzzle.instruction : "Puzzle complete" }
+    var title: String { drill.tableTitle }
+    var instruction: String { why == nil ? drill.instruction : "Lesson complete" }
     var isPaused: Bool { false }
     var canPause: Bool { false }
     var pauseMessage: String? { nil }
@@ -116,10 +158,14 @@ final class SchoolSession: TableSession {
     var showsCoach: Bool { false }
 
     func perform(_ action: Action) {
-        guard why == nil, let game, let result = puzzle.choose(action, in: game) else { return }
+        guard why == nil, let game, let result = drill.choose(action, game) else { return }
         switch result {
-        case .resolved(let next, let explanation):
+        case .playing(let next):
             self.game = next
+            errorMessage = nil
+        case .finished(let next, let met, let explanation):
+            self.game = next
+            succeeded = met
             why = explanation
             errorMessage = nil
         case .rejected(let message):

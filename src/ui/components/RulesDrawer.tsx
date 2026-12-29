@@ -68,6 +68,15 @@ export function RulesDrawer({ onClose, onStartFirstGame }: RulesDrawerProps) {
           <button type="button" className="secondary-button" onClick={onStartFirstGame}>Play a guided first game</button>
         ) : null}
 
+        <nav aria-label="Rules topics" className="rules-topics">
+          {['Your Turn', 'Property Sets And Rent', 'No Mercy', 'Interruptions', 'Action Cards: Classic'].map((topic) => (
+            <button key={topic} type="button" className="secondary-button" onClick={() => {
+              const heading = [...(containerRef.current?.querySelectorAll('h4') ?? [])].find((item) => item.textContent === topic);
+              heading?.scrollIntoView?.({ block: 'start' });
+            }}>{topic}</button>
+          ))}
+        </nav>
+
         <section className="rules-drawer-section">
           <h4>Your Turn</h4>
           <ul>

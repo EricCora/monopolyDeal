@@ -18,14 +18,15 @@ export function FirstGameOffer({ onStart, onSkip }: { onStart: () => void; onSki
 /** One tip at a time. A tip is spent once the player dismisses it or moves past its moment. */
 export function FirstGameTips({ game, prompt, viewerId, onEnd }: { game: GameState; prompt: TurnPrompt; viewerId: string; onEnd: () => void }) {
   const [seen, setSeen] = useState<FirstGameTip[]>([]);
-  const moment = firstGameTip(game, prompt, viewerId);
+  const moment = firstGameTip(game, prompt, viewerId, seen);
   const [shown, setShown] = useState(moment);
   if (moment !== shown) {
     // Adjusting state while rendering, as React suggests in place of an effect.
     setShown(moment);
-    if (shown) setSeen((tips) => [...tips, shown]);
+    // An attack can be answered for the player before it can be read, so only Got it spends that tip.
+    if (shown && shown !== 'charged') setSeen((tips) => [...tips, shown]);
   }
-  const tip = moment && !seen.includes(moment) ? moment : null;
+  const tip = moment;
   const finished = seen.length >= Object.keys(FIRST_GAME_TIPS).length;
   useEffect(() => {
     if (finished) onEnd();

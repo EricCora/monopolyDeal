@@ -29,6 +29,7 @@ struct RulesActionCards: View {
     private func section(_ title: String, _ entries: [ActionCardGuide.Entry], note: String) -> some View {
         Section(title) {
             Text(note).font(.footnote).foregroundStyle(.secondary)
+                .id(title.hasSuffix("Classic") ? "cards" : "cardsNoMercy")
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.name).font(.subheadline.weight(.bold))

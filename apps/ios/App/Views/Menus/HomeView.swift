@@ -503,6 +503,12 @@ struct SetupView: View {
                         }
                     }
 
+                    Text(seatingNote)
+                        .font(.footnote)
+                        .foregroundStyle(SoftWhite(0.7))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("setup.seating")
+
                     VStack(spacing: 8) {
                         SectionTitle(text: "Pace")
                         Picker("Turn timer", selection: $app.setup.speedMode) {
@@ -553,6 +559,18 @@ struct SetupView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("New Game")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var seatingNote: String {
+        let seats = app.setup.controllers.prefix(app.setup.playerCount)
+        let people = seats.filter { $0 == .human }.count
+        var note = switch people {
+        case 0: "Bots only: you watch them play."
+        case 1: "One person against bots."
+        default: "Pass & Play: \(people) people share this device and pass it on each turn."
+        }
+        if people < seats.count { note += " Easy bots suit learning; Hard bots play a stronger game." }
+        return note
     }
 
     private func playerRow(_ index: Int) -> some View {
@@ -1011,6 +1029,7 @@ struct RulesView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { reader in
             List {
                 if let onStartFirstGame {
                     Button("Play a guided first game", systemImage: "graduationcap") {
@@ -1020,12 +1039,13 @@ struct RulesView: View {
                     .accessibilityIdentifier("rules.walkthrough")
                 }
                 Section("Your Turn") {
-                    rule("Draw 2 cards, or 5 if your hand is empty.")
+                    rule("Draw 2 cards, or 5 if your hand is empty.").id("turn")
                     rule("Play up to 3 cards: to your Bank, your properties, or as actions.")
                     rule("End with no more than 7 cards. Discard any extra.")
                     rule("The first player with 3 complete sets of different colors wins.")
                 }
                 Section("Sets and Rent") {
+                    rule("Rent rises with each property you hold in a color. The amounts run from one card to a full set.").id("sets")
                     ForEach(PropertyColor.allCases, id: \.self) { color in
                         HStack {
                             RoundedRectangle(cornerRadius: 3).fill(color.tint).frame(width: 16, height: 22)
@@ -1040,21 +1060,21 @@ struct RulesView: View {
                     }
                 }
                 Section("Classic") {
-                    rule("Property cards, including Wilds, can't be banked. Any-color Wilds can't complete a set on their own.")
+                    rule("Property cards, including Wilds, can't be banked. Any-color Wilds can't complete a set on their own.").id("classic")
                     rule("Two-color Rent charges everyone. Any-color Rent charges one player.")
                     rule("Each complete set except Railroads and Utilities can hold one House and one Hotel. A Hotel needs a House.")
                     rule("An any-color Wild on its own earns no rent.")
                     rule("If you can't pay in full, you pay everything you have.")
                 }
                 Section("No Mercy") {
-                    rule("Everyone starts with 3 debt chips. If you can't pay in full, you pay all you can and take a chip.")
+                    rule("Everyone starts with 3 debt chips. If you can't pay in full, you pay all you can and take a chip.").id("noMercy")
                     rule("After drawing, repay debts before other plays. Each repayment card uses one of your plays.")
                     rule("Every-color Wilds can't complete a set on their own or be used as payment.")
                     rule("Shacks add $5 rent and move with the property they're on. A complete set can hold one Shack.")
                     rule("Each player gets their own Just Say No chance against effects that hit everyone.")
                 }
                 Section("Interruptions") {
-                    rule("Just Say No: cancel an action against you, or answer another player's Just Say No.")
+                    rule("Just Say No: cancel an action against you, or answer another player's Just Say No.").id("interruptions")
                     rule("Payment: the target chooses which Bank cards and properties to pay with, and gets no change back.")
                     rule("Complete sets are safe from Sly Deal and Forced Deal, but not from Deal Breaker.")
                 }
@@ -1063,7 +1083,17 @@ struct RulesView: View {
             .navigationTitle("Rules")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("Topics", systemImage: "list.bullet") {
+                        ForEach([("Your turn", "turn"), ("Sets and rent", "sets"), ("Classic", "classic"), ("No Mercy", "noMercy"),
+                                 ("Just Say No and payment", "interruptions"), ("Action cards", "cards")], id: \.1) { topic in
+                            Button(topic.0) { withAnimation { reader.scrollTo(topic.1, anchor: .top) } }
+                        }
+                    }
+                    .accessibilityIdentifier("rules.topics")
+                }
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
+            }
             }
         }
     }

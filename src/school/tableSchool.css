@@ -17,3 +17,13 @@
   color: var(--accent);
   font-weight: 900;
 }
+
+.school-result .school-outcome {
+  font-weight: 900;
+}
+
+.rules-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

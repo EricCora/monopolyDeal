@@ -64,6 +64,14 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
   );
 }
 
+function seatingNote(seats: PlayerController[]): string {
+  const people = seats.filter((seat) => seat !== 'bot').length;
+  const note = people === 0 ? 'Bots only: you watch them play.'
+    : people === 1 ? 'One person against bots.'
+      : `Pass & Play: ${people} people share this device and pass it on each turn.`;
+  return people < seats.length ? `${note} Easy bots suit learning; Hard bots play a stronger game.` : note;
+}
+
 interface RuleStepperProps {
   title: string;
   label: string;
@@ -190,6 +198,7 @@ export function SetupScreen({
             </div>
           );
         })}
+        <p className="menu-note">{seatingNote(setup.playerControllers.slice(0, setup.playerCount))}</p>
         {onReorderSeats && setup.playerCount > 1 ? (
           <TurnOrderCard
             seats={seatKeys.slice(0, setup.playerCount).map((id, index) => ({

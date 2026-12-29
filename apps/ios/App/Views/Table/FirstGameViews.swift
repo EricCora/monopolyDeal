@@ -41,11 +41,11 @@ struct FirstGameTipBanner: View {
     @State private var seen: Set<FirstGameTip> = []
 
     private var moment: FirstGameTip? {
-        match.game.flatMap { FirstGameTip.at($0, viewerId: "p1") }
+        match.game.flatMap { FirstGameTip.at($0, viewerId: "p1", seen: seen) }
     }
 
     var body: some View {
-        let tip = moment.flatMap { seen.contains($0) ? nil : $0 }
+        let tip = moment
         VStack {
             if let tip {
                 HStack(spacing: 10) {
@@ -76,7 +76,8 @@ struct FirstGameTipBanner: View {
             }
         }
         .onChange(of: moment) { previous, _ in
-            if let previous { seen.insert(previous) }
+            // An attack can be answered for the player before it can be read, so only Got it spends that tip.
+            if let previous, previous != .charged { seen.insert(previous) }
             if seen.count == FirstGameTip.allCases.count { app.firstGameTips = false }
         }
     }
