@@ -497,7 +497,7 @@ struct DebtBadge: View {
         let owed = player.debts?.count ?? 0
         Label("\(owed)", systemImage: "creditcard.fill")
             .font(.caption2.weight(.heavy))
-            .foregroundStyle(owed > 0 ? Palette.danger : SoftWhite(0.82))
+            .foregroundStyle(owed > 0 ? Palette.danger : Color.white.opacity(0.82))
             .accessibilityLabel("\(owed) debts owed")
     }
 }

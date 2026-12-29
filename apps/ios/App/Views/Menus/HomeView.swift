@@ -1067,6 +1067,7 @@ struct RulesView: View {
                     rule("Property cards, including Wilds, can't be banked. Any-color Wilds can't complete a set on their own.").id("classic")
                     rule("Two-color Rent charges everyone. Any-color Rent charges one player.")
                     rule("Each complete set except Railroads and Utilities can hold one House and one Hotel. A Hotel needs a House.")
+                    rule("During your action phase, select a Wild on your table to move it to another allowed color. Moving it costs no play and can break a set.")
                     rule("An any-color Wild on its own earns no rent.")
                     rule("If you can't pay in full, you pay everything you have.")
                 }

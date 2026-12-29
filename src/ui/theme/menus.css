@@ -961,3 +961,7 @@
 .history-scroll { max-height: 320px; overflow: auto; }
 .stats-panel .stats-filters :is(input,select), .stats-panel .stats-table-wrap button { min-height: 44px; }
 .history-scroll :is(th,td):last-child { position: sticky; right: 0; background: #192537; color: white; }
+
+.rules-drawer > button.secondary-button { flex: none; }
+.rules-drawer :is(button, input[type="search"]) { min-height: 44px; }
+.rules-drawer > input[type="search"] { width: 100%; flex: none; }

@@ -1,3 +1,4 @@
+import { getCardDisplayName } from '../cards/catalog';
 import { useState } from 'react';
 import { getLegalActions, getNextPrompt, getSetCompletionCount, type Action } from '../engine';
 import { Icon } from '../ui/components/icons';
@@ -59,6 +60,7 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
 }) {
   const [initial] = useState(() => lesson ? openSchoolLesson(lesson) : openSchoolPuzzle(puzzle));
   const [game, setGame] = useState(initial);
+  const [chosenCard, setChosenCard] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [why, setWhy] = useState<string>();
   const [error, setError] = useState<string>();
@@ -69,6 +71,8 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
   const discardTop = game.discardPile.at(-1);
   const counterActor = discardTop ? initial.players.find((player) => player.hand.includes(discardTop))?.id : undefined;
   const legal = why ? [] : getLegalActions(game, schoolPlayer);
+  const variants = legal.flatMap(({ action, ...option }, index) =>
+    'cardId' in action && action.cardId === chosenCard ? [{ ...option, action, id: String(index) }] : []);
   const request = game.pending?.kind === 'payment' ? game.pending.payload : null;
   const payable = schoolPayableCards(game);
   const payment = paymentSelection(payable, selected, request?.amount ?? null, game.variant ?? 'classic');
@@ -76,6 +80,7 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
   function choose(action: Action) {
     if (why) return;
     if (lesson) {
+      setChosenCard(null);
       const played = playSchoolLesson(lesson, game, action);
       if (!played) return;
       if (!('game' in played) || !played.game) {
@@ -119,18 +124,8 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
       school={{
         title: lesson?.title ?? schoolScenarios[puzzle].tableTitle,
         counterActor,
-        instruction: why ? 'Puzzle complete' : lesson?.instruction ?? schoolScenarios[puzzle].instruction,
-        result: !why && lesson ? (
-          // Lessons offer their plays as buttons: the table's own card chooser lives with the match.
-          <section className="prompt-panel glass-panel school-result" aria-label="Lesson choices">
-            {error ? <p role="alert">{error}</p> : null}
-            <div>
-              {legal.map((option) => (
-                <button key={JSON.stringify(option.action)} type="button" className="secondary-button" onClick={() => choose(option.action)}>{option.label}</button>
-              ))}
-            </div>
-          </section>
-        ) : why && (
+        instruction: why ? (succeeded ? 'Goal met' : 'Try a different move') : lesson?.instruction ?? schoolScenarios[puzzle].instruction,
+        result: error && lesson ? <p role="alert">{error}</p> : why && (
           <section className="prompt-panel glass-panel school-result" aria-label="Puzzle result">
             <p className="school-outcome">{succeeded ? '✓ Goal met' : '↺ Not this time'}</p>
             <p role="status">{why}</p>
@@ -144,20 +139,20 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
       game={game}
       prompt={prompt}
       isPaused={false}
-      forceInputBlocked={Boolean(why || lesson)}
+      forceInputBlocked={Boolean(why)}
       reducedMotion={reducedMotion}
       legalActions={legal}
-      contextualActions={legal}
+      contextualActions={prompt.kind === 'main' ? [] : legal}
       revealedPlayerId={schoolPlayer}
-      playableCardIds={new Set()}
-      selectedCardId={null}
+      playableCardIds={new Set(legal.flatMap(({action}) => 'cardId' in action && action.cardId ? [action.cardId] : []))}
+      selectedCardId={chosenCard}
       selectedPaymentCards={payment.cards}
       selectedPaymentTotal={payment.selectedTotal}
       totalPayableValue={payment.totalPayableValue}
       paymentCanSubmit={payment.canSubmit}
       pendingPayment={request}
       paymentError={error}
-      chooser={null}
+      chooser={chosenCard && variants.length ? {cardId: chosenCard, cardLabel: getCardDisplayName(chosenCard, game.variant), variants} : null}
       shouldShowShield={false}
       turnStatusText={prompt.text}
       isMandatoryPrompt
@@ -172,8 +167,16 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
       onOpenRules={onOpenRules}
       onToggleDebugActions={noAction}
       onRunAction={choose}
-      onCardClick={noAction}
-      onPropertySelectionClick={noAction}
+      onCardClick={card => {
+        if (!lesson) return;
+        const choices = legal.filter(({action}) => 'cardId' in action && action.cardId === card);
+        if (choices.length === 1) choose(choices[0].action);
+        else setChosenCard(card);
+      }}
+      onPropertySelectionClick={(_owner, _color, card) => {
+        const pick = legal.find(({action}) => action.type === 'sly_deal_pick' && action.cardId === card);
+        if (pick) choose(pick.action);
+      }}
       onPaymentCardToggle={(id) => setSelected((cards) => cards.includes(id) ? cards.filter((card) => card !== id) : [...cards, id])}
       onAutoSelectPayment={() => { if (request) setSelected(autoSelectPayment(game)); }}
       onClearPayment={() => setSelected([])}
@@ -182,7 +185,7 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
       }}
       onUndoLastPlay={noAction}
       onResetTurnPlays={noAction}
-      onCloseChooser={noAction}
+      onCloseChooser={() => setChosenCard(null)}
       onRevealTurn={noAction}
       onNavigateHome={onLeave}
     />
