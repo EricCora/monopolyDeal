@@ -10,6 +10,16 @@ public struct CounterCopy: Equatable, Sendable {
     }
 }
 
+public struct ActionPreview: Equatable, Sendable {
+    public var previewText: String
+    public var hideRiskBadge: Bool
+
+    public init(previewText: String, hideRiskBadge: Bool) {
+        self.previewText = previewText
+        self.hideRiskBadge = hideRiskBadge
+    }
+}
+
 /// What a response window says. Mirrors `src/ui/table/promptCopy.ts`. A target is chosen
 /// after the response, so a card or set is named only when a single pick is possible.
 public enum PromptCopy {
@@ -145,6 +155,117 @@ public enum PromptCopy {
     public static func canCancelPick(_ pending: PendingInteraction?, canUndo: Bool) -> Bool {
         guard case .rent = pending else { return false }
         return canUndo
+    }
+
+    /// Concrete preview text for targeted actions, suppressing the "Big play" badge when
+    /// a Debt Collector can collect nothing ($0 and no No Mercy debt chip).
+    public static func actionPreview(_ legal: LegalAction, game: GameState) -> ActionPreview? {
+        let action = legal.action
+        guard action.type == .play_action,
+              let cardId = action.cardId,
+              let targetId = action.targetPlayerId,
+              let target = Engine.player(game, targetId) else { return nil }
+        let variant = game.resolvedVariant
+        let kind = Catalog.card(cardId, variant).actionKind
+        switch kind {
+        case .debt_collector, .yoink:
+            let demand = kind == .yoink ? 10 : 5
+            let payable = Engine.totalPayableValue(target, variant)
+            let paid = min(demand, payable)
+            let chipFree = (target.debtChipsRemaining ?? 3) > 0 && (target.debts ?? []).count < 3
+            let debt = variant == .no_mercy && chipFree ? demand - paid : 0
+            let cards = payableCards(game, target)
+            if paid >= demand {
+                return ActionPreview(previewText: "Collects $\(demand) from \(target.name).", hideRiskBadge: false)
+            }
+            if debt > 0 {
+                return ActionPreview(
+                    previewText: paid == 0
+                        ? "Gives \(target.name) a $\(debt) debt chip."
+                        : "Collects $\(paid) and gives a $\(debt) debt chip.",
+                    hideRiskBadge: false
+                )
+            }
+            if paid > 0 {
+                return ActionPreview(
+                    previewText: "Collects up to $\(paid) of $\(demand) (all they have).",
+                    hideRiskBadge: false
+                )
+            }
+            if cards > 0 {
+                return ActionPreview(
+                    previewText: "Collects their $0 \(cards == 1 ? "card" : "cards") (worth $0).",
+                    hideRiskBadge: true
+                )
+            }
+            return ActionPreview(previewText: "They have nothing to pay with ($0).", hideRiskBadge: true)
+        case .sly_deal:
+            let movable = Engine.movablePropertyCards(target, variant).map { ($0.color, $0.cardId, false) as Held }
+            if movable.count == 1 {
+                return ActionPreview(previewText: "Steals \(target.name)'s \(oneCard(movable[0], variant)).", hideRiskBadge: false)
+            }
+            return ActionPreview(previewText: "Steals 1 of \(target.name)'s \(movable.count) eligible properties.", hideRiskBadge: false)
+        case .deal_breaker:
+            let complete = PropertyColor.allCases.flatMap { color -> [Held] in
+                Engine.propertySets(target, color, variant)
+                    .filter { Engine.isCompletePropertySet($0.entries, color, variant) }
+                    .map { (color, $0.entries.first?.cardId ?? "", false) as Held }
+            }
+            if complete.count == 1 {
+                return ActionPreview(previewText: "Steals \(target.name)'s complete \(complete[0].color.label) set.", hideRiskBadge: false)
+            }
+            return ActionPreview(previewText: "Steals 1 of \(target.name)'s complete sets (\(joined(byColor(complete)))).", hideRiskBadge: false)
+        case .forced_deal:
+            let theirs = movable(target, variant)
+            if theirs.isEmpty { return nil }
+            return ActionPreview(previewText: "Swaps 1 of yours for \(target.name)'s \(joined(byColor(theirs))).", hideRiskBadge: false)
+        default:
+            return nil
+        }
+    }
+
+    /// Public-only pass-the-device detail line. Never reads any player's private hand.
+    public static func handoffDetail(_ game: GameState, prompt: TurnPrompt) -> String {
+        let turn = game.turnCount
+        let variant = game.resolvedVariant
+        switch prompt.kind {
+        case .draw:
+            return "Turn \(turn): draw to start your turn."
+        case .main:
+            let remaining = max(0, Engine.ruleset(game).maxPlaysPerTurn - game.turn.playsUsed)
+            if remaining <= 0 { return "Turn \(turn): no plays left. End your turn." }
+            return "Turn \(turn): \(remaining) \(remaining == 1 ? "play" : "plays") left."
+        case .payment:
+            if case .payment(let request)? = game.pending {
+                let reason = request.reason.replacingOccurrences(of: "_", with: " ")
+                return "Turn \(turn): owe $\(request.amount) for \(reason)."
+            }
+            return "Turn \(turn): a payment is due."
+        case .response:
+            if case .counter(let request)? = game.pending {
+                let card = Catalog.card(request.actionCardId, variant).name
+                if !request.chain.isEmpty, prompt.playerId == request.sourcePlayerId {
+                    return "Turn \(turn): \(name(game, request.targetPlayerId)) blocked your \(card)."
+                }
+                return "Turn \(turn): \(name(game, request.sourcePlayerId)) played \(card)."
+            }
+            return "Turn \(turn): respond to an action."
+        case .selection:
+            if let headline = selectionHeadline(game.pending) {
+                return "Turn \(turn): \(headline)."
+            }
+            return "Turn \(turn): a choice is waiting."
+        case .discard:
+            let limit = Engine.ruleset(game).maxHandAtEndTurn
+            let count = Engine.player(game, prompt.playerId)?.hand.count ?? 0
+            let over = max(0, count - limit)
+            if over > 0 {
+                return "Turn \(turn): discard \(over) \(over == 1 ? "card" : "cards") to end your turn."
+            }
+            return "Turn \(turn): discard to end the turn."
+        case .debt:
+            return "Turn \(turn): repay a debt."
+        }
     }
 
     /// Cards that must go over even when together they are worth nothing, such as a Classic rainbow Wild.

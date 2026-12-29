@@ -20,7 +20,7 @@ struct GameSwitchBar: View {
             .background(Color(red: 0.06, green: 0.16, blue: 0.21), in: Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.25)))
             .shadow(radius: 6)
-            .padding(.top, 48)
+            .padding(.top, 4)
             .task(id: slot.id) {
                 try? await Task.sleep(for: .seconds(10))
                 if !Task.isCancelled { app.undoSwitch = nil }

@@ -46,10 +46,13 @@ struct LocalGameView: View {
             .allowsHitTesting(match.winningPlay == nil && !match.shouldShowShield && match.summary == nil)
             // The shield and the results own accessibility while they cover the table.
             .accessibilityHidden(true, isEnabled: match.winningPlay != nil || match.shouldShowShield || match.summary != nil)
-            // A tip takes its own strip, so the table moves down instead of being covered.
+            // A tip or switch notice takes its own strip, so the table moves down instead of being covered.
             .safeAreaInset(edge: .top, spacing: 4) {
-                if app.firstGameTips && match.winningPlay == nil && match.summary == nil && !match.shouldShowShield {
-                    FirstGameTipBanner(match: match)
+                VStack(spacing: 4) {
+                    if !match.isGameOver { GameSwitchBar() }
+                    if app.firstGameTips && match.winningPlay == nil && match.summary == nil && !match.shouldShowShield {
+                        FirstGameTipBanner(match: match)
+                    }
                 }
             }
             if match.shouldShowShield {
@@ -84,7 +87,6 @@ struct LocalGameView: View {
                 .zIndex(10)
             }
         }
-        .overlay(alignment: .top) { if !match.isGameOver { GameSwitchBar() } }
         .modifier(GameSwitchQuestion())
         .animation(.easeInOut(duration: 0.25), value: match.shouldShowShield)
         .animation(reduceMotion || app.preferences.reducedEffects ? nil : .easeInOut(duration: 0.2), value: match.winningPlay == nil && match.summary != nil)
@@ -147,16 +149,8 @@ struct PassDeviceShield: View {
     }
 
     private var detail: String {
-        let turn = match.game?.turnCount ?? 1
-        switch match.prompt?.kind {
-        case .draw: return "Turn \(turn): start by drawing."
-        case .payment: return "Turn \(turn): a payment is due."
-        case .response: return "Turn \(turn): respond to an action."
-        case .selection: return "Turn \(turn): a choice is waiting."
-        case .discard: return "Turn \(turn): discard to end the turn."
-        case .debt: return "Turn \(turn): a debt is due."
-        default: return "Turn \(turn)"
-        }
+        guard let game = match.game, let prompt = match.prompt else { return "Turn \(match.game?.turnCount ?? 1)" }
+        return PromptCopy.handoffDetail(game, prompt: prompt)
     }
 }
 

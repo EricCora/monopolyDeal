@@ -12,6 +12,8 @@ interface HandFanProps {
   onCardClick: (cardId: string, input?: CardInput) => void;
   /** A touch or click landed on a card that can't be played right now. */
   onBlockedCard?: (cardId: string) => void;
+  /** Inspect a card safely without playing it (context menu or "i" key). */
+  onInspectCard?: (cardId: string) => void;
   interactive: boolean;
   fitMode?: 'auto' | 'fan' | 'rail';
   gameVariant?: GameVariant;
@@ -57,6 +59,7 @@ export function HandFan({
   selectedCardId,
   onCardClick,
   onBlockedCard,
+  onInspectCard,
   interactive,
   fitMode = 'auto',
   gameVariant = 'classic',
@@ -118,6 +121,10 @@ export function HandFan({
     if (holdTimerRef.current != null) window.clearTimeout(holdTimerRef.current);
   }, []);
 
+  // A small upright screen cannot show all seven faces at a readable size.
+  // Let the browser own horizontal swipes. A stationary hold inspects without committing.
+  const scrollHand = Boolean(onInspectCard && !landscape && containerWidth > 0
+    && containerWidth < 600 && cards.length >= 4);
   const layout = useMemo(() => {
     const count = Math.max(cards.length, 1);
     // A short window, such as a phone on its side, still has to fit the board above the hand.
@@ -126,6 +133,10 @@ export function HandFan({
       ? (club ? Math.round(Math.min(156, window.innerHeight * .215, Math.max(59, ((containerWidth || 820) - 32) / count - 3))) : landscapeHandWidth(window.innerHeight))
       : Math.round(Math.min(containerWidth > 700 ? 170 : Math.min(118, (containerWidth || 400) * 0.27), heightLimit));
     const width = containerWidth || 400;
+    if (scrollHand) {
+      const centers = cards.map((_, i) => 6 + cardWidth / 2 + i * (cardWidth + 8));
+      return { width, cardWidth, centers, tight: true };
+    }
     // The outer cards tilt, so they need some margin to stay on screen.
     const available = width - cardWidth - (isFanned ? 12 : 34);
     const spacing = count > 1 ? Math.min(cardWidth * (isFanned || club ? 1.045 : 0.93), available / (count - 1)) : 0;
@@ -133,12 +144,12 @@ export function HandFan({
     const centers = cards.map((_, index) => (width - total) / 2 + index * spacing);
     const tight = fitMode === 'rail' || (fitMode === 'auto' && (count > 7 || spacing < cardWidth * 0.25));
     return { width, cardWidth, centers, tight };
-  }, [cards, containerWidth, fitMode, isFanned, landscape, club]);
+  }, [cards, containerWidth, fitMode, isFanned, landscape, club, scrollHand]);
   const { width, cardWidth, centers } = layout;
 
   const localPoint = (event: ReactPointerEvent) => {
     const rect = containerRef.current?.getBoundingClientRect();
-    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+    return { x: event.clientX - (rect?.left ?? 0) + (containerRef.current?.scrollLeft ?? 0), y: event.clientY - (rect?.top ?? 0) };
   };
 
   /** The topmost card under a pointer. Later cards overlap earlier ones. */
@@ -208,7 +219,7 @@ export function HandFan({
       holdTimerRef.current = window.setTimeout(() => {
         setIsFanned(true);
         setFocusedCard(nearestCard(x));
-      }, HOLD_DELAY_MS);
+      }, scrollHand ? 380 : HOLD_DELAY_MS);
     }
   };
 
@@ -228,6 +239,7 @@ export function HandFan({
     const dy = y - gesture.startY;
     if (Math.hypot(dx, dy) <= MOVE_TOLERANCE) return;
     clearHoldTimer();
+    if (scrollHand && Math.abs(dx) > Math.abs(dy)) return;
     if (gesture.card && interactive && playableCardIds.has(gesture.card)) {
       setHoveredCard(null);
       setDrag({ card: gesture.card, x: dx, y: dy });
@@ -246,11 +258,12 @@ export function HandFan({
     if (isFanned) {
       endGesture();
       const wasTap = performance.now() - startTime < TAP_WINDOW_MS && distance <= MOVE_TOLERANCE;
-      if (wasTap && card) activate(card, input);
+      if (scrollHand && card && distance <= MOVE_TOLERANCE) onInspectCard?.(card);
+      else if (wasTap && card) activate(card, input);
       suppressClickRef.current = true;
       return;
     }
-    const released = drag != null && dy < -DRAG_TO_PLAY;
+    const released = drag != null && dy < -DRAG_TO_PLAY && (!scrollHand || -dy > Math.abs(dx));
     endGesture();
     if (card && (released || distance <= MOVE_TOLERANCE)) activate(card, input);
     suppressClickRef.current = true;
@@ -269,7 +282,7 @@ export function HandFan({
   return (
     <div
       ref={containerRef}
-      className={`hand-fan ${layout.tight ? 'is-rail' : 'is-fan'} ${interactive ? 'is-interactive' : 'is-static'} ${isFanned ? 'is-held' : ''} ${drag ? 'is-dragging' : ''}`}
+      className={`hand-fan ${scrollHand ? 'is-scrollable' : ''} ${layout.tight ? 'is-rail' : 'is-fan'} ${interactive ? 'is-interactive' : 'is-static'} ${isFanned ? 'is-held' : ''} ${drag ? 'is-dragging' : ''}`}
       style={style}
       aria-label="Player hand"
       data-layout={layout.tight ? 'rail' : 'fan'}
@@ -286,9 +299,9 @@ export function HandFan({
         const isHovered = hoveredCard === cardId && !isFanned && !drag;
         const isDragging = drag?.card === cardId;
         const playable = playableCardIds.has(cardId);
-        const scale = isFocused ? FOCUS_SCALE : isHovered ? HOVER_SCALE : 1;
+        const scale = scrollHand ? 1 : isFocused ? FOCUS_SCALE : isHovered ? HOVER_SCALE : 1;
         let x = centers[index] ?? 0;
-        if (isFocused || (landscape && isHovered)) {
+        if (!scrollHand && (isFocused || (landscape && isHovered))) {
           // Keeps the enlarged card on screen at either end of the hand.
           const half = (cardWidth * scale) / 2 + 6;
           x = Math.min(Math.max(x, half), Math.max(half, width - half));
@@ -302,9 +315,9 @@ export function HandFan({
               : landscape
                 ? 7 * (offset / Math.max(3, midpoint)) ** 2
                 : offset * offset * 0.7;
-        const y = lift + (selected && !isFanned ? (club ? -10 : -24) : 0) + (isDragging ? drag.y : 0);
+        const y = scrollHand ? (isFocused || selected ? -7 : -2) : lift + (selected && !isFanned ? (club ? -10 : -24) : 0) + (isDragging ? drag.y : 0);
         const restingTilt = landscape ? offset / Math.max(3, midpoint) * Math.min(club ? 4 : 8, maxTilt * 3) : offset * maxTilt;
-        const tilt = isDragging || isFocused || isHovered ? 0 : restingTilt;
+        const tilt = scrollHand || isDragging || isFocused || isHovered ? 0 : restingTilt;
         const isInitial = initialCards.has(cardId);
         const arrives = opening || !isInitial;
         // The opening hand comes one card at a time. Later draws come together, slightly apart.
@@ -319,6 +332,20 @@ export function HandFan({
               transform: `translateX(${x - cardWidth / 2 + (isDragging ? drag.x : 0)}px) translateY(${y}px) rotate(${tilt}deg) scale(${scale})`,
               zIndex: isFocused ? 200 : isDragging || selected ? 100 : isHovered ? 150 : index + 1,
             }}
+            onContextMenu={onInspectCard ? (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              endGesture();
+              suppressClickRef.current = true;
+              onInspectCard(cardId);
+            } : undefined}
+            onKeyDown={onInspectCard ? (event) => {
+              if (event.key.toLowerCase() === 'i' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+                event.preventDefault();
+                event.stopPropagation();
+                onInspectCard(cardId);
+              }
+            } : undefined}
           >
             <div
               key={shake?.card === cardId ? shake.token : 0}

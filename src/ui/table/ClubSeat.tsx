@@ -74,12 +74,14 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
           const size = getSetSize(lane.color);
           const label = formatPropertyColor(lane.color);
           const dark = ['light_blue', 'utility', 'orange', 'yellow'].includes(lane.color);
-          const tail = lane.isComplete ? 'Complete' : `${count}/${size}`;
+          const needsMatch = !lane.isComplete && count >= size;
+          const tail = lane.isComplete ? 'Complete' : needsMatch ? 'needs a match (+1)' : `${count}/${size}`;
+          const badge = lane.isComplete ? '✓' : needsMatch ? '+1' : tail;
           return <button key={lane.id} type="button" onClick={() => onLane(lane)}
             className={`club-deed ${laneClass(lane.color)}`}
             style={{ '--suit': cssColor(lane.color), '--type': dark ? '#192d21' : 'white' } as CSSProperties}
             aria-label={`${player.name}, ${label} · ${tail}, rent $${rent}`}>
-            <span>{label}</span><b>${rent}<small>{lane.isComplete ? '✓' : tail}</small></b>
+            <span>{label}</span><b>${rent}<small>{badge}</small></b>
             {lane.entries.map(entry => <FlipMark key={entry.cardId} cardId={entry.cardId} />)}
           </button>;
         })}
@@ -92,16 +94,16 @@ export function ClubSeat({ player, me, goal, status, onOpen, onBank, onLane, lan
  * deeds row without ever making the hand, active player, or dock disappear. */
 export function ClubOpponent({ player, goal, active, selected, status, onOpen }:
   Pick<Props, 'player' | 'goal' | 'status' | 'onOpen'> & { active: boolean; selected: boolean }) {
-  const { complete, bank, lanes } = tableScoreboard(player, 'classic', goal, false);
-  return <button type="button" className="club-rival" data-flip-origin={player.id} aria-pressed={selected} onClick={onOpen}
+  const { complete, bank, lanes, nearWin } = tableScoreboard(player, 'classic', goal, false);
+  return <button type="button" className="club-rival" data-flip-origin={player.id} data-near-win={nearWin || undefined} aria-pressed={selected} onClick={onOpen}
     aria-current={active ? 'true' : undefined}
-    aria-label={`Inspect ${player.name}, ${complete} of ${goal} sets, bank $${bank}, ${cardCount(player.hand.length)}${status ? ', ' + status : ''}`}>
+    aria-label={`Inspect ${player.name}, ${complete} of ${goal} sets${nearWin ? ', one set from winning' : ''}, bank $${bank}, ${cardCount(player.hand.length)}${status ? ', ' + status : ''}`}>
     <span><strong>{active ? '▶ ' : ''}{player.name}</strong><b>${bank}</b></span>
-    <small>{status ?? `${complete}/${goal} sets · ${cardCount(player.hand.length)}`}</small>
+    <small>{status ?? `${complete}/${goal} sets · ${cardCount(player.hand.length)}`}{nearWin ? <em className="table-scoreboard-threat"> 1 away</em> : null}</small>
     <span className="club-suits">
       {lanes.length === 0 ? <em>No deeds</em> : null}
       {lanes.slice(0, lanes.length > 7 ? 6 : 7).map(lane => {
-        const progress = lane.complete ? '✓' : `${lane.count}/${lane.required}`;
+        const progress = lane.complete ? '✓' : lane.needsMatch ? '+1' : `${lane.count}/${lane.required}`;
         return <span key={lane.id} data-complete={lane.complete} title={`${lane.label} · ${progress}`}
           style={{ '--suit': cssColor(lane.color) } as CSSProperties}>{progress}</span>;
       })}

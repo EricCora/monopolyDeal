@@ -262,6 +262,14 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                         Text("Charge $\(payer.amount)").foregroundStyle(palette.caution)
                     } else {
                         Text("\(stats.complete)/\(goal) sets · \(Wording.cards(player.hand.count))")
+                        if stats.nearWin {
+                            Text("1 away")
+                                .font(.system(size: 10, weight: .black, design: .rounded))
+                                .foregroundStyle(palette.night)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(palette.accent, in: RoundedRectangle(cornerRadius: 4))
+                        }
                         if session.variant == .no_mercy { DebtBadge(player: player) }
                     }
                 }
@@ -271,7 +279,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     ForEach(stats.lanes.prefix(stats.lanes.count > 7 ? 6 : 7)) { lane in
                         VStack(spacing: 0) {
                             Rectangle().fill(lane.board.color.tint).frame(height: 7)
-                            Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
+                            Text(lane.board.isComplete ? "✓" : lane.needsMatching ? "+1" : "\(lane.count)/\(lane.required)")
                                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                                 .foregroundStyle(lane.board.isComplete ? palette.night : palette.text)
                                 .frame(maxWidth: .infinity, minHeight: 15)
@@ -378,7 +386,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                     Text("$\(rent)").font(.system(size: 17, weight: .heavy, design: .rounded))
                         .fixedSize().layoutPriority(1)
                     Spacer(minLength: 0)
-                    Text(lane.board.isComplete ? "✓" : "\(lane.count)/\(lane.required)")
+                    Text(lane.board.isComplete ? "✓" : lane.needsMatching ? "+1" : "\(lane.count)/\(lane.required)")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
                 }.padding(.horizontal, 4).frame(height: compact ? 27 : 28)
             }
@@ -580,6 +588,11 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 if risk {
                     Label(option.legal.riskLevel == .high ? "High impact" : "Big play", systemImage: "bolt.fill")
                         .font(compact ? .system(size: 10, weight: .bold) : .caption2.bold())
+                } else if option.hidesRiskBadge, let detail = option.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(compact ? .system(size: 10, weight: .semibold) : .caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
             }
             .font(.system(size: compact ? 14 : 16, weight: .heavy, design: .rounded))

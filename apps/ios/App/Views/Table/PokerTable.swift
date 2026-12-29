@@ -123,7 +123,7 @@ struct PokerTable: View {
             return kind == .property || kind == .wild
         }.count
         if lane.isComplete { return "\(count)/\(lane.color.setSize) ✓" }
-        let progress = "\(count)/\(lane.color.setSize)"
+        let progress = count >= lane.color.setSize ? "\(count)/\(lane.color.setSize) +1" : "\(count)/\(lane.color.setSize)"
         // Small cards can't show their rent, so the label carries it, unless even that won't fit.
         return small ? "\(progress) · $\(Engine.getRentAmount(owner, lane.color, session.variant))" : progress
     }
@@ -174,7 +174,8 @@ struct PokerTable: View {
                 }
             }
             .frame(width: area.width * frame.sx)
-            .padding(.vertical, 4)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: area.width * frame.sx, height: area.height * frame.sy)
@@ -477,6 +478,14 @@ private struct SeatPill: View {
                 .padding(.vertical, 1)
                 .background(Capsule().fill(bankValue == 0 ? Palette.danger.opacity(0.28) : Color.white.opacity(0.14)))
             SetCountBadge(count: Engine.countCompleteSets(player, variant), needed: needed)
+            if nearWin {
+                Text("1 away")
+                    .font(.caption2.weight(.black))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Palette.gold, in: RoundedRectangle(cornerRadius: 4))
+            }
             if variant == .no_mercy { DebtBadge(player: player) }
         }
         .font(.caption2.weight(.semibold))

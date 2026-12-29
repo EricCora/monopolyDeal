@@ -267,7 +267,7 @@ struct PanelHeader: View {
                 .foregroundStyle(.white)
             Text(subtitle)
                 .font(.footnote)
-                .foregroundStyle(SoftWhite(0.78))
+                .foregroundStyle(SoftWhite(0.88))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

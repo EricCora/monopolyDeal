@@ -128,7 +128,7 @@ export function PlayChooser({ cardId, cardLabel, options, title, note, docked = 
             const tiedRent = docked && option.charge && options.some(other =>
               other.id !== option.id && other.charge === option.charge);
             const showRisk = confirmRisky && option.requiresConfirmation && !option.hideRiskBadge && !tiedRent;
-            const detail = option.description || (showRisk && option.previewText) || option.effect;
+            const detail = option.description || option.previewText || option.effect;
             const riskTone = option.riskLevel === 'high' ? 'is-high' : 'is-medium';
             return (
               <button key={option.id} type="button" className={`play-option ${option.effect ? 'is-effect' : ''} ${showRisk ? `has-risk ${riskTone}` : ''}`} onClick={() => onChoose(option.id)}>

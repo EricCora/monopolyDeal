@@ -1,6 +1,6 @@
 import { formatPropertyColor, getCardDefinition, isEveryColorWild, type GameVariant, type PropertyColor } from '../../cards/catalog';
 import { attachedPropertyCards, cardMoneyValue, isCompletePropertySet, movablePropertyCards, PROPERTY_COLORS, propertySets, totalPayableValue } from '../../engine/core';
-import type { CounterRequest, GameEvent, GameState, PaymentRequest, PendingInteraction, PlayerState } from '../../engine/types';
+import type { CounterRequest, GameEvent, GameState, LegalAction, PaymentRequest, PendingInteraction, PlayerState, TurnPrompt } from '../../engine/types';
 
 // What a response window says. Mirrors PromptCopy.swift. A target is chosen after the
 // response, so a card or set is named only when a single pick is possible.
@@ -204,4 +204,111 @@ export function selectionHeadline(pending: PendingInteraction | null | undefined
 /** Only a rent target is picked before anything else can happen, so only that play can be taken back. */
 export function canCancelPick(pending: PendingInteraction | null | undefined, canUndo: boolean): boolean {
   return pending?.kind === 'rent' && canUndo;
+}
+
+export interface ActionPreview {
+  previewText: string;
+  hideRiskBadge: boolean;
+}
+
+/**
+ * Concrete preview text for targeted actions, suppressing the "Big play" badge when
+ * a Debt Collector can collect nothing ($0 and no No Mercy debt chip). Mirrors `PromptCopy.actionPreview`.
+ */
+export function actionPreview(game: GameState, legal: LegalAction): ActionPreview | null {
+  const { action } = legal;
+  if (action.type !== 'play_action' || !action.cardId || !action.targetPlayerId) return null;
+  const target = game.players.find((player) => player.id === action.targetPlayerId);
+  if (!target) return null;
+  const variant = game.variant ?? 'classic';
+  const kind = getCardDefinition(action.cardId, variant).actionKind;
+  if (kind === 'debt_collector' || kind === 'yoink') {
+    const demand = kind === 'yoink' ? 10 : 5;
+    const payable = totalPayableValue(target, variant);
+    const paid = Math.min(demand, payable);
+    const chipFree = (target.debtChipsRemaining ?? 3) > 0 && (target.debts ?? target.debtsOwed ?? []).length < 3;
+    const debt = variant === 'no_mercy' && chipFree ? demand - paid : 0;
+    const cards = payableCards(game, target);
+    if (paid >= demand) return { previewText: `Collects $${demand} from ${target.name}.`, hideRiskBadge: false };
+    if (debt > 0) {
+      return {
+        previewText: paid === 0
+          ? `Gives ${target.name} a $${debt} debt chip.`
+          : `Collects $${paid} and gives a $${debt} debt chip.`,
+        hideRiskBadge: false,
+      };
+    }
+    if (paid > 0) return { previewText: `Collects up to $${paid} of $${demand} (all they have).`, hideRiskBadge: false };
+    if (cards > 0) {
+      return {
+        previewText: `Collects their $0 ${cards === 1 ? 'card' : 'cards'} (worth $0).`,
+        hideRiskBadge: true,
+      };
+    }
+    return { previewText: 'They have nothing to pay with ($0).', hideRiskBadge: true };
+  }
+  if (kind === 'sly_deal') {
+    const movable = movablePropertyCards(target, variant);
+    if (movable.length === 1) return { previewText: `Steals ${target.name}'s ${oneCard(movable[0], variant)}.`, hideRiskBadge: false };
+    return { previewText: `Steals 1 of ${target.name}'s ${movable.length} eligible properties.`, hideRiskBadge: false };
+  }
+  if (kind === 'deal_breaker') {
+    const complete = PROPERTY_COLORS.flatMap((color) => propertySets(target, color, variant)
+      .filter((set) => isCompletePropertySet(set.entries, color, variant))
+      .map((set) => ({ color, cardId: set.entries[0].cardId })));
+    if (complete.length === 1) return { previewText: `Steals ${target.name}'s complete ${formatPropertyColor(complete[0].color)} set.`, hideRiskBadge: false };
+    return { previewText: `Steals 1 of ${target.name}'s complete sets (${joined(byColor(complete))}).`, hideRiskBadge: false };
+  }
+  if (kind === 'forced_deal') {
+    const theirs = movablePropertyCards(target, variant);
+    if (theirs.length === 0) return null;
+    return { previewText: `Swaps 1 of yours for ${target.name}'s ${joined(byColor(theirs))}.`, hideRiskBadge: false };
+  }
+  return null;
+}
+
+/** Public-only pass-the-device detail line. Never reads any player's private hand. Mirrors `PromptCopy.handoffDetail`. */
+export function handoffDetail(game: GameState, prompt: Pick<TurnPrompt, 'kind' | 'playerId'>): string {
+  const turn = game.turnCount;
+  const variant = game.variant ?? 'classic';
+  switch (prompt.kind) {
+    case 'draw':
+      return `Turn ${turn}: draw to start your turn.`;
+    case 'main': {
+      const remaining = Math.max(0, (game.ruleset?.maxPlaysPerTurn ?? 3) - game.turn.playsUsed);
+      if (remaining <= 0) return `Turn ${turn}: no plays left. End your turn.`;
+      return `Turn ${turn}: ${remaining} ${remaining === 1 ? 'play' : 'plays'} left.`;
+    }
+    case 'payment':
+      if (game.pending?.kind === 'payment') {
+        const reason = game.pending.payload.reason.replace(/_/g, ' ');
+        return `Turn ${turn}: owe $${game.pending.payload.amount} for ${reason}.`;
+      }
+      return `Turn ${turn}: a payment is due.`;
+    case 'response':
+      if (game.pending?.kind === 'counter') {
+        const request = game.pending.payload;
+        const card = getCardDefinition(request.actionCardId, variant).name;
+        if (request.chain.length > 0 && prompt.playerId === request.sourcePlayerId) {
+          return `Turn ${turn}: ${nameOf(game, request.targetPlayerId)} blocked your ${card}.`;
+        }
+        return `Turn ${turn}: ${nameOf(game, request.sourcePlayerId)} played ${card}.`;
+      }
+      return `Turn ${turn}: respond to an action.`;
+    case 'selection': {
+      const headline = selectionHeadline(game.pending);
+      return headline ? `Turn ${turn}: ${headline}.` : `Turn ${turn}: a choice is waiting.`;
+    }
+    case 'discard': {
+      const limit = game.ruleset?.maxHandAtEndTurn ?? 7;
+      const count = game.players.find((player) => player.id === prompt.playerId)?.hand.length ?? 0;
+      const over = Math.max(0, count - limit);
+      if (over > 0) return `Turn ${turn}: discard ${over} ${over === 1 ? 'card' : 'cards'} to end your turn.`;
+      return `Turn ${turn}: discard to end the turn.`;
+    }
+    case 'debt':
+      return `Turn ${turn}: repay a debt.`;
+    default:
+      return `Turn ${turn}`;
+  }
 }

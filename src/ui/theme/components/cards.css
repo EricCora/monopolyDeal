@@ -299,7 +299,7 @@ button.card-view:disabled {
   width: calc(var(--u) * 14);
   height: calc(var(--u) * 14);
   border-radius: 50%;
-  box-shadow: 0 0 0 calc(var(--u) * 1.5) #fff;
+  box-shadow: 0 0 0 calc(var(--u) * 1.5) #fff, 0 0 0 calc(var(--u) * 2.5) rgba(16, 34, 59, 0.65);
 }
 
 .card-wild-band {

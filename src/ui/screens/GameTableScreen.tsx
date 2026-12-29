@@ -49,7 +49,7 @@ import { pickNewReaction } from '../table/newReaction';
 import type { PostGameSummary } from '../../stats';
 import { formatClock } from '../table/boardModel';
 import { PromptPanel, type PanelChoice } from '../table/PromptPanel';
-import { canCancelPick, lossLine, selectionHeadline } from '../table/promptCopy';
+import { actionPreview, canCancelPick, handoffDetail, lossLine, selectionHeadline } from '../table/promptCopy';
 import { latestShown } from '../table/gameLog';
 import { useAutoAccept } from '../table/autoAccept';
 import { cardCount, sayAs, youName } from '../table/wording';
@@ -292,16 +292,6 @@ function promptSpotlightLabel(kind: TurnPrompt['kind']): string {
   if (kind === 'selection') return 'Choose a valid target on the table';
   if (kind === 'debt') return 'Repay outstanding debt before playing';
   return 'Discard down before passing the turn';
-}
-
-function shieldDetail(kind: TurnPrompt['kind'], turn: number): string {
-  if (kind === 'draw') return `Turn ${turn}: start by drawing.`;
-  if (kind === 'payment') return `Turn ${turn}: a payment is due.`;
-  if (kind === 'response') return `Turn ${turn}: respond to an action.`;
-  if (kind === 'selection') return `Turn ${turn}: a choice is waiting.`;
-  if (kind === 'discard') return `Turn ${turn}: discard to end the turn.`;
-  if (kind === 'debt') return `Turn ${turn}: a debt is due.`;
-  return `Turn ${turn}`;
 }
 
 function statusIcon(kind: TurnPrompt['kind'], yours: boolean) {
@@ -1267,7 +1257,8 @@ export function GameTableScreen({
     }).length;
     const setSize = getSetSize(lane.color);
     if (lane.isComplete) return `${count}/${setSize} ✓`;
-    return small ? `${count}/${setSize} · $${getRentAmount(owner, lane.color, variant)}` : `${count}/${setSize}`;
+    const progress = count >= setSize ? `${count}/${setSize} +1` : `${count}/${setSize}`;
+    return small ? `${progress} · $${getRentAmount(owner, lane.color, variant)}` : progress;
   };
 
   const renderCentrePiles = (pileWidth: number) => (
@@ -1358,6 +1349,7 @@ export function GameTableScreen({
               ) : null}
               <span className="sr-only">{`Bank ${bank} dollars`}</span>
               <SetCountBadge count={completeSets} needed={winCompleteSets} />
+              {nearWin ? <span className="table-scoreboard-threat">1 away</span> : null}
               {variant === 'no_mercy' ? <DebtBadge player={player} /> : null}
             </p>
             )}
@@ -1773,6 +1765,9 @@ export function GameTableScreen({
               {coachHint && isViewersPrompt ? (
                 <button type="button" className="secondary-button is-icon" aria-label="Coach hint" aria-expanded={coachOpen} onClick={() => setCoachOpen((open) => !open)}><Icon name="bulb" /></button>
               ) : null}
+              {!landscape && selectedCardId && !chooser ? (
+                <button type="button" className="secondary-button is-icon" aria-label="Inspect selected card" onClick={() => setInspectedCardId(selectedCardId)} disabled={inputBlocked}><Icon name="eye" /></button>
+              ) : null}
               {drawAction ? (
                 <button type="button" className="primary-button is-accent" aria-label={drawAction.label} onClick={() => onRunAction(drawAction.action, drawAction)} disabled={inputBlocked}>
                   <Icon name="draw" /> Draw
@@ -1819,6 +1814,7 @@ export function GameTableScreen({
                   onCardClick(cardId, input, club);
                 }}
                 onBlockedCard={explainBlockedCard}
+                onInspectCard={setInspectedCardId}
                 interactive={Boolean(isViewersPrompt && !inputBlocked)}
                 fitMode={isViewersPrompt && prompt.kind === 'draw' ? 'rail' : 'auto'}
                 gameVariant={variant}
@@ -2323,19 +2319,24 @@ export function GameTableScreen({
           cardId={chooser.cardId}
           docked={club && chooser.variants.length <= 3 && !chooserNote}
           cardLabel={chooser.cardLabel}
-          options={chooser.variants.map((option) => ({
-            ...option,
-            charge: viewer && option.action.type === 'play_action' && option.action.color
-              && ['rent', 'rent_wild'].includes(getCardDefinition(chooser.cardId, variant).actionKind ?? '')
-              ? (() => {
-                const rent = getRentAmount(viewer, option.action.color, variant);
-                const multiplier = Math.max(1, game.turn.doubleRentMultiplier || 1);
-                return doubleRentBreakdown(rent * multiplier, multiplier) ?? `Charge $${rent}`;
-              })() : undefined,
-            effect: option.action.type === 'play_action' || option.action.type === 'play_property'
-              ? cardSummary(getCardDefinition(chooser.cardId, variant))
-              : undefined,
-          }))}
+          options={chooser.variants.map((option) => {
+            const preview = actionPreview(game, option as unknown as LegalAction);
+            return {
+              ...option,
+              previewText: preview?.previewText ?? option.previewText,
+              hideRiskBadge: Boolean(option.hideRiskBadge || preview?.hideRiskBadge),
+              charge: viewer && option.action.type === 'play_action' && option.action.color
+                && ['rent', 'rent_wild'].includes(getCardDefinition(chooser.cardId, variant).actionKind ?? '')
+                ? (() => {
+                  const rent = getRentAmount(viewer, option.action.color, variant);
+                  const multiplier = Math.max(1, game.turn.doubleRentMultiplier || 1);
+                  return doubleRentBreakdown(rent * multiplier, multiplier) ?? `Charge $${rent}`;
+                })() : undefined,
+              effect: option.action.type === 'play_action' || option.action.type === 'play_property'
+                ? cardSummary(getCardDefinition(chooser.cardId, variant))
+                : undefined,
+            };
+          })}
           note={chooserNote}
           confirmRisky={confirmRiskyActions}
           gameVariant={variant}
@@ -2357,7 +2358,7 @@ export function GameTableScreen({
             </div>
             <p className="shield-kicker">Pass the device to</p>
             <h3>{shieldPlayerName}</h3>
-            <p className="shield-detail">{shieldDetail(prompt.kind, game.turnCount)}</p>
+            <p className="shield-detail">{handoffDetail(game, prompt)}</p>
             <div className="sr-only" aria-label="Next turn overview">
               <p>Next up: {shieldPlayerName}</p>
               <p>Opening step: {promptKindLabel(prompt.kind)}</p>

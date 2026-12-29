@@ -371,7 +371,9 @@ struct SetLane: View {
 
             Text(laneStatus)
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(lane.isComplete ? Palette.gold : .white.opacity(0.7))
+                .foregroundStyle(lane.isComplete ? Palette.gold : .white.opacity(0.88))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(lane.color.label) set, \(lane.isComplete ? "complete" : "incomplete")")
@@ -441,7 +443,7 @@ struct BankStack: View {
                     .overlay {
                         if cards.isEmpty {
                             Image(systemName: "banknote")
-                                .foregroundStyle(SoftWhite(0.4))
+                                .foregroundStyle(SoftWhite(0.65))
                         }
                     }
                 ForEach(Array(visibleCards.enumerated()), id: \.element) { index, cardId in
@@ -479,7 +481,7 @@ struct SetCountBadge: View {
             ForEach(0..<max(needed, 1), id: \.self) { index in
                 Image(systemName: index < count ? "star.fill" : "star")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(index < count ? Palette.gold : .white.opacity(0.4))
+                    .foregroundStyle(index < count ? Palette.gold : .white.opacity(0.62))
             }
         }
         .accessibilityElement(children: .ignore)
@@ -495,7 +497,7 @@ struct DebtBadge: View {
         let owed = player.debts?.count ?? 0
         Label("\(owed)", systemImage: "creditcard.fill")
             .font(.caption2.weight(.heavy))
-            .foregroundStyle(owed > 0 ? Palette.danger : .white.opacity(0.55))
+            .foregroundStyle(owed > 0 ? Palette.danger : SoftWhite(0.82))
             .accessibilityLabel("\(owed) debts owed")
     }
 }
@@ -548,8 +550,17 @@ struct OpponentSummary: View {
                     }
                     Spacer(minLength: 0)
                     if !compact && scoreboard == nil {
-                        SetCountBadge(count: Engine.countCompleteSets(player, variant), needed: needed)
+                        let complete = Engine.countCompleteSets(player, variant)
+                        SetCountBadge(count: complete, needed: needed)
                             .accessibilityHidden(true)
+                        if needed > 1 && complete == needed - 1 {
+                            Text("1 away")
+                                .font(.caption2.weight(.black))
+                                .foregroundStyle(Palette.ink)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Palette.gold, in: RoundedRectangle(cornerRadius: 4))
+                        }
                     }
                 }
                 if rentChoice != nil {

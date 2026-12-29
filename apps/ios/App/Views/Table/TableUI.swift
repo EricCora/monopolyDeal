@@ -113,7 +113,14 @@ struct TableActions {
             let action = legal.action
             if action.type == .play_property, action.attachedToCardId != nil,
                !shackSets.insert("\(action.color?.rawValue ?? "")|\(action.setId ?? "")").inserted { return nil }
-            return CardOption(id: index, label: describe(legal), detail: legal.previewText, legal: legal)
+            let preview = session.game.flatMap { PromptCopy.actionPreview(legal, game: $0) }
+            return CardOption(
+                id: index,
+                label: describe(legal),
+                detail: preview?.previewText ?? legal.previewText,
+                legal: legal,
+                hidesRiskBadge: preview?.hideRiskBadge ?? false
+            )
         }
         return orderingRent(options)
     }
@@ -267,8 +274,14 @@ struct TableActions {
     /// Runs an action, asking first if it's risky and the player wants to be asked.
     func run(_ legal: LegalAction) {
         if legal.requiresConfirmation == true && confirmRisky {
+            let preview = session.game.flatMap { PromptCopy.actionPreview(legal, game: $0) }
             ui.chooser = nil
-            ui.confirmation = RiskyConfirmation(action: legal.action, label: legal.label, risk: legal.riskLevel ?? .medium, preview: legal.previewText ?? "This play can't be undone once it resolves.")
+            ui.confirmation = RiskyConfirmation(
+                action: legal.action,
+                label: legal.label,
+                risk: legal.riskLevel ?? .medium,
+                preview: preview?.previewText ?? legal.previewText ?? "This play can't be undone once it resolves."
+            )
             return
         }
         perform(legal.action)

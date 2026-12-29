@@ -8,13 +8,14 @@
 .switch-bar {
   position: fixed;
   z-index: 1100;
-  top: max(env(safe-area-inset-top), 48px);
+  top: max(env(safe-area-inset-top), 4px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
+  max-width: calc(100vw - max(env(safe-area-inset-left), 12px) - max(env(safe-area-inset-right), 12px));
   white-space: nowrap;
-  padding: 1px 3px 1px 16px;
+  padding: 0 2px 0 12px;
   font-size: 14px;
 }
 .switch-question { margin: auto; max-width: min(90vw, 420px); padding: 22px; }
@@ -28,3 +29,6 @@
   border: 0;
 }
 .switch-question button:last-child:not(:first-of-type) { color: #ffb4a9; }
+
+.switch-bar { gap: 8px; padding-inline-end: 6px; }
+.switch-bar button { box-shadow: none; backdrop-filter: none; }
