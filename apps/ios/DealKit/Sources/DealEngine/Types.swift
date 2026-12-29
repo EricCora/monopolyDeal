@@ -217,6 +217,18 @@ public struct GameEventDetails: Codable, Hashable, Sendable {
     public var playerId: PlayerId?
     public var count: Int?
     public var reason: String?
+
+    public init(kind: String, sourcePlayerId: PlayerId? = nil, targetPlayerId: PlayerId? = nil, cardIds: [String]? = nil,
+                mode: String? = nil, playerId: PlayerId? = nil, count: Int? = nil, reason: String? = nil) {
+        self.kind = kind
+        self.sourcePlayerId = sourcePlayerId
+        self.targetPlayerId = targetPlayerId
+        self.cardIds = cardIds
+        self.mode = mode
+        self.playerId = playerId
+        self.count = count
+        self.reason = reason
+    }
 }
 
 public struct GameEvent: Codable, Hashable, Sendable {
@@ -229,6 +241,19 @@ public struct GameEvent: Codable, Hashable, Sendable {
     /// Which assets those were, so the log can name the properties. Added by the app, not the rules.
     public var paymentCardIds: [String]? = nil
     public var rentCharge: RentCharge? = nil
+
+    public init(timestamp: Double, type: String, message: String, details: GameEventDetails? = nil,
+                automatedForPlayerId: PlayerId? = nil, paymentAssetCount: Int? = nil, paymentCardIds: [String]? = nil,
+                rentCharge: RentCharge? = nil) {
+        self.timestamp = timestamp
+        self.type = type
+        self.message = message
+        self.details = details
+        self.automatedForPlayerId = automatedForPlayerId
+        self.paymentAssetCount = paymentAssetCount
+        self.paymentCardIds = paymentCardIds
+        self.rentCharge = rentCharge
+    }
 }
 
 /// Presentation snapshot of the charge before any payer settles it. The payment result
