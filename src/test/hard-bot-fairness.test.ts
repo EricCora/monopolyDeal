@@ -80,4 +80,24 @@ describe('the hard bot does not waste its turn', () => {
     state.turn.playsUsed = 2;
     expect(decide(state).action).toMatchObject({ type: 'play_property', cardId: 'red_1#1' });
   });
+
+  // Hands Hard really passed with in practice games. The search seed is what varies.
+  it.each([
+    ['an opening hand of properties', ['house#1', 'wild_pink_orange#2', 'double_rent#2', 'yellow_1#1', 'wild_all#1', 'utility_1#1', 'hotel#2'], {}],
+    ['Pass Go and properties', ['utility_1#1', 'rent_pink_orange#2', 'wild_pink_orange#2', 'pass_go#3', 'pass_go#7', 'double_rent#2'],
+      { light_blue: ['light_blue_1#1'], railroad: ['railroad_1#1', 'railroad_1#2'] }],
+    ['a House for its complete set', ['house#3', 'pass_go#5', 'pass_go#1', 'hotel#1', 'deal_breaker#2', 'debt_collector#1', 'rent_railroad_utility#1'],
+      { brown: ['brown_1#1'], pink: ['pink_1#1'], red: ['red_1#1', 'red_1#2', 'red_1#3'], utility: ['utility_1#1'] }],
+  ] as [string, string[], Partial<Record<PropertyColor, string[]>>][])('does not end its turn early holding %s', (_name, hand, board) => {
+    const state = table(1, hand, board);
+    const legal = getLegalActions(state, 'p1');
+    for (let seed = 4; seed <= 9; seed += 1) {
+      expect(chooseMonteCarloAction(state, 'p1', legal, { ...options, seed })?.action.type, `search seed ${seed}`).not.toBe('pass_turn');
+    }
+  }, 20_000);
+
+  it('may still end a turn early to hold cards that are worth more later', () => {
+    const state = table(1, ['deal_breaker#1', 'just_say_no#1']);
+    expect(decide(state).action.type).toBe('pass_turn');
+  });
 });

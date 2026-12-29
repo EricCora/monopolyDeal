@@ -73,4 +73,25 @@ final class HardBotFairnessTests: XCTestCase {
             XCTAssertEqual(try decide(state).action.cardId, "red_1#1", "seed \(seed)")
         }
     }
+
+    /// Hands Hard really passed with in practice games. The search seed is what varies.
+    func testDoesNotEndItsTurnEarlyHoldingSomethingUseful() throws {
+        let hands: [([String], [String])] = [
+            (["house#1", "wild_pink_orange#2", "double_rent#2", "yellow_1#1", "wild_all#1", "utility_1#1", "hotel#2"], []),
+            (["utility_1#1", "rent_pink_orange#2", "wild_pink_orange#2", "pass_go#3", "pass_go#7", "double_rent#2"], []),
+            (["house#3", "pass_go#5", "pass_go#1", "hotel#1", "deal_breaker#2", "debt_collector#1", "rent_railroad_utility#1"], ["red_1#1", "red_1#2", "red_1#3"]),
+        ]
+        for (hand, reds) in hands {
+            let state = table(1, hand, reds: reds)
+            let legal = Engine.getLegalActions(state, "p1")
+            for seed in 4...9 {
+                let choice = try XCTUnwrap(MonteCarlo.choose(state, actorId: "p1", legalActions: legal, simulations: 18, depth: 11, seed: seed))
+                XCTAssertNotEqual(choice.action.type, .pass_turn, "\(hand[0]), search seed \(seed)")
+            }
+        }
+    }
+
+    func testMayStillEndATurnEarlyToHoldStrongCards() throws {
+        XCTAssertEqual(try decide(table(1, ["deal_breaker#1", "just_say_no#1"])).action.type, .pass_turn)
+    }
 }
