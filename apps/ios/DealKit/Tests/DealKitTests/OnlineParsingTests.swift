@@ -27,6 +27,11 @@ final class RoomInviteTests: XCTestCase {
         XCTAssertNil(code("monopolydeal://join/ABCDEFGHI"))
     }
 
+    func testInviteIdentifiesHowFriendsWillPlay() {
+        XCTAssertTrue(RoomInvite.text(roomCode: "ABCDE").contains("live"))
+        XCTAssertTrue(RoomInvite.text(roomCode: "TURN42").contains("turn-by-turn"))
+    }
+
     func testAnInviteOffersBothWaysIn() throws {
         let text = RoomInvite.text(roomCode: "ABCDE")
         XCTAssertTrue(text.contains("https://monopoly-deal-smoky.vercel.app/join/ABCDE"), text)

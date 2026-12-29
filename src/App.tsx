@@ -86,6 +86,7 @@ import { personalize } from './ui/table/wording';
 import type { ActionVariantView } from './ui/components/PlayChooser';
 import { GameShell } from './ui/layout/GameShell';
 import { ActionConfirmDialog } from './ui/components/ActionConfirmDialog';
+import { RoomReturnNotice } from './ui/components/RoomReturnNotice';
 import { MultiplayerChatDock } from './ui/components/MultiplayerChatDock';
 import { RulesDrawer } from './ui/components/RulesDrawer';
 import { FirstGameOffer, FirstGameTips } from './walkthrough/FirstGameViews';
@@ -533,6 +534,7 @@ function App() {
     exitRoom: exitMultiplayerRoom,
     leaveRoom: leaveMultiplayerRoom,
     refreshRoom: refreshMultiplayerRoom,
+    reconnectSession: retryMultiplayerSeat,
     resumeStoredRoom: resumeStoredMultiplayerRoom,
     forgetStoredRoom: forgetStoredMultiplayerRoom,
     setError: setMultiplayerError,
@@ -2951,7 +2953,7 @@ function App() {
           onCopyInviteLink={() => {
             recordGrowthMetric('multiplayer_invite_copied');
           }}
-          onRefresh={refreshMultiplayerRoom}
+          onRefresh={multiplayerConnectionUiState === 'resume_failed' ? retryMultiplayerSeat : refreshMultiplayerRoom}
           onLeaveRoom={leaveMultiplayerRoom}
           onResumeStoredRoom={() => {
             void resumeStoredMultiplayerRoom();
@@ -3120,6 +3122,13 @@ function App() {
           onCancel={() => setRiskyActionConfirmation(null)}
         />
       ) : null}
+
+      {screen === 'multiplayer' && multiplayerRoomView?.gameState && multiplayerRoomView.role !== 'spectator' && (
+        <RoomReturnNotice
+          key={`${multiplayerRoomView.roomCode}.${multiplayerRoomView.yourPlayerId}.${multiplayerRoomView.gameState.createdAt}`}
+          room={multiplayerRoomView}
+        />
+      )}
 
       {screen === 'multiplayer' && multiplayerRoomView && multiplayerSession && multiplayerRoomView.role !== 'spectator' ? (
         <MultiplayerChatDock

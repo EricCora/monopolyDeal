@@ -45,7 +45,7 @@ export function PlayWithFriendsEntry({
       <div className="friends-entry-grid">
         <section className="multiplayer-entry-card" aria-label="Join a friend's game">
           <h3>Join a game</h3>
-          <p>Enter the room code for a live or turn-by-turn game. You can also open the invite link from your friend.</p>
+          <p>Paste an invite link or enter a room code. Live games use 5 characters and turn-by-turn games use 6.</p>
           <form className="friends-join" onSubmit={(event) => {
             event.preventDefault();
             if (canSubmit) onJoinRoom();

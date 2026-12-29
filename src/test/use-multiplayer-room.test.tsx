@@ -618,6 +618,25 @@ describe('useMultiplayerRoom reconnect + sync behavior', () => {
     expect(result.current.joinCode).toBe('');
   });
 
+  it('replaces another invite with the confirmed room when resuming a saved seat', async () => {
+    window.history.pushState({}, '', '/join/OTHER');
+    localStorage.setItem('monopolyDeal.multiplayerSession.v1', JSON.stringify({
+      version: 1, ...makeSessionResponse(), playerName: 'Ann',
+    }));
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    expect(window.location.pathname).toBe('/join/OTHER');
+    await act(async () => { await result.current.resumeStoredRoom(); });
+    expect(result.current.roomView?.roomCode).toBe('ABCDE');
+    expect(window.location.pathname).toBe('/join/ABCDE');
+    sessionStorage.clear();
+  });
+
+  it('accepts a pasted invite instead of joining a room named after its URL scheme', () => {
+    const { result } = renderHook(() => useMultiplayerRoom({ enabled: true, pushEnabled: false }));
+    act(() => result.current.setJoinCode('https://example.com/join/turn42?from=friend'));
+    expect(result.current.joinCode).toBe('TURN42');
+  });
+
   it('reconnects when this tab refreshes on the join link of its own room', async () => {
     vi.useFakeTimers();
     window.history.pushState({}, '', '/join/ABCDE');

@@ -683,6 +683,7 @@ final class AppModel {
             }
             dailyChallenge = store.dailyChallenge()
         case .background:
+            onlineMatch?.prepareForReturn()
             onlineMatch?.connection.enteredBackground()
             localMatch?.saveNow()
             // The phone stops listening in the background anyway. The others wait, and rejoin when it's back.

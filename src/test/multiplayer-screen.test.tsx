@@ -162,6 +162,39 @@ function makeLobbyViewWithTurnState() {
 }
 
 describe('MultiplayerScreen', () => {
+  it('brings the failed join into focus so it is visible on a short screen', () => {
+    const { rerender } = render(<MultiplayerScreen {...makeProps({ loading: true })} />);
+    rerender(<MultiplayerScreen {...makeProps({ error: 'Room not found' })} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Room not found');
+    expect(screen.getByRole('alert')).toHaveFocus();
+  });
+
+  it('identifies a saved turn-by-turn seat without live room instructions', () => {
+    render(<MultiplayerScreen {...makeProps({ recoveryEntry: {
+      ...makeSession(), roomCode: 'TURN42', recoveryState: 'resumable', lastSeenAt: Date.now(),
+    } })} />);
+    const recovery = screen.getByLabelText('Resume your room');
+    expect(recovery).toHaveTextContent(/turn-by-turn/i);
+    expect(recovery).not.toHaveTextContent(/live room|reconnect window/i);
+  });
+
+  it('shows one connection label and distinguishes the ready count from a player badge', () => {
+    const lobby = makeLobbyView();
+    render(<MultiplayerScreen {...makeProps({
+      session: makeSession(), connectionState: 'connected',
+      roomView: { ...lobby, players: [{ ...lobby.players[0], ready: true }] },
+    })} />);
+    expect(within(screen.getByLabelText('Room connection status')).getAllByText('Connected')).toHaveLength(1);
+    expect(screen.getAllByText('Ready')).toHaveLength(1);
+  });
+
+  it('allows the suggested refresh after a failed resume', () => {
+    render(<MultiplayerScreen {...makeProps({
+      session: makeSession(), connectionState: 'disconnected', connectionUiState: 'resume_failed',
+    })} />);
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  });
+
   it('treats Turn-by-turn updates and multi-day seats as expected behavior', () => {
     const deadline = Date.now() + 60 * 86_400_000;
     render(<MultiplayerScreen {...makeProps({
