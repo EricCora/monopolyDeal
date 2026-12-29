@@ -25,8 +25,13 @@ final class PortraitHandUITests: XCTestCase {
         let last = cards["hand.6"].firstMatch
         let shown = expectation(for: NSPredicate { _, _ in last.frame.maxX <= window.maxX + 1 }, evaluatedWith: nil)
         wait(for: [shown], timeout: 5)
-        for index in 1...6 {
-            XCTAssertGreaterThanOrEqual(cards["hand.\(index)"].firstMatch.frame.minX, cards["hand.\(index - 1)"].firstMatch.frame.maxX - 1)
+        // Some faces have art that widens the reported frame, so measure between card centers
+        // and take the narrowest frame as the real card width.
+        let frames = (0...6).map { cards["hand.\($0)"].firstMatch.frame }
+        let cardWidth = frames.map(\.width).min() ?? 0
+        XCTAssertGreaterThan(cardWidth, 80)
+        for (left, right) in zip(frames, frames.dropFirst()) {
+            XCTAssertGreaterThan(right.midX - left.midX, cardWidth, "Cards overlap: \(left) and \(right)")
         }
 
         let first = cards["hand.0"].firstMatch
