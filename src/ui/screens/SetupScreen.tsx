@@ -69,7 +69,7 @@ function seatingNote(seats: PlayerController[]): string {
   const note = people === 0 ? 'Bots only: you watch them play.'
     : people === 1 ? 'One person against bots.'
       : `Pass & Play: ${people} people share this device and pass it on each turn.`;
-  return people < seats.length ? `${note} Easy bots suit learning; Hard bots play a stronger game.` : note;
+  return people < seats.length ? `${note} Easy bots suit learning; Hard bots think ahead before each play.` : note;
 }
 
 interface RuleStepperProps {

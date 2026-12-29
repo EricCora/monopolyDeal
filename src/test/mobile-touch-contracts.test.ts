@@ -36,7 +36,14 @@ describe('mobile/touch layout contracts', () => {
 
   it('leaves touches on the hand to its gestures, so holding and sliding never scrolls the page', () => {
     expect(tableCss).toMatch(/\.hand-fan\s*{[\s\S]*touch-action:\s*none;/);
-    expect(`${tableCss}${cardsCss}`).not.toMatch(/\.hand-fan[^{]*{[^}]*overflow-x:\s*auto/);
+    const css = `${tableCss}${cardsCss}`;
+    expect(css).not.toMatch(/\.hand-fan(?!\.is-scrollable)[^{]*{[^}]*overflow-x:\s*auto/);
+    // The upright phone hand scrolls sideways inside itself, and never passes that on to the page.
+    const scrollable = css.match(/\.hand-fan\.is-scrollable\s*{([^}]*)}/)?.[1] ?? '';
+    expect(scrollable).toMatch(/overflow-x:\s*auto/);
+    expect(scrollable).toMatch(/overflow-y:\s*hidden/);
+    expect(scrollable).toMatch(/overscroll-behavior-x:\s*contain/);
+    expect(scrollable).toMatch(/touch-action:\s*pan-x;/);
   });
 
   it('places the play chooser above hand cards and makes its choices scrollable', () => {

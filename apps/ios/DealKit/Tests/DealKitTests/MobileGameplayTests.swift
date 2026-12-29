@@ -42,17 +42,17 @@ final class MobileGameplayTests: XCTestCase {
         var game = makeGame()
         game.turn.playsUsed = 1
         game.turnCount = 3
-        XCTAssertTrue(PromptCopy.handoffDetail(game, prompt: TurnPrompt(kind: .main, playerId: "p1", text: "")).lowercased().contains("2 plays left"))
+        XCTAssertTrue(PromptCopy.handoffDetail(game, prompt: TurnPrompt(playerId: "p1", text: "", kind: .main)).lowercased().contains("2 plays left"))
 
         var play = Action(.play_action, playerId: "p1")
         play.cardId = "debt_collector#1"
         play.targetPlayerId = "p2"
         let afterPlay = Engine.applyAction(game, play).state
-        XCTAssertTrue(PromptCopy.handoffDetail(afterPlay, prompt: TurnPrompt(kind: .response, playerId: "p2", text: "")).contains("Debt Collector"))
+        XCTAssertTrue(PromptCopy.handoffDetail(afterPlay, prompt: TurnPrompt(playerId: "p2", text: "", kind: .response)).contains("Debt Collector"))
 
         var accept = Action(.counter_response, playerId: "p2")
         accept.useJustSayNo = false
         let accepted = Engine.applyAction(afterPlay, accept).state
-        XCTAssertTrue(PromptCopy.handoffDetail(accepted, prompt: TurnPrompt(kind: .payment, playerId: "p2", text: "")).contains("$5"))
+        XCTAssertTrue(PromptCopy.handoffDetail(accepted, prompt: TurnPrompt(playerId: "p2", text: "", kind: .payment)).contains("$5"))
     }
 }

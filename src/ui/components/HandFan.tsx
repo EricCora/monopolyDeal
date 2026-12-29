@@ -210,7 +210,7 @@ export function HandFan({
       card: cardAt(x),
       startX: x,
       startY: y,
-      startTime: performance.now(),
+      startTime: event.timeStamp,
       isTouch,
     };
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -257,7 +257,7 @@ export function HandFan({
     const { card, startTime } = gesture;
     if (isFanned) {
       endGesture();
-      const wasTap = performance.now() - startTime < TAP_WINDOW_MS && distance <= MOVE_TOLERANCE;
+      const wasTap = event.timeStamp - startTime < TAP_WINDOW_MS && distance <= MOVE_TOLERANCE;
       if (scrollHand && card && distance <= MOVE_TOLERANCE) onInspectCard?.(card);
       else if (wasTap && card) activate(card, input);
       suppressClickRef.current = true;

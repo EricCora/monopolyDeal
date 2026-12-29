@@ -569,7 +569,7 @@ struct SetupView: View {
         case 1: "One person against bots."
         default: "Pass & Play: \(people) people share this device and pass it on each turn."
         }
-        if people < seats.count { note += " Easy bots suit learning; Hard bots play a stronger game." }
+        if people < seats.count { note += " Easy bots suit learning; Hard bots think ahead before each play." }
         return note
     }
 
