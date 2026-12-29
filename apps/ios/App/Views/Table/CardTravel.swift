@@ -14,7 +14,7 @@ import SwiftUI
         var end: String
     }
 
-    static let space = "cardTravel"
+    nonisolated static let space = "cardTravel"
 
     var flights: [Flight] = []
     /// Where each card and pile was last laid out. A card that has left keeps its spot.
@@ -116,6 +116,7 @@ private struct TravellingCard: View {
     @State private var from: CGRect?
     @State private var to: CGRect?
     @State private var arrived = false
+    @State private var lifted = false
 
     private var still: Bool { reduceMotion || app.preferences.reducedEffects }
     private static let baseWidth: CGFloat = 80
@@ -135,7 +136,10 @@ private struct TravellingCard: View {
                     card(at: from, flight.move.from).opacity(arrived ? 0 : 1)
                     card(at: to, flight.move.to).opacity(arrived ? 1 : 0)
                 } else {
+                    let distance = hypot(to.midX - from.midX, to.midY - from.midY)
+                    let lift = min(16, distance * 0.06, max(0, min(from.midY, to.midY) - 36))
                     card(at: arrived ? to : from, arrived ? flight.move.to : flight.move.from)
+                        .offset(y: lifted ? -lift : 0)
                 }
             }
         }
@@ -145,10 +149,15 @@ private struct TravellingCard: View {
             from = start
             try? await Task.sleep(for: .milliseconds(20))
             let end = travel.frames[flight.end]
-            guard let start, let end else { return travel.finish(flight.id) }
+            guard start != nil, let end else { return travel.finish(flight.id) }
             to = end
             let seconds = still ? CardTravelPlan.crossFade : travel.seconds
             let delay = still ? 0 : flight.move.delay
+            if !still {
+                withAnimation(.easeInOut(duration: seconds / 2).repeatCount(2, autoreverses: true).delay(delay)) {
+                    lifted = true
+                }
+            }
             withAnimation(.easeInOut(duration: seconds).delay(delay)) { arrived = true }
             try? await Task.sleep(for: .seconds(seconds + delay))
             travel.finish(flight.id)

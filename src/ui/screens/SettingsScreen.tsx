@@ -12,6 +12,7 @@ type DevSeedStatus = 'seeded' | 'already-populated' | 'reseeded' | null;
 
 interface SettingsScreenProps {
   uiPreferences: UiPreferencesV1;
+  onPreviewCue?: (cue: 'pay' | 'block') => void;
   inMatch?: boolean;
   devSeedStatus: DevSeedStatus;
   onToggleReducedEffects: (enabled: boolean) => void;
@@ -42,6 +43,7 @@ function devStatusMessage(status: DevSeedStatus): string | null {
 
 export function SettingsScreen({
   uiPreferences,
+  onPreviewCue,
   inMatch = false,
   devSeedStatus,
   onToggleReducedEffects,
@@ -197,6 +199,10 @@ export function SettingsScreen({
         <div className="settings-grid">
           {renderToggle('Sound Effects', uiPreferences.soundEnabled, onToggleSound)}
           {renderToggle('Haptic Feedback (supported devices)', uiPreferences.hapticsEnabled, onToggleHaptics)}
+          {onPreviewCue && (uiPreferences.soundEnabled || uiPreferences.hapticsEnabled) && <>
+            <button type="button" className="secondary-button" onClick={() => onPreviewCue('pay')}>Try payment</button>
+            <button type="button" className="secondary-button" onClick={() => onPreviewCue('block')}>Try block</button>
+          </>}
         </div>
       </section>
 

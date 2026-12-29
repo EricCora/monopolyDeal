@@ -934,6 +934,15 @@ struct SettingsView: View {
         Section("Feedback") {
             Toggle("Sound", isOn: $app.preferences.soundEnabled)
             Toggle("Haptics", isOn: $app.preferences.hapticsEnabled)
+            if app.preferences.soundEnabled || app.preferences.hapticsEnabled {
+                HStack {
+                    Button("Try payment") { app.feedback(.pay) }
+                    Spacer()
+                    Button("Try block") { app.feedback(.block) }
+                }
+                .buttonStyle(.borderless)
+                .frame(minHeight: 44)
+            }
         }
     }
 

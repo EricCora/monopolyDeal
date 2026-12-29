@@ -138,8 +138,11 @@ export class CardFlights extends Component<CardFlightsProps> {
     layer.appendChild(copy);
     // A marked deed or bank stays visible under the card landing on it.
     if (!marker) element.style.visibility = 'hidden';
+    const dx = from.x - to.x, dy = from.y - to.y;
+    const lift = Math.min(16, Math.hypot(dx, dy) * 0.06, Math.max(0, Math.min(from.y, to.y) - 36));
     const frames = this.props.crossFade ? [{ opacity: 0 }, { opacity: 1 }] : [
       { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / width})`, boxShadow: '0 18px 30px rgba(0,0,0,0.5)' },
+      { transform: `translate(${dx / 2}px, ${dy / 2 - lift}px) scale(${(from.width / width + 1) / 2})`, boxShadow: '0 14px 24px rgba(0,0,0,0.42)' },
       { transform: 'none', boxShadow: '0 2px 4px rgba(0,0,0,0.3)' },
     ];
     const flight = copy.animate(frames, {

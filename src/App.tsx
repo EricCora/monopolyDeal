@@ -2450,6 +2450,7 @@ function App() {
 
   const settings = screen === 'settings' || settingsOpen ? (
     <SettingsScreen
+      onPreviewCue={emitFeedback}
       uiPreferences={uiPreferences}
       devSeedStatus={devSeedStatus}
       onToggleReducedEffects={(enabled) => setUiPreferences((prev) => ({ ...prev, reducedEffects: enabled }))}
