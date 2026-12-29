@@ -46,7 +46,7 @@ public enum Engine {
         }
     }
 
-    static func shuffle(_ array: [String], rand: inout SeededRandom) -> [String] {
+    public static func shuffle(_ array: [String], rand: inout SeededRandom) -> [String] {
         var clone = array
         var i = clone.count - 1
         while i > 0 {

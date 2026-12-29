@@ -1,15 +1,20 @@
+import { getCardDefinition, isEveryColorWild, PROPERTY_SET_SIZES, type ActionKind, type GameVariant } from '../cards/catalog';
 import {
+  PROPERTY_COLORS,
   applyAction,
   getLegalActions,
   getNextPrompt,
   getSetCompletionCount,
+  isCompletePropertySet,
   isGameOver,
+  propertySets,
   type GameState,
   type LegalAction,
   type PlayerId,
+  type PlayerState,
 } from '../engine';
 import { drawCountForAction } from '../engine/drawPick';
-import { rngFromSeed } from '../engine/core';
+import { ruleset, rngFromSeed, shuffle } from '../engine/core';
 import { chooseHeuristicAction, MAX_WILD_MOVES_PER_TURN, propertyPlacementScore, rankHeuristicActions, wildMovesThisTurn, type ScoredAction } from './heuristic';
 
 interface RolloutOptions {
@@ -20,23 +25,75 @@ interface RolloutOptions {
   timeBudgetMs?: number;
 }
 
+/** What a card is worth kept in hand. Anything not listed is a little better than an unbanked $1. */
+const HAND_VALUE: Partial<Record<ActionKind, number>> = {
+  deal_breaker: 40, super_sly_deal: 40, just_say_no: 35, sly_deal: 25, forced_deal: 18,
+};
+
+function handValue(player: PlayerState, variant: GameVariant, limit: number): number {
+  return player.hand
+    .map((cardId) => {
+      const card = getCardDefinition(cardId, variant);
+      if (card.kind === 'money') return 5;
+      return (card.actionKind && HAND_VALUE[card.actionKind]) ?? 7;
+    })
+    .sort((left, right) => right - left)
+    // Cards past the limit get discarded, so they are worth nothing.
+    .slice(0, limit)
+    .reduce((sum, value) => sum + value, 0);
+}
+
+/** Cards on the table: complete sets first, then how close each open pile is, then the bank by value. */
+function boardValue(player: PlayerState, variant: GameVariant): number {
+  const complete = getSetCompletionCount(player, variant);
+  let value = complete * 220 + (complete >= 2 ? 80 : 0);
+  for (const color of PROPERTY_COLORS) {
+    for (const set of propertySets(player, color, variant)) {
+      if (isCompletePropertySet(set.entries, color, variant)) continue;
+      const pile = set.entries.filter((entry) => ['property', 'wild'].includes(getCardDefinition(entry.cardId, variant).kind));
+      const progress = Math.min(1, pile.length / PROPERTY_SET_SIZES[color]);
+      // Any-color Wilds alone never make a set, so they show no progress.
+      const canFinish = pile.some((entry) => !isEveryColorWild(entry.cardId, variant));
+      value += pile.length * 12 + (canFinish ? 90 * progress * progress : 0);
+    }
+  }
+  for (const cardId of player.bank) {
+    const card = getCardDefinition(cardId, variant);
+    value += 6 + 4 * (card.moneyValue ?? card.value);
+  }
+  return value;
+}
+
 function evaluateState(state: GameState, playerId: PlayerId): number {
   const me = state.players.find((player) => player.id === playerId);
   if (!me) return -999;
+  const variant = state.variant ?? 'classic';
+  const limit = ruleset(state).maxHandAtEndTurn;
+  const opponents = state.players
+    .filter((player) => player.id !== playerId)
+    .map((player) => 0.95 * boardValue(player, variant) + 5 * Math.min(player.hand.length, limit));
+  return boardValue(me, variant) + handValue(me, variant, limit) - Math.max(0, ...opponents);
+}
 
-  const mySets = getSetCompletionCount(me, state.variant ?? 'classic');
-  const myBank = me.bank.length;
-  const myHand = me.hand.length;
-  const myScore = mySets * 220 + myBank * 16 + myHand * 6;
-
-  let bestOpponent = -Infinity;
-  for (const player of state.players) {
-    if (player.id === playerId) continue;
-    const score = getSetCompletionCount(player, state.variant ?? 'classic') * 200 + player.bank.length * 14 + player.hand.length * 5;
-    if (score > bestOpponent) bestOpponent = score;
-  }
-
-  return myScore - (Number.isFinite(bestOpponent) ? bestOpponent : 0);
+/**
+ * A deal that fits everything the player can see. The cards they can't see (other hands and
+ * the draw pile) are pooled, sorted so the real deal leaves no trace, and dealt out again.
+ * The discards are shuffled too, because the engine's reshuffle order follows from theirs.
+ */
+function sampleHiddenCards(state: GameState, viewerId: PlayerId, rand: () => number): GameState {
+  const others = state.players.filter((player) => player.id !== viewerId);
+  const unseen = shuffle([...others.flatMap((player) => player.hand), ...state.drawPile].sort(), rand);
+  const players = state.players.map((player) => (
+    player.id === viewerId ? player : { ...player, hand: unseen.splice(0, player.hand.length) }
+  ));
+  return {
+    ...state,
+    players,
+    drawPile: unseen,
+    discardPile: shuffle([...state.discardPile].sort(), rand),
+    // Only this turn's Wild moves are ever read back. A long log just slows every imagined move.
+    history: state.history.slice(-60),
+  };
 }
 
 function chooseRolloutAction(state: GameState, actorId: PlayerId, legalActions: LegalAction[], rand: () => number): LegalAction {
@@ -47,11 +104,12 @@ function chooseRolloutAction(state: GameState, actorId: PlayerId, legalActions: 
   if (top.length === 0) return legalActions[0];
 
   const roll = rand();
-  if (roll < 0.62) {
+  // Mostly the best-ranked move, so imagined turns look like real ones, with a little variety.
+  if (roll < 0.9) {
     const selected = top[0];
     return legalActions.find((item) => JSON.stringify(item.action) === JSON.stringify(selected.action)) ?? legalActions[0];
   }
-  if (roll < 0.86) {
+  if (roll < 0.96) {
     const selected = top[Math.min(1, top.length - 1)];
     return legalActions.find((item) => JSON.stringify(item.action) === JSON.stringify(selected.action)) ?? legalActions[0];
   }
@@ -60,7 +118,7 @@ function chooseRolloutAction(state: GameState, actorId: PlayerId, legalActions: 
 }
 
 function rolloutSimulation(startState: GameState, rootPlayerId: PlayerId, depth: number, rand: () => number): number {
-  let state = structuredClone(startState);
+  let state = startState;
 
   for (let step = 0; step < depth; step += 1) {
     const status = isGameOver(state);
@@ -90,6 +148,28 @@ function allowedMoves(state: GameState, legalActions: LegalAction[]): LegalActio
   if (wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN) return legalActions;
   const others = legalActions.filter((item) => item.action.type !== 'move_wild');
   return others.length > 0 ? others : legalActions;
+}
+
+/**
+ * Passing with plays left wastes them when there is a card to put down that only helps from
+ * the table (money, a property, a building), when Pass Go could draw, or when the hand is over
+ * the limit and the next step is throwing a card away. The search looks too few moves ahead
+ * to see this reliably. Cards worth holding, like Deal Breaker, don't count.
+ */
+function withoutWastefulPass(state: GameState, actorId: PlayerId, legalActions: LegalAction[]): LegalAction[] {
+  const variant = state.variant ?? 'classic';
+  const rules = ruleset(state);
+  if (state.pending || state.turn.phase !== 'action' || state.turn.playsUsed >= rules.maxPlaysPerTurn) return legalActions;
+  const actor = state.players.find((player) => player.id === actorId);
+  const overLimit = (actor?.hand.length ?? 0) > rules.maxHandAtEndTurn;
+  const canDraw = state.drawPile.length + state.discardPile.length > 0;
+  const useful = legalActions.some(({ action }) => {
+    if (action.type === 'play_to_bank') return overLimit || getCardDefinition(action.cardId, variant).kind === 'money';
+    if (action.type === 'play_property') return overLimit || !isEveryColorWild(action.cardId, variant);
+    if (action.type === 'play_action') return overLimit || (canDraw && (drawCountForAction(state, action) ?? 0) > 0);
+    return false;
+  });
+  return useful ? legalActions.filter((item) => item.action.type !== 'pass_turn') : legalActions;
 }
 
 /** Choices whose worth lies in which pile or card they touch, not in what happens next. */
@@ -150,12 +230,19 @@ export function chooseMonteCarloAction(
   const simulations = options.simulations ?? 16;
   const depth = options.depth ?? 10;
   const rand = rngFromSeed(options.seed ?? state.turnCount + state.history.length + 17);
+  // Nearby seeds start out nearly alike, so skip the first few numbers.
+  for (let skip = 0; skip < 3; skip += 1) rand();
+  // Every move is judged on the same imagined deals, made before any move is tried.
+  const worlds = Array.from({ length: simulations }, () => ({
+    state: sampleHiddenCards(state, actorId, rand),
+    seed: 1 + Math.floor(rand() * 2147483645),
+  }));
 
   let best: RolloutDecision | null = null;
   const openingDraw = openingPassGo(state, actorId, legalActions);
   let openingDrawDecision: RolloutDecision | null = null;
 
-  let candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions));
+  let candidates = bestPlacements(state, actorId, withoutWastefulPass(state, actorId, allowedMoves(state, legalActions)));
   if (options.timeBudgetMs != null) {
     // Under a time limit the most promising moves go first, and running out of time only
     // drops the weakest. A move that never got simulated can't win on its raw score.
@@ -167,25 +254,33 @@ export function chooseMonteCarloAction(
 
   for (const legal of candidates) {
     if (best && outOfTime()) break;
-    const first = applyAction(state, legal.action);
-    if (first.error) continue;
-
     const immediate = chooseHeuristicAction(state, actorId, [legal]);
     let total = immediate?.score ?? 0;
 
     let ran = 0;
-    for (; ran < simulations && !outOfTime(); ran += 1) {
-      total += rolloutSimulation(first.state, actorId, depth, rand);
+    let rejected = false;
+    for (const world of worlds) {
+      if ((best || ran > 0) && outOfTime()) break;
+      const first = applyAction(world.state, legal.action);
+      if (first.error) {
+        rejected = true;
+        break;
+      }
+      total += rolloutSimulation(first.state, actorId, depth, rngFromSeed(world.seed));
+      ran += 1;
     }
+    if (rejected) continue;
+    // A move cut short was judged on fewer deals than the others, so it can't be compared.
+    if (best && ran < worlds.length) break;
 
     const average = total / (ran + 1);
     const candidate: RolloutDecision = {
       action: legal.action,
       label: legal.label,
       score: average,
-      reason: `${simulations} rollout simulations estimated this as strongest expected value.`,
+      reason: `${ran} rollout simulations estimated this as strongest expected value.`,
       simulationScore: average,
-      simulations,
+      simulations: ran,
     };
 
     if (legal === openingDraw) openingDrawDecision = candidate;

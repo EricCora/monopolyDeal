@@ -1069,7 +1069,10 @@ extension Engine {
         if variant == .no_mercy && total < req.amount {
             issueDebt(&state, debtor: pi, creditor: collector, amount: req.amount - total)
         }
-        pushEvent(&events, "pay", "\(state.players[pi].name) paid \(state.players[collector].name) $\(min(total, req.amount)) (\(req.reason)).")
+        // There is no change, so say what really moved, including a Shack that went with its property.
+        let handedOver = transferred.reduce(0) { $0 + cardMoneyValue($1, variant) }
+        let paidText = handedOver > req.amount ? "$\(handedOver) for $\(req.amount) owed" : "$\(total)"
+        pushEvent(&events, "pay", "\(state.players[pi].name) paid \(state.players[collector].name) \(paidText) (\(req.reason)).")
         continuePaymentChain(&state, req)
         return nil
     }
