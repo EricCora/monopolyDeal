@@ -2339,7 +2339,9 @@ function applyAction(currentState, action) {
     }
     state.pending = null;
     if (variant === "no_mercy" && total < req.amount) issueDebt(state, payer, collector, req.amount - total);
-    pushEvent(events, "pay", `${payer.name} paid ${collector.name} $${Math.min(total, req.amount)} (${req.reason}).`);
+    const handedOver = [...transferred].reduce((sum, cardId) => sum + cardMoneyValue(cardId, variant), 0);
+    const paidText = handedOver > req.amount ? `$${handedOver} for $${req.amount} owed` : `$${total}`;
+    pushEvent(events, "pay", `${payer.name} paid ${collector.name} ${paidText} (${req.reason}).`);
     if (req.rentMultiplier && req.rentMultiplier > 1) {
       events[events.length - 1].rentCharge = { amount: req.amount, multiplier: req.rentMultiplier };
     }
@@ -3077,20 +3079,58 @@ function actionAsRecorded(before, after, action) {
 }
 
 // src/ai/rollout.ts
+var HAND_VALUE = {
+  deal_breaker: 40,
+  super_sly_deal: 40,
+  just_say_no: 35,
+  sly_deal: 25,
+  forced_deal: 18
+};
+function handValue(player, variant, limit) {
+  return player.hand.map((cardId) => {
+    const card = getCardDefinition(cardId, variant);
+    if (card.kind === "money") return 5;
+    return (card.actionKind && HAND_VALUE[card.actionKind]) ?? 7;
+  }).sort((left, right) => right - left).slice(0, limit).reduce((sum, value) => sum + value, 0);
+}
+function boardValue(player, variant) {
+  const complete = getSetCompletionCount(player, variant);
+  let value = complete * 220 + (complete >= 2 ? 80 : 0);
+  for (const color of PROPERTY_COLORS) {
+    for (const set of propertySets(player, color, variant)) {
+      if (isCompletePropertySet(set.entries, color, variant)) continue;
+      const pile = set.entries.filter((entry) => ["property", "wild"].includes(getCardDefinition(entry.cardId, variant).kind));
+      const progress = Math.min(1, pile.length / PROPERTY_SET_SIZES[color]);
+      const canFinish = pile.some((entry) => !isEveryColorWild(entry.cardId, variant));
+      value += pile.length * 12 + (canFinish ? 90 * progress * progress : 0);
+    }
+  }
+  for (const cardId of player.bank) {
+    const card = getCardDefinition(cardId, variant);
+    value += 6 + 4 * (card.moneyValue ?? card.value);
+  }
+  return value;
+}
 function evaluateState(state, playerId) {
   const me = state.players.find((player) => player.id === playerId);
   if (!me) return -999;
-  const mySets = getSetCompletionCount(me, state.variant ?? "classic");
-  const myBank = me.bank.length;
-  const myHand = me.hand.length;
-  const myScore = mySets * 220 + myBank * 16 + myHand * 6;
-  let bestOpponent = -Infinity;
-  for (const player of state.players) {
-    if (player.id === playerId) continue;
-    const score = getSetCompletionCount(player, state.variant ?? "classic") * 200 + player.bank.length * 14 + player.hand.length * 5;
-    if (score > bestOpponent) bestOpponent = score;
-  }
-  return myScore - (Number.isFinite(bestOpponent) ? bestOpponent : 0);
+  const variant = state.variant ?? "classic";
+  const limit = ruleset(state).maxHandAtEndTurn;
+  const opponents = state.players.filter((player) => player.id !== playerId).map((player) => 0.95 * boardValue(player, variant) + 5 * Math.min(player.hand.length, limit));
+  return boardValue(me, variant) + handValue(me, variant, limit) - Math.max(0, ...opponents);
+}
+function sampleHiddenCards(state, viewerId, rand) {
+  const others = state.players.filter((player) => player.id !== viewerId);
+  const unseen = shuffle([...others.flatMap((player) => player.hand), ...state.drawPile].sort(), rand);
+  const players = state.players.map((player) => player.id === viewerId ? player : { ...player, hand: unseen.splice(0, player.hand.length) });
+  return {
+    ...state,
+    players,
+    drawPile: unseen,
+    discardPile: shuffle([...state.discardPile].sort(), rand),
+    // Only this turn's Wild moves are ever read back. A long log just slows every imagined move.
+    history: state.history.slice(-60)
+  };
 }
 function chooseRolloutAction(state, actorId, legalActions, rand) {
   if (legalActions.length === 1) return legalActions[0];
@@ -3098,11 +3138,11 @@ function chooseRolloutAction(state, actorId, legalActions, rand) {
   const top = ranked.slice(0, Math.min(3, ranked.length));
   if (top.length === 0) return legalActions[0];
   const roll = rand();
-  if (roll < 0.62) {
+  if (roll < 0.9) {
     const selected2 = top[0];
     return legalActions.find((item) => JSON.stringify(item.action) === JSON.stringify(selected2.action)) ?? legalActions[0];
   }
-  if (roll < 0.86) {
+  if (roll < 0.96) {
     const selected2 = top[Math.min(1, top.length - 1)];
     return legalActions.find((item) => JSON.stringify(item.action) === JSON.stringify(selected2.action)) ?? legalActions[0];
   }
@@ -3110,7 +3150,7 @@ function chooseRolloutAction(state, actorId, legalActions, rand) {
   return legalActions.find((item) => JSON.stringify(item.action) === JSON.stringify(selected.action)) ?? legalActions[0];
 }
 function rolloutSimulation(startState, rootPlayerId, depth, rand) {
-  let state = structuredClone(startState);
+  let state = startState;
   for (let step = 0; step < depth; step += 1) {
     const status = isGameOver(state);
     if (status.done) {
@@ -3131,6 +3171,21 @@ function allowedMoves(state, legalActions) {
   if (wildMovesThisTurn(state) < MAX_WILD_MOVES_PER_TURN) return legalActions;
   const others = legalActions.filter((item) => item.action.type !== "move_wild");
   return others.length > 0 ? others : legalActions;
+}
+function withoutWastefulPass(state, actorId, legalActions) {
+  const variant = state.variant ?? "classic";
+  const rules = ruleset(state);
+  if (state.pending || state.turn.phase !== "action" || state.turn.playsUsed >= rules.maxPlaysPerTurn) return legalActions;
+  const actor = state.players.find((player) => player.id === actorId);
+  const overLimit = (actor?.hand.length ?? 0) > rules.maxHandAtEndTurn;
+  const canDraw = state.drawPile.length + state.discardPile.length > 0;
+  const useful = legalActions.some(({ action }) => {
+    if (action.type === "play_to_bank") return overLimit || getCardDefinition(action.cardId, variant).kind === "money";
+    if (action.type === "play_property") return overLimit || !isEveryColorWild(action.cardId, variant);
+    if (action.type === "play_action") return overLimit || canDraw && (drawCountForAction(state, action) ?? 0) > 0;
+    return false;
+  });
+  return useful ? legalActions.filter((item) => item.action.type !== "pass_turn") : legalActions;
 }
 var PICKS = /* @__PURE__ */ new Set(["sly_deal_pick", "forced_deal_pick", "deal_breaker_pick", "repay_debt"]);
 function bestPlacements(state, actorId, legalActions) {
@@ -3163,32 +3218,45 @@ function chooseMonteCarloAction(state, actorId, legalActions, options = {}) {
   const simulations = options.simulations ?? 16;
   const depth = options.depth ?? 10;
   const rand = rngFromSeed(options.seed ?? state.turnCount + state.history.length + 17);
+  for (let skip = 0; skip < 3; skip += 1) rand();
+  const worlds = Array.from({ length: simulations }, () => ({
+    state: sampleHiddenCards(state, actorId, rand),
+    seed: 1 + Math.floor(rand() * 2147483645)
+  }));
   let best = null;
   const openingDraw = openingPassGo(state, actorId, legalActions);
   let openingDrawDecision = null;
-  let candidates = bestPlacements(state, actorId, allowedMoves(state, legalActions));
+  let candidates = bestPlacements(state, actorId, withoutWastefulPass(state, actorId, allowedMoves(state, legalActions)));
   if (options.timeBudgetMs != null) {
     const byAction = new Map(candidates.map((item) => [JSON.stringify(item.action), item]));
     candidates = rankHeuristicActions(state, actorId, candidates).map((entry) => byAction.get(JSON.stringify(entry.action))).filter((item) => item !== void 0);
   }
   for (const legal of candidates) {
     if (best && outOfTime()) break;
-    const first = applyAction(state, legal.action);
-    if (first.error) continue;
     const immediate = chooseHeuristicAction(state, actorId, [legal]);
     let total = immediate?.score ?? 0;
     let ran = 0;
-    for (; ran < simulations && !outOfTime(); ran += 1) {
-      total += rolloutSimulation(first.state, actorId, depth, rand);
+    let rejected = false;
+    for (const world of worlds) {
+      if ((best || ran > 0) && outOfTime()) break;
+      const first = applyAction(world.state, legal.action);
+      if (first.error) {
+        rejected = true;
+        break;
+      }
+      total += rolloutSimulation(first.state, actorId, depth, rngFromSeed(world.seed));
+      ran += 1;
     }
+    if (rejected) continue;
+    if (best && ran < worlds.length) break;
     const average = total / (ran + 1);
     const candidate = {
       action: legal.action,
       label: legal.label,
       score: average,
-      reason: `${simulations} rollout simulations estimated this as strongest expected value.`,
+      reason: `${ran} rollout simulations estimated this as strongest expected value.`,
       simulationScore: average,
-      simulations
+      simulations: ran
     };
     if (legal === openingDraw) openingDrawDecision = candidate;
     if (!best || candidate.score > best.score) {
