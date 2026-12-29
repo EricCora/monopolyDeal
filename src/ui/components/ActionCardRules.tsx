@@ -7,10 +7,13 @@ const sections = [
   { title: 'Action Cards: No Mercy', entries: guide.noMercy },
 ];
 
-export function ActionCardRules() {
+export function ActionCardRules({ query = '' }: { query?: string }) {
+  const matches = sections.map(section => ({ ...section, entries: section.entries.filter(entry =>
+    (entry.name + ' ' + entry.text).toLowerCase().includes(query.trim().toLowerCase())) }));
+  if (!matches.some(section => section.entries.length)) return <p role="status">No matching action cards.</p>;
   return (
     <>
-      {sections.map(({ title, entries }) => (
+      {matches.filter(section => section.entries.length).map(({ title, entries }) => (
         <section key={title} className="rules-drawer-section" aria-label={title}>
           <h4>{title}</h4>
           <p>{guide.note}</p>

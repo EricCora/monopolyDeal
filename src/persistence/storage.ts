@@ -323,6 +323,8 @@ export function loadMatchHistory(): MatchRecordV1[] {
         presetId,
         roomCode: typeof candidate.roomCode === 'string' ? candidate.roomCode : undefined,
         variant: candidate.variant === 'classic' || candidate.variant === 'no_mercy' ? candidate.variant : undefined,
+        practiceDifficulty: candidate.practiceDifficulty === 'easy' || candidate.practiceDifficulty === 'hard'
+          ? candidate.practiceDifficulty : undefined,
         winningSets: Array.isArray(candidate.winningSets)
           ? candidate.winningSets.filter((color) => PROPERTY_COLORS.includes(color))
           : undefined,
@@ -374,6 +376,9 @@ export function loadAchievementState(): AchievementStateV1 {
         first_win: parseNonNegative(parsed.unlockedAt?.first_win) || undefined,
         ten_wins: parseNonNegative(parsed.unlockedAt?.ten_wins) || undefined,
         action_century: parseNonNegative(parsed.unlockedAt?.action_century) || undefined,
+        hard_win: parseNonNegative(parsed.unlockedAt?.hard_win) || undefined,
+        no_mercy_win: parseNonNegative(parsed.unlockedAt?.no_mercy_win) || undefined,
+        daily_sprint: parseNonNegative(parsed.unlockedAt?.daily_sprint) || undefined,
         quick_win: parseNonNegative(parsed.unlockedAt?.quick_win) || undefined,
       },
     };

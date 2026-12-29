@@ -2532,7 +2532,7 @@ function App() {
           showDailyChallenge={uiPreferences.experimental.dailyChallenges}
           dailyChallenge={displayedDaily}
           showAchievements={uiPreferences.experimental.achievements}
-          achievementSummary={{ unlocked: unlockedAchievements.length, total: 4 }}
+          achievementSummary={{ unlocked: unlockedAchievements.length, total: 7 }}
           showMultiplayer={true}
           activeGame={homeActiveGame}
           panel={homePanel}
@@ -2566,6 +2566,7 @@ function App() {
 
       {screen === 'school' ? (
         <TableSchool
+          onGuided={startFirstGame}
           onHome={() => setScreen('home')}
           onOpenRules={() => setShowRulesDrawer(true)}
           reducedMotion={prefersReducedMotion || uiPreferences.reducedEffects}

@@ -27,6 +27,7 @@ export interface MatchRecordV1 {
   variant?: GameVariant;
   /** The winner's complete set colors at the end. */
   winningSets?: PropertyColor[];
+  practiceDifficulty?: 'easy' | 'hard';
 }
 
 export interface LifetimePlayerStats {
@@ -43,7 +44,7 @@ export interface LifetimeStatsV1 {
   players: Record<string, LifetimePlayerStats>;
 }
 
-export type AchievementId = 'first_win' | 'ten_wins' | 'action_century' | 'quick_win';
+export type AchievementId = 'first_win' | 'ten_wins' | 'action_century' | 'quick_win' | 'hard_win' | 'no_mercy_win' | 'daily_sprint';
 
 export interface AchievementStateV1 {
   version: 1;

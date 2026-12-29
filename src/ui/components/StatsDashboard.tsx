@@ -1,3 +1,4 @@
+import { progress } from '../../stats/progress';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 import {
@@ -170,6 +171,7 @@ export function StatsDashboard({ history, lifetime, growthMetrics, extras, repla
     getSortedRowModel: getSortedRowModel(),
   });
 
+  const results = useMemo(() => progress(history), [history]);
   const hasAnyData = dashboard.matchRows.length > 0
     || dashboard.lifetimeRows.length > 0
     || dashboard.growthEvents.some((item) => item.count > 0);
@@ -180,8 +182,21 @@ export function StatsDashboard({ history, lifetime, growthMetrics, extras, repla
         <button type="button" className="icon-button" onClick={onBack} aria-label="Back"><Icon name="back" /></button>
         <h2>Stats & History</h2>
       </header>
-      <p className="stats-subtitle">Sortable tables, trend plots, and lifetime performance metrics.</p>
+      {results.games > 0 && <section className="stats-progress" aria-label="Results on this device">
+        <strong>{results.wins} wins in {results.games} games · {formatPercent(results.wins / results.games)}</strong>
+        <span>Win streak {results.streak} · Best {results.best}</span>
+        <small>Saved results on this device. Pass and play counts all local players.</small>
+        {results.favorite && <span>Most frequent winning color · {results.favorite.replace('_', ' ')}</span>}
+        {[...results.opponents].map(([level, record]) => <span key={level}>Against {level === 'hard' ? 'Hard' : 'Easy'} · {record.wins} of {record.games} won</span>)}
+        <strong>Daily goals · {results.dailyStreak} days in a row</strong>
+        <div className="goal-week">{results.week.map(({date, met}) => (
+          <span key={date.getTime()} aria-label={date.toLocaleDateString() + (met ? ' goal met' : ' no goal recorded')}>
+            {date.toLocaleDateString(undefined, {weekday: 'short'})}<b>{met ? '✓' : date.getDate()}</b>
+          </span>
+        ))}</div>
+      </section>}
 
+      <details><summary>Filter matches</summary>
       <section className="stats-filters" aria-label="Stats filters">
         <label>
           Player
@@ -257,6 +272,56 @@ export function StatsDashboard({ history, lifetime, growthMetrics, extras, repla
         </button>
       </section>
 
+      </details>
+      <section className="stats-table-card">
+        <h3>Match History</h3>
+        <div className="stats-table-wrap history-scroll">
+          <table>
+            <thead>
+              {matchTable.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => {
+                    const sorted = header.column.getIsSorted();
+                    return (
+                      <th
+                        key={header.id}
+                        aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
+                      >
+                        <button type="button" onClick={header.column.getToggleSortingHandler()}>
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          {sorted === 'asc' ? ' ▲' : sorted === 'desc' ? ' ▼' : ''}
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+            <tbody>
+              {matchTable.getRowModel().rows.map((row) => (
+                <tr key={row.id}>
+                  {row.getVisibleCells().map((cell) => {
+                    const value = cell.column.id === 'endedAt' ? shortDate(Number(cell.getValue())) : null;
+                    return (
+                      <td key={cell.id} data-label={value ?? undefined}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              {matchTable.getRowModel().rows.length === 0 && (
+                <tr>
+                  <td colSpan={matchColumns.length} className="stats-empty">
+                    No data yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {extras}
       <section className="stats-kpis" aria-label="Stats key performance indicators">
         <article className="stats-kpi">
           <h3>Total Matches</h3>
@@ -281,29 +346,6 @@ export function StatsDashboard({ history, lifetime, growthMetrics, extras, repla
           <p>
             {dashboard.kpis.topActionType} ({dashboard.kpis.topActionCount})
           </p>
-        </article>
-      </section>
-
-      <section className="stats-kpis" aria-label="Growth telemetry summary">
-        <article className="stats-kpi">
-          <h3>Games Started</h3>
-          <p>{dashboard.growthKpis.gameStarts}</p>
-        </article>
-        <article className="stats-kpi">
-          <h3>Completion Rate</h3>
-          <p>{formatPercent(dashboard.growthKpis.completionRate)}</p>
-        </article>
-        <article className="stats-kpi">
-          <h3>Share Conversion</h3>
-          <p>{formatPercent(dashboard.growthKpis.shareConversionRate)}</p>
-        </article>
-        <article className="stats-kpi">
-          <h3>Rematches</h3>
-          <p>{dashboard.growthKpis.rematches}</p>
-        </article>
-        <article className="stats-kpi">
-          <h3>Coach Hints</h3>
-          <p>{dashboard.growthKpis.coachHintsViewed}</p>
         </article>
       </section>
 
@@ -429,28 +471,10 @@ export function StatsDashboard({ history, lifetime, growthMetrics, extras, repla
             <p className="stats-empty">No data yet.</p>
           )}
         </article>
-        <article className="stats-chart-card">
-          <h3>Growth Telemetry Events</h3>
-          <p className="stats-chart-summary">Local feature engagement counters collected from gameplay interactions.</p>
-          {dashboard.growthEvents.some((item) => item.count > 0) ? (
-            <div className="stats-chart-wrap">
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={dashboard.growthEvents}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="event" interval={0} angle={-25} textAnchor="end" height={70} />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#245f86" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <p className="stats-empty">No telemetry events yet.</p>
-          )}
-        </article>
+
       </section>
 
-      {extras}
+
 
       <section className="stats-table-card">
         <h3>Lifetime Players</h3>
@@ -496,54 +520,51 @@ export function StatsDashboard({ history, lifetime, growthMetrics, extras, repla
         </div>
       </section>
 
-      <section className="stats-table-card">
-        <h3>Match History</h3>
-        <div className="stats-table-wrap">
-          <table>
-            <thead>
-              {matchTable.getHeaderGroups().map((headerGroup) => (
-                <tr key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => {
-                    const sorted = header.column.getIsSorted();
-                    return (
-                      <th
-                        key={header.id}
-                        aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
-                      >
-                        <button type="button" onClick={header.column.getToggleSortingHandler()}>
-                          {flexRender(header.column.columnDef.header, header.getContext())}
-                          {sorted === 'asc' ? ' ▲' : sorted === 'desc' ? ' ▼' : ''}
-                        </button>
-                      </th>
-                    );
-                  })}
-                </tr>
-              ))}
-            </thead>
-            <tbody>
-              {matchTable.getRowModel().rows.map((row) => (
-                <tr key={row.id}>
-                  {row.getVisibleCells().map((cell) => {
-                    const value = cell.column.id === 'endedAt' ? shortDate(Number(cell.getValue())) : null;
-                    return (
-                      <td key={cell.id} data-label={value ?? undefined}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-              {matchTable.getRowModel().rows.length === 0 && (
-                <tr>
-                  <td colSpan={matchColumns.length} className="stats-empty">
-                    No data yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      <details>
+        <summary>Local diagnostics</summary>
+      <section className="stats-kpis" aria-label="Growth telemetry summary">
+        <article className="stats-kpi">
+          <h3>Games Started</h3>
+          <p>{dashboard.growthKpis.gameStarts}</p>
+        </article>
+        <article className="stats-kpi">
+          <h3>Completion Rate</h3>
+          <p>{formatPercent(dashboard.growthKpis.completionRate)}</p>
+        </article>
+        <article className="stats-kpi">
+          <h3>Share Conversion</h3>
+          <p>{formatPercent(dashboard.growthKpis.shareConversionRate)}</p>
+        </article>
+        <article className="stats-kpi">
+          <h3>Rematches</h3>
+          <p>{dashboard.growthKpis.rematches}</p>
+        </article>
+        <article className="stats-kpi">
+          <h3>Coach Hints</h3>
+          <p>{dashboard.growthKpis.coachHintsViewed}</p>
+        </article>
       </section>
+
+        <article className="stats-chart-card">
+          <h3>Growth Telemetry Events</h3>
+          <p className="stats-chart-summary">Local feature engagement counters collected from gameplay interactions.</p>
+          {dashboard.growthEvents.some((item) => item.count > 0) ? (
+            <div className="stats-chart-wrap">
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={dashboard.growthEvents}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="event" interval={0} angle={-25} textAnchor="end" height={70} />
+                  <YAxis allowDecimals={false} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="#245f86" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="stats-empty">No telemetry events yet.</p>
+          )}
+        </article>
+      </details>
 
     </section>
   );

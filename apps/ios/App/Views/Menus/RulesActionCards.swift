@@ -19,10 +19,17 @@ struct ActionCardGuide: Decodable {
 }
 
 struct RulesActionCards: View {
+    var query = ""
+    private func matches(_ entry: ActionCardGuide.Entry) -> Bool {
+        query.isEmpty || (entry.name + " " + entry.text).localizedCaseInsensitiveContains(query)
+    }
     var body: some View {
         if let guide = ActionCardGuide.shared {
-            section("Action Cards: Classic", guide.classic, note: guide.note)
-            section("Action Cards: No Mercy", guide.noMercy, note: guide.note)
+            let classic = guide.classic.filter(matches)
+            let mercy = guide.noMercy.filter(matches)
+            if classic.isEmpty && mercy.isEmpty { Text("No matching action cards.") }
+            if !classic.isEmpty { section("Action Cards: Classic", classic, note: guide.note) }
+            if !mercy.isEmpty { section("Action Cards: No Mercy", mercy, note: guide.note) }
         }
     }
 

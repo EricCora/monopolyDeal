@@ -5,6 +5,9 @@ const ACHIEVEMENT_TARGETS: Record<AchievementId, number> = {
   ten_wins: 10,
   action_century: 100,
   quick_win: 1,
+  hard_win: 1,
+  no_mercy_win: 1,
+  daily_sprint: 1,
 };
 
 const ACHIEVEMENT_LABELS: Record<AchievementId, string> = {
@@ -12,6 +15,9 @@ const ACHIEVEMENT_LABELS: Record<AchievementId, string> = {
   ten_wins: 'Ten Wins',
   action_century: 'Action Century',
   quick_win: 'Quick Win',
+  hard_win: 'Beat Hard',
+  no_mercy_win: 'No Mercy Winner',
+  daily_sprint: 'Daily Sprint',
 };
 
 /** The local calendar day, which names a daily challenge. */
@@ -87,6 +93,12 @@ export function applyMatchToAchievementState(current: AchievementStateV1, match:
   if (didViewerWin(match)) next.counters.wins += 1;
   if (match.turnCount <= 12 && didViewerWin(match)) next.counters.quickWins += 1;
 
+  if (match.viewerWon === true) {
+    if (match.practiceDifficulty === 'hard') markUnlocked(next, 'hard_win', match.endedAt);
+    if (match.variant === 'no_mercy') markUnlocked(next, 'no_mercy_win', match.endedAt);
+    if (match.mode === 'daily_challenge' && match.turnCount <= defaultDailyChallenge(todayDay(match.startedAt)).targetTurns - 2)
+      markUnlocked(next, 'daily_sprint', match.endedAt);
+  }
   if (next.counters.wins >= ACHIEVEMENT_TARGETS.first_win) markUnlocked(next, 'first_win', match.endedAt);
   if (next.counters.wins >= ACHIEVEMENT_TARGETS.ten_wins) markUnlocked(next, 'ten_wins', match.endedAt);
   if (next.counters.actions >= ACHIEVEMENT_TARGETS.action_century) markUnlocked(next, 'action_century', match.endedAt);

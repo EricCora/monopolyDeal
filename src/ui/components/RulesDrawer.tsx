@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionCardRules } from './ActionCardRules';
 import { PROPERTY_RENT_SCALES, PROPERTY_SET_SIZES, formatPropertyColor, type PropertyColor } from '../../cards/catalog';
 
@@ -9,6 +9,7 @@ interface RulesDrawerProps {
 }
 
 export function RulesDrawer({ onClose, onStartFirstGame }: RulesDrawerProps) {
+  const [search, setSearch] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -68,6 +69,8 @@ export function RulesDrawer({ onClose, onStartFirstGame }: RulesDrawerProps) {
           <button type="button" className="secondary-button" onClick={onStartFirstGame}>Play a guided first game</button>
         ) : null}
 
+        <input type="search" placeholder="Find an action card" aria-label="Find an action card" value={search} onChange={event => setSearch(event.target.value)} />
+        {search.trim() ? <ActionCardRules query={search} /> : <>
         <nav aria-label="Rules topics" className="rules-topics">
           {['Your Turn', 'Property Sets And Rent', 'No Mercy', 'Interruptions', 'Action Cards: Classic'].map((topic) => (
             <button key={topic} type="button" className="secondary-button" onClick={() => {
@@ -134,6 +137,7 @@ export function RulesDrawer({ onClose, onStartFirstGame }: RulesDrawerProps) {
         </section>
 
         <ActionCardRules />
+        </>}
       </div>
     </div>
   );

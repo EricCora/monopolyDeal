@@ -1023,6 +1023,7 @@ struct SettingsView: View {
 // MARK: Rules
 
 struct RulesView: View {
+    @State private var search = ""
     /// Present where a new game can be started, so the walkthrough can be reopened.
     var onStartFirstGame: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
@@ -1031,6 +1032,9 @@ struct RulesView: View {
         NavigationStack {
             ScrollViewReader { reader in
             List {
+                if !search.isEmpty {
+                    RulesActionCards(query: search)
+                } else {
                 if let onStartFirstGame {
                     Button("Play a guided first game", systemImage: "graduationcap") {
                         onStartFirstGame()
@@ -1079,7 +1083,9 @@ struct RulesView: View {
                     rule("Complete sets are safe from Sly Deal and Forced Deal, but not from Deal Breaker.")
                 }
                 RulesActionCards()
+                }
             }
+            .searchable(text: $search, prompt: "Find an action card")
             .navigationTitle("Rules")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

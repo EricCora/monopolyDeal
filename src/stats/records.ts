@@ -49,6 +49,8 @@ export function buildMatchRecord(state: GameState, metadata: MatchRecordMetadata
     presetId: metadata.presetId,
     roomCode: metadata.roomCode,
     variant: state.variant ?? 'classic',
+    practiceDifficulty: metadata.mode === 'practice' && state.players.length === 2
+      ? state.players.find(player => player.controller === 'bot')?.botDifficulty : undefined,
     winningSets: winner ? completeSetColors(winner, state.variant ?? 'classic') : [],
   };
 }

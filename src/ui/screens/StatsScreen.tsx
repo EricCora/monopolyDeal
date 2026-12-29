@@ -29,6 +29,9 @@ const ACHIEVEMENTS: Array<{ id: AchievementId; label: string; detail: string; ic
   { id: 'first_win', label: 'First Win', detail: 'Win a game.', icon: 'trophy' },
   { id: 'ten_wins', label: 'Ten Wins', detail: 'Win ten games.', icon: 'star' },
   { id: 'action_century', label: 'Action Century', detail: 'Play 100 actions across all games.', icon: 'deal_breaker' },
+  { id: 'hard_win', label: 'Beat Hard', detail: 'Win a practice game against Hard.', icon: 'trophy' },
+  { id: 'no_mercy_win', label: 'No Mercy Winner', detail: 'Win a No Mercy match.', icon: 'star' },
+  { id: 'daily_sprint', label: 'Daily Sprint', detail: 'Beat the daily target by at least two turns.', icon: 'pass_go' },
   { id: 'quick_win', label: 'Quick Win', detail: 'Win within 12 turns.', icon: 'pass_go' },
 ];
 

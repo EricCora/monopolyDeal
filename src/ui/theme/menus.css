@@ -954,3 +954,10 @@
 .closing-turn li { line-height: 1.45; margin-block: 4px; overflow-wrap: anywhere; }
 .closing-turn li::marker, .closing-turn li:last-child { color: var(--gold); font-weight: 700; }
 .postgame-more summary, .stats-panel summary { cursor: pointer; padding-block: 12px; min-height: 44px; }
+
+.goal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.goal-week span { font-size: .75rem; overflow-wrap: anywhere; }
+.goal-week b { display: block; color: var(--gold); font-size: 1rem; padding: 6px 0; }
+.history-scroll { max-height: 320px; overflow: auto; }
+.stats-panel .stats-filters :is(input,select), .stats-panel .stats-table-wrap button { min-height: 44px; }
+.history-scroll :is(th,td):last-child { position: sticky; right: 0; background: #192537; color: white; }

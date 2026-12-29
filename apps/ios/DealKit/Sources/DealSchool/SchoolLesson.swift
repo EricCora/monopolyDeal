@@ -6,6 +6,8 @@ public struct SchoolLesson: Identifiable, Decodable, Sendable {
     public let id: String
     public let title: String
     public let instruction: String
+    private let variant: GameVariant?
+    private let debt: Bool?
     private let hand: [String]
     private let table: [String: [String]]
     private let rivalTable: [String: [String]]?
@@ -35,7 +37,7 @@ public struct SchoolLesson: Identifiable, Decodable, Sendable {
         var board = Engine.createGame(GameConfig(players: [
             PlayerConfig(id: "rival", name: "Rival"),
             PlayerConfig(id: SchoolPuzzle.viewerId, name: "You"),
-        ], seed: 1))
+        ], seed: 1, variant: variant ?? .classic))
         let allCards = board.drawPile + board.players.flatMap(\.hand)
         var used = Set(hand + (rivalBank ?? []))
         board.players[0].hand = []
@@ -73,8 +75,8 @@ public struct SchoolLesson: Identifiable, Decodable, Sendable {
             next = reply.state
         }
         let you = next.players[1]
-        let collected = you.bank.reduce(0) { $0 + Catalog.card($1, .classic).value }
-        let succeeded = Engine.countCompleteSets(you, .classic) >= (sets ?? 0) && collected >= (bank ?? 0)
+        let collected = you.bank.reduce(0) { $0 + Catalog.card($1, next.resolvedVariant).value }
+        let succeeded = (debt != true || next.players[0].debts?.isEmpty == false) && Engine.countCompleteSets(you, next.resolvedVariant) >= (sets ?? 0) && collected >= (bank ?? 0)
         return .finished(next, succeeded: succeeded, why: succeeded ? success : missed)
     }
 }

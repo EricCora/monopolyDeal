@@ -6,6 +6,8 @@ import data from '../../apps/ios/DealKit/Sources/DealSchool/lessons.json';
 
 interface Lesson {
   id: string;
+  variant?: 'no_mercy';
+  debt?: boolean;
   title: string;
   instruction: string;
   hand: string[];
@@ -21,7 +23,7 @@ interface Lesson {
 export const schoolLessons = data as Lesson[];
 
 export function openSchoolLesson(lesson: Lesson): GameState {
-  const board = createGame({ seed: 1, players: [{ id: 'rival', name: 'Rival' }, { id: 'you', name: 'You' }] });
+  const board = createGame({ seed: 1, variant: lesson.variant, players: [{ id: 'rival', name: 'Rival' }, { id: 'you', name: 'You' }] });
   const allCards = [...board.drawPile, ...board.players.flatMap((player) => player.hand)];
   const [rival, you] = board.players;
   const used = [...lesson.hand, ...(lesson.rivalBank ?? [])];
@@ -58,7 +60,7 @@ export function playSchoolLesson(lesson: Lesson, game: GameState, action: Action
     next = reply.state;
   }
   const you = next.players[1];
-  const collected = you.bank.reduce((total, id) => total + getCardDefinition(id).value, 0);
-  const succeeded = getSetCompletionCount(you) >= (lesson.sets ?? 0) && collected >= (lesson.bank ?? 0);
+  const collected = you.bank.reduce((total, id) => total + getCardDefinition(id, next.variant).value, 0);
+  const succeeded = (!lesson.debt || Boolean(next.players[0].debts?.length)) && getSetCompletionCount(you, next.variant) >= (lesson.sets ?? 0) && collected >= (lesson.bank ?? 0);
   return { game: next, finished: true, succeeded, why: succeeded ? lesson.success : lesson.missed } as const;
 }

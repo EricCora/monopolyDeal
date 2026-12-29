@@ -10,7 +10,8 @@ import './tableSchool.css';
 
 const noAction = () => {};
 
-export function TableSchool({ onHome, onOpenRules, reducedMotion }: {
+export function TableSchool({ onGuided, onHome, onOpenRules, reducedMotion }: {
+  onGuided?: () => void;
   onHome: () => void;
   onOpenRules: () => void;
   reducedMotion: boolean;
@@ -31,6 +32,7 @@ export function TableSchool({ onHome, onOpenRules, reducedMotion }: {
         <h1>Table School</h1>
       </header>
       <div className="home-list">
+        {onGuided && <button className="home-row" type="button" onClick={onGuided}>Play a guided first game</button>}
         {Object.entries(schoolScenarios).map(([id, scenario]) => (
           <button className="home-row" key={id} type="button" onClick={() => setPuzzle(id as SchoolPuzzle)}>
             {scenario.title}
@@ -69,7 +71,7 @@ function SchoolTable({ puzzle, lesson, onLeave, onOpenRules, reducedMotion }: {
   const legal = why ? [] : getLegalActions(game, schoolPlayer);
   const request = game.pending?.kind === 'payment' ? game.pending.payload : null;
   const payable = schoolPayableCards(game);
-  const payment = paymentSelection(payable, selected, request?.amount ?? null, 'classic');
+  const payment = paymentSelection(payable, selected, request?.amount ?? null, game.variant ?? 'classic');
 
   function choose(action: Action) {
     if (why) return;

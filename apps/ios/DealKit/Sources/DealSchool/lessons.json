@@ -21,5 +21,9 @@
     "hand": ["light_blue_1#3", "pass_go#1", "money_3#1"],
     "table": { "brown": ["brown_1#1", "brown_1#2"], "utility": ["utility_1#1", "utility_1#2"], "light_blue": ["light_blue_1#1", "light_blue_1#2"] }, "sets": 3,
     "success": "Three complete sets of different colors. You win the moment the third one is done.",
-    "missed": "The third Light Blue property was in your hand and would have won at once." }
+    "missed": "The third Light Blue property was in your hand and would have won at once." },
+  { "id": "debt", "title": "No Mercy · Create a debt", "instruction": "Your rival has no assets. Give them a debt chip.",
+    "hand": ["yoink#1", "money_1#1"], "table": {}, "variant": "no_mercy", "debt": true,
+    "success": "Yoink demanded $10. Your rival could not pay, so they owe one card before their next plays.",
+    "missed": "Banking gave you cash. Playing Yoink against an empty table would have created a debt instead." }
 ]

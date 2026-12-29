@@ -49,6 +49,7 @@ public struct MatchRecord: Codable, Hashable, Sendable, Identifiable {
     public var variant: GameVariant?
     /// The winner's complete set colors at the end.
     public var winningSets: [String]?
+    public var practiceDifficulty: BotDifficulty? = nil
 
     public var didViewerWin: Bool { viewerWon ?? (winnerName != nil) }
 
@@ -72,7 +73,7 @@ public struct LifetimeStats: Codable, Hashable, Sendable {
 }
 
 public enum AchievementId: String, Codable, CaseIterable, Hashable, Sendable {
-    case first_win, ten_wins, action_century, quick_win
+    case first_win, ten_wins, action_century, quick_win, hard_win, no_mercy_win, daily_sprint
 
     public var label: String {
         switch self {
@@ -80,6 +81,9 @@ public enum AchievementId: String, Codable, CaseIterable, Hashable, Sendable {
         case .ten_wins: "Ten Wins"
         case .action_century: "Action Century"
         case .quick_win: "Quick Win"
+        case .hard_win: "Beat Hard"
+        case .no_mercy_win: "No Mercy Winner"
+        case .daily_sprint: "Daily Sprint"
         }
     }
 
@@ -89,6 +93,9 @@ public enum AchievementId: String, Codable, CaseIterable, Hashable, Sendable {
         case .ten_wins: "Win ten games."
         case .action_century: "Play 100 actions across all games."
         case .quick_win: "Win within 12 turns."
+        case .hard_win: "Win a practice game against Hard."
+        case .no_mercy_win: "Win a No Mercy match."
+        case .daily_sprint: "Beat the daily target by at least two turns."
         }
     }
 
@@ -98,12 +105,15 @@ public enum AchievementId: String, Codable, CaseIterable, Hashable, Sendable {
         case .ten_wins: "medal.fill"
         case .action_century: "bolt.fill"
         case .quick_win: "hare.fill"
+        case .hard_win: "brain.head.profile"
+        case .no_mercy_win: "bolt.shield.fill"
+        case .daily_sprint: "calendar.badge.checkmark"
         }
     }
 
     var target: Int {
         switch self {
-        case .first_win, .quick_win: 1
+        case .first_win, .quick_win, .hard_win, .no_mercy_win, .daily_sprint: 1
         case .ten_wins: 10
         case .action_century: 100
         }
@@ -131,6 +141,7 @@ public struct AchievementState: Codable, Hashable, Sendable {
         case .first_win, .ten_wins: counters.wins
         case .action_century: counters.actions
         case .quick_win: counters.quickWins
+        case .hard_win, .no_mercy_win, .daily_sprint: isUnlocked(id) ? 1 : 0
         }
     }
 
@@ -140,6 +151,17 @@ public struct AchievementState: Codable, Hashable, Sendable {
         next.counters.actions += match.viewerActionCount ?? 0
         if match.didViewerWin { next.counters.wins += 1 }
         if match.turnCount <= 12 && match.didViewerWin { next.counters.quickWins += 1 }
+        if match.viewerWon == true {
+            func award(_ id: AchievementId) {
+                if !next.isUnlocked(id) { next.unlockedAt[id.rawValue] = match.endedAt }
+            }
+            if match.practiceDifficulty == .hard { award(.hard_win) }
+            if match.variant == .no_mercy { award(.no_mercy_win) }
+            let date = Date(timeIntervalSince1970: match.startedAt / 1000)
+            if match.mode == .daily_challenge && match.turnCount <= DailyChallenge.current(nil, now: date).targetTurns - 2 {
+                award(.daily_sprint)
+            }
+        }
         for id in AchievementId.allCases where next.progress(id) >= id.target && next.unlockedAt[id.rawValue] == nil {
             next.unlockedAt[id.rawValue] = match.endedAt
         }
@@ -236,7 +258,9 @@ public enum StatsBuilder {
             presetId: presetId,
             roomCode: roomCode,
             variant: state.resolvedVariant,
-            winningSets: winner.map { Engine.completeSetColors($0, state.resolvedVariant).map(\.rawValue) } ?? []
+            winningSets: winner.map { Engine.completeSetColors($0, state.resolvedVariant).map(\.rawValue) } ?? [],
+            practiceDifficulty: mode == .practice && state.players.count == 2
+                ? state.players.first(where: { $0.controller == .bot })?.botDifficulty : nil
         )
     }
 

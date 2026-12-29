@@ -25,6 +25,7 @@ struct StatsView: View {
         }
     }
 
+    @State private var showAll = false
     @State private var openMatch: MatchRecord?
 
     private var matches: [MatchRecord] {
@@ -62,13 +63,15 @@ struct StatsView: View {
             TableBackground(style: app.preferences.tableStyle)
             ScrollView {
                 VStack(spacing: 14) {
+                    let results = PlayerProgress(app.history)
+                    if results.games > 0 { overview(results) }
                     filters
+                    history
+                    daily
+                    achievements
                     kpis
                     if !winRows.isEmpty { winsChart }
                     if matches.count > 1 { lengthChart }
-                    achievements
-                    daily
-                    history
                 }
                 .padding(18)
                 .frame(maxWidth: 620)
@@ -81,6 +84,43 @@ struct StatsView: View {
             MatchDetailView(match: match)
         }
         .onAppear { app.reloadStoredData() }
+    }
+
+    private func overview(_ results: PlayerProgress) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "On this device")
+            HStack(spacing: 8) {
+                kpi("\(Int((Double(results.wins) * 100 / Double(results.games)).rounded()))%", "Win rate")
+                kpi("\(results.streak)", "Streak")
+                kpi("\(results.best)", "Best streak")
+            }
+            Text("\(results.wins) wins in \(results.games) saved results. Pass and play counts all local players.")
+                .font(.caption).foregroundStyle(SoftWhite(0.8))
+            if let color = results.favorite {
+                Text("Most frequent winning color · \(color.replacingOccurrences(of: "_", with: " ").capitalized)")
+                    .font(.subheadline)
+            }
+            ForEach(results.opponents.keys.sorted(), id: \.self) { level in
+                if let record = results.opponents[level] {
+                    Text("Against \(level.capitalized) · \(record.wins) of \(record.games) won").font(.subheadline)
+                }
+            }
+            Text("Daily goals · \(results.dailyStreak) days in a row").font(.subheadline.bold())
+            HStack(spacing: 2) {
+                ForEach(results.week.indices, id: \.self) { index in
+                    let item = results.week[index]
+                    VStack(spacing: 5) {
+                        Text(item.day, format: .dateTime.weekday(.narrow)).font(.caption)
+                        if item.met { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.gold) }
+                        else { Text(item.day, format: .dateTime.day()).font(.caption.bold()) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(item.day.formatted(date: .abbreviated, time: .omitted)), \(item.met ? "goal met" : "no goal recorded")")
+                }
+            }
+        }
+        .foregroundStyle(.white).padding(14).glassPanel(cornerRadius: 18)
     }
 
     private var filters: some View {
@@ -111,7 +151,7 @@ struct StatsView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 36)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .dealGlass(interactive: true, in: Capsule())
     }
 
@@ -251,7 +291,8 @@ struct StatsView: View {
                     .font(.subheadline)
                     .foregroundStyle(SoftWhite(0.7))
             }
-            ForEach(matches) { match in
+            let ordered = matches.sorted { $0.endedAt > $1.endedAt }
+            ForEach(ordered.prefix(showAll ? ordered.count : 3)) { match in
                 Button {
                     openMatch = match
                 } label: {
@@ -282,6 +323,10 @@ struct StatsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("stats.match")
+            }
+            if ordered.count > 3 {
+                Button(showAll ? "Show recent games" : "Show all games") { showAll.toggle() }
+                    .buttonStyle(SecondaryButtonStyle())
             }
         }
         .padding(14)
