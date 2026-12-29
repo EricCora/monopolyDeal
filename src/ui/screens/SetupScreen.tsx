@@ -68,7 +68,7 @@ function seatingNote(seats: PlayerController[]): string {
   const people = seats.filter((seat) => seat !== 'bot').length;
   const note = people === 0 ? 'Bots only: you watch them play.'
     : people === 1 ? 'One person against bots.'
-      : `Pass & Play: ${people} people share this device and pass it on each turn.`;
+      : `Pass and Play: ${people} people share this device and pass it on each turn.`;
   return people < seats.length ? `${note} Easy bots suit learning; Hard bots think ahead before each play.` : note;
 }
 
@@ -125,7 +125,7 @@ export function SetupScreen({
     <section className="menu-screen setup-screen card-enter">
       <header className="menu-nav">
         <button type="button" className="icon-button" onClick={onBack} aria-label="Back"><Icon name="back" /></button>
-        <h2 aria-label="Set The Table">New Game</h2>
+        <h2 aria-label="Set The Table">Pass and Play</h2>
       </header>
 
       <div className="sr-only" aria-label="Match snapshot">

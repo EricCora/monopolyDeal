@@ -12,10 +12,22 @@ import UIKit
 struct HandTouch: UIGestureRecognizerRepresentable {
     enum Phase { case began, moved, ended, cancelled }
 
-    var onChange: (Phase, CGPoint) -> Void
+    /// The phase, the touch within the hand, and the touch on screen. A scrolling hand moves
+    /// under the finger, so only the screen position says how far the finger went.
+    var onChange: (Phase, CGPoint, CGPoint) -> Void
+
+    /// Lets the upright phone hand scroll while this recognizer is watching the same finger.
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other.view is UIScrollView
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
     func makeUIGestureRecognizer(context: Context) -> Recognizer {
         let recognizer = Recognizer()
+        recognizer.delegate = context.coordinator
         recognizer.cancelsTouchesInView = false
         recognizer.delaysTouchesBegan = false
         recognizer.delaysTouchesEnded = false
@@ -24,11 +36,12 @@ struct HandTouch: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) {
         let location = context.converter.localLocation
+        let screen = context.converter.location(in: .global)
         switch recognizer.state {
-        case .began: onChange(.began, location)
-        case .changed: onChange(.moved, location)
-        case .ended: onChange(.ended, location)
-        case .cancelled, .failed: onChange(.cancelled, location)
+        case .began: onChange(.began, location, screen)
+        case .changed: onChange(.moved, location, screen)
+        case .ended: onChange(.ended, location, screen)
+        case .cancelled, .failed: onChange(.cancelled, location, screen)
         default: break
         }
     }
@@ -57,8 +70,17 @@ struct HandTouch: UIGestureRecognizerRepresentable {
     }
 }
 
-/// The viewer's hand as an arc of cards. Cards overlap more as the hand grows, so it
-/// always fits the screen. Tap to play, or drag a card up onto the table. Hold to spread
+/// Where a scrolling hand is. Not observed, so scrolling doesn't redraw the hand.
+@MainActor
+private final class HandScroll {
+    var offset: CGFloat = 0
+    /// Still gliding after a swipe. A touch then stops the hand rather than playing a card.
+    var isGliding = false
+}
+
+/// The viewer's hand as an arc of cards. Cards overlap more as the hand grows, until an
+/// upright phone would hide their names. Then they sit side by side and the hand scrolls.
+/// Tap to play, or drag a card up onto the table. Hold to spread
 /// the hand and slide along it: the card under your finger lifts up, large enough to read.
 struct HandFan: View {
     @Environment(AppModel.self) private var app
@@ -86,10 +108,15 @@ struct HandFan: View {
     @State private var holdTask: Task<Void, Never>?
     @State private var isFanned = false
     @State private var focusedCard: String?
+    @State private var scrollPosition = ScrollPosition(edge: .leading)
+    @State private var scroll = HandScroll()
 
     /// How soon the hand starts to spread, and how long a touch can last and still count as
     /// a tap. Spreading starts well before a tap has ended, so it feels immediate.
     private static let holdDelay: Duration = .milliseconds(60)
+    /// Longer than a tap, so a swipe can start scrolling before the hand is held.
+    private static let scrollingHoldDelay: Duration = .milliseconds(260)
+    private static let scrollGap: CGFloat = 8
     private static let tapWindow: TimeInterval = 0.25
     private static let moveTolerance: CGFloat = 12
     private static let focusScale: CGFloat = 1.5
@@ -99,9 +126,26 @@ struct HandFan: View {
     private var cards: [String] { dealtCount.map { Array(allCards.prefix($0)) } ?? allCards }
     private var sideMargin: CGFloat { isFanned ? 6 : 17 }
 
+    private func isPhoneUpright(_ width: CGFloat) -> Bool { !landscape && width < 600 }
+
+    /// Whether overlapping would cover the cards' names. Decided by the whole hand, so it
+    /// doesn't change while the opening hand is being dealt.
+    private func scrolls(viewport: CGFloat) -> Bool {
+        guard isPhoneUpright(viewport), allCards.count > 1 else { return false }
+        return (viewport - cardWidth - 34) / CGFloat(allCards.count - 1) < cardWidth * 0.72
+    }
+
+    private func contentWidth(viewport: CGFloat) -> CGFloat {
+        guard scrolls(viewport: viewport) else { return viewport }
+        return max(viewport, 12 + CGFloat(allCards.count) * (cardWidth + Self.scrollGap) - Self.scrollGap)
+    }
+
     /// Where each card's center sits. A held hand spreads as wide as the screen allows.
-    private func centers(width: CGFloat) -> [CGFloat] {
+    private func centers(viewport width: CGFloat) -> [CGFloat] {
         let count = cards.count
+        if scrolls(viewport: width) {
+            return (0..<count).map { 6 + cardWidth / 2 + CGFloat($0) * (cardWidth + Self.scrollGap) }
+        }
         // The outer cards tilt, so they need some margin to stay on screen.
         let available = width - cardWidth - 2 * sideMargin
         let spacing = count > 1 ? min(cardWidth * (isFanned ? 1.0 : 0.93), available / CGFloat(count - 1)) : 0
@@ -111,13 +155,13 @@ struct HandFan: View {
 
     /// The topmost card under a touch. Later cards overlap earlier ones.
     private func cardIndex(atX x: CGFloat, width: CGFloat) -> Int? {
-        let positions = centers(width: width)
+        let positions = centers(viewport: width)
         return positions.indices.last { abs(positions[$0] - x) <= cardWidth / 2 }
     }
 
     /// While the hand is held, every point along it belongs to the nearest card.
     private func nearestCard(toX x: CGFloat, width: CGFloat) -> String? {
-        let positions = centers(width: width)
+        let positions = centers(viewport: width)
         return positions.indices.min { abs(positions[$0] - x) < abs(positions[$1] - x) }.map { cards[$0] }
     }
 
@@ -129,27 +173,24 @@ struct HandFan: View {
             : Set<String>()
         GeometryReader { geometry in
             let width = geometry.size.width
-            let positions = centers(width: width)
-            ZStack(alignment: .bottomLeading) {
-                ForEach(Array(cards.enumerated()), id: \.element) { index, cardId in
-                    handCard(cardId, index: index, count: cards.count, playable: playable.contains(cardId))
-                        .position(
-                            x: cardX(cardId, center: positions[index], width: width),
-                            y: geometry.size.height - cardWidth * CardView.aspect / 2
-                        )
+            if isPhoneUpright(width) {
+                ScrollView(.horizontal) {
+                    cardRow(playable: playable, viewport: width, height: geometry.size.height)
                 }
-            }
-            .frame(width: width, height: geometry.size.height)
-            // A gesture on the card stack itself can make VoiceOver merge the
-            // first card with the entire hand. Keep touch tracking separate
-            // from the individual cards and their existing named actions.
-            .overlay {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .gesture(HandTouch { phase, location in
-                        handleTouch(phase, at: location, width: width, playable: playable)
-                    })
-                    .accessibilityHidden(true)
+                .scrollIndicators(.hidden)
+                .scrollPosition($scrollPosition)
+                // A held or dragged card rises above the hand.
+                .scrollClipDisabled()
+                .scrollDisabled(!scrolls(viewport: width) || isFanned || dragging != nil)
+                .onScrollGeometryChange(for: CGFloat.self, of: \.contentOffset.x) { _, x in scroll.offset = x }
+                .onScrollPhaseChange { _, phase in scroll.isGliding = phase == .decelerating }
+                .onChange(of: allCards.count) { old, new in
+                    // Cards join at the end. Bring a new draw into view, but not the opening deal.
+                    guard old > 0, new > old, scrolls(viewport: width) else { return }
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { scrollPosition.scrollTo(edge: .trailing) }
+                }
+            } else {
+                cardRow(playable: playable, viewport: width, height: geometry.size.height)
             }
         }
         .frame(height: cardWidth * CardView.aspect + 8)
@@ -163,25 +204,57 @@ struct HandFan: View {
         .onChange(of: session.viewerId) { endHold() }
     }
 
+    private func cardRow(playable: Set<String>, viewport: CGFloat, height: CGFloat) -> some View {
+        let positions = centers(viewport: viewport)
+        let scrolling = scrolls(viewport: viewport)
+        return ZStack(alignment: .bottomLeading) {
+            ForEach(Array(cards.enumerated()), id: \.element) { index, cardId in
+                handCard(cardId, index: index, count: cards.count, playable: playable.contains(cardId), flat: scrolling)
+                    .position(
+                        x: cardX(cardId, center: positions[index], viewport: viewport),
+                        y: height - cardWidth * CardView.aspect / 2
+                    )
+            }
+        }
+        .frame(width: contentWidth(viewport: viewport), height: height)
+        // A gesture on the card stack itself can make VoiceOver merge the
+        // first card with the entire hand. Keep touch tracking separate
+        // from the individual cards and their existing named actions.
+        .overlay {
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(HandTouch { phase, location, screen in
+                    handleTouch(phase, at: location, screen: screen, width: viewport, playable: playable)
+                })
+                .accessibilityHidden(true)
+        }
+    }
+
     /// Keeps the enlarged card on screen at either end of the hand.
-    private func cardX(_ cardId: String, center: CGFloat, width: CGFloat) -> CGFloat {
+    private func cardX(_ cardId: String, center: CGFloat, viewport: CGFloat) -> CGFloat {
         guard focusedCard == cardId else { return center }
         let half = cardWidth * Self.focusScale / 2 + 6
-        return min(max(center, half), max(half, width - half))
+        let left = scrolls(viewport: viewport) ? scroll.offset : 0
+        return min(max(center, left + half), max(left + half, left + viewport - half))
     }
 
     /// One recognizer covers the whole hand, so a held finger can slide from card to card.
-    private func handleTouch(_ phase: HandTouch.Phase, at location: CGPoint, width: CGFloat, playable: Set<String>) {
-        let translation = CGSize(width: location.x - touchStartLocation.x, height: location.y - touchStartLocation.y)
+    private func handleTouch(_ phase: HandTouch.Phase, at location: CGPoint, screen: CGPoint, width: CGFloat, playable: Set<String>) {
+        let scrolling = scrolls(viewport: width)
+        let translation = CGSize(width: screen.x - touchStartLocation.x, height: screen.y - touchStartLocation.y)
         let distance = hypot(translation.width, translation.height)
         switch phase {
         case .began:
-            touchStartLocation = location
+            touchStartLocation = screen
             touchStartTime = CACurrentMediaTime()
             touchedCard = cardIndex(atX: location.x, width: width).map { cards[$0] }
             holdTask?.cancel()
+            if scrolling && scroll.isGliding {
+                touchedCard = nil
+                return
+            }
             holdTask = Task {
-                try? await Task.sleep(for: Self.holdDelay)
+                try? await Task.sleep(for: scrolling ? Self.scrollingHoldDelay : Self.holdDelay)
                 if !Task.isCancelled { beginHold(atX: location.x, width: width) }
             }
         case .moved:
@@ -194,6 +267,8 @@ struct HandFan: View {
             }
             guard distance > Self.moveTolerance else { return }
             holdTask?.cancel()
+            // A sideways swipe scrolls. It can't turn into a play later in the same touch.
+            if scrolling && dragging == nil && abs(translation.width) > abs(translation.height) { touchedCard = nil }
             if let touchedCard, playable.contains(touchedCard) {
                 dragging = touchedCard
                 dragOffset = translation
@@ -265,7 +340,7 @@ struct HandFan: View {
     }
 
     @ViewBuilder
-    private func handCard(_ cardId: String, index: Int, count: Int, playable: Bool) -> some View {
+    private func handCard(_ cardId: String, index: Int, count: Int, playable: Bool, flat: Bool) -> some View {
         let middle = CGFloat(count - 1) / 2
         let offsetFromMiddle = CGFloat(index) - middle
         let maxTilt: CGFloat = isFanned ? 1.2 : (count > 7 ? 2.2 : 3.2)
@@ -274,9 +349,9 @@ struct HandFan: View {
         // 39pt past its slot. Limit the angle, not the card size or tap area.
         // The parent provides 12pt per side; leave 2pt clear of the screen.
         let cornerLimit = atan2(sideMargin + 10, cardWidth * CardView.aspect) * 180 / .pi
-        let restingTilt = landscape ? fanPosition * min(8, maxTilt * 3)
+        let restingTilt = flat ? 0 : landscape ? fanPosition * min(8, maxTilt * 3)
             : offsetFromMiddle * min(maxTilt, cornerLimit / max(1, middle))
-        let restingDrop = landscape ? 7 * fanPosition * fanPosition : min(6.3, offsetFromMiddle * offsetFromMiddle * 0.7)
+        let restingDrop = flat ? 0 : landscape ? 7 * fanPosition * fanPosition : min(6.3, offsetFromMiddle * offsetFromMiddle * 0.7)
         let selected = ui.selectedCardId == cardId
         let isDragging = dragging == cardId
         let isFocused = focusedCard == cardId
@@ -295,7 +370,7 @@ struct HandFan: View {
             .offset(
                 x: isDragging ? dragOffset.width : 0,
                 y: (isDragging ? dragOffset.height : 0)
-                    + (selected && !isFanned ? -24 : 0)
+                    + (selected && !isFanned ? (flat ? -12 : -24) : 0)
                     + (isFocused ? -18 : (isFanned ? -6 : restingDrop))
             )
             .modifier(ShakeEffect(animatableData: ui.shakeCardId == cardId ? ui.shakeToken : 0))

@@ -221,7 +221,7 @@ export function SettingsScreen({
           ) : null}
           {renderToggle('Show Rules Hints', uiPreferences.showRulesDrawerHints, onToggleRulesDrawerHints)}
         </div>
-        {!inMatch ? <p className="settings-subtitle settings-footnote">Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.</p> : null}
+        {!inMatch ? <p className="settings-subtitle settings-footnote">Custom rules add sets to win, hand limit and plays per turn to Pass and Play. No Mercy always uses the official rules.</p> : null}
       </section>
 
       {!inMatch ? (

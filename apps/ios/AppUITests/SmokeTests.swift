@@ -594,7 +594,7 @@ final class GameplayUITests: XCTestCase {
         app.buttons["postgame.done"].tap()
         // Wait for the game cover to dismiss and for the iPhone to rotate back.
         // The navigation button can exist behind the cover before it can receive the tap.
-        let back = app.navigationBars["New Game"].buttons["BackButton"]
+        let back = app.navigationBars["Pass and Play"].buttons["BackButton"]
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard !self.app.buttons["postgame.done"].exists, isSafelyHittable(back) else { return false }
             guard UIDevice.current.userInterfaceIdiom == .phone else { return true }

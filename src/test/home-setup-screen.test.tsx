@@ -80,7 +80,7 @@ describe('The home screen', () => {
     const deal = screen.getByRole('region', { name: "Today's deal" });
     expect(deal).toHaveTextContent('Thu, Dec 3');
     expect(screen.getByRole('img', { name: /sly deal/i })).toBeInTheDocument();
-    const start = screen.getByRole('button', { name: /new game/i });
+    const start = screen.getByRole('button', { name: /pass and play/i });
     expect(start.compareDocumentPosition(deal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('button', { name: /resume saved game/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /daily challenge/i })).toHaveLength(1);
@@ -112,7 +112,7 @@ describe('The home screen', () => {
     expect(screen.getByRole('button', { name: /start daily challenge/i })).toBeInTheDocument();
     fireEvent.click(resume);
     expect(onResumeGame).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: /new game/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /pass and play/i })).toBeInTheDocument();
   });
 
   it('shows a room shortcut above the past-game recap and hides it when the seat deadline passes', () => {

@@ -155,7 +155,7 @@ struct HomeView: View {
             }
             VStack(spacing: 9) {
                 Button { app.path.append(.setup) } label: {
-                    CircuitEntry(title: "New Game", detail: "Pass & Play · 2–5 players", symbol: "rectangle.stack.fill",
+                    CircuitEntry(title: "Pass and Play", detail: "One device · 2–5 players", symbol: "rectangle.stack.fill",
                                  colors: colors, primary: app.activeGame == nil)
                 }
                 .buttonStyle(CircuitButtonStyle(colors: colors, primary: app.activeGame == nil))
@@ -192,7 +192,7 @@ struct HomeView: View {
 
     // MARK: Play
 
-    /// One gold button: Resume while a game is in progress, otherwise New Game.
+    /// One gold button: Resume while a game is in progress, otherwise Pass and Play.
     @ViewBuilder
     private var playButtons: some View {
         if let active = app.activeGame {
@@ -201,7 +201,7 @@ struct HomeView: View {
                 Button {
                     app.path.append(.setup)
                 } label: {
-                    Label("New Game", systemImage: "rectangle.on.rectangle")
+                    Label("Pass and Play", systemImage: "rectangle.on.rectangle")
                         .font(.headline.weight(.bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 50)
@@ -216,7 +216,7 @@ struct HomeView: View {
                 app.path.append(.setup)
             } label: {
                 goldSurface(
-                    Label("New Game", systemImage: "suit.spade.fill")
+                    Label("Pass and Play", systemImage: "suit.spade.fill")
                         .font(.system(.title3, design: .rounded, weight: .heavy))
                         .frame(maxWidth: .infinity, minHeight: 60)
                 )
@@ -313,7 +313,7 @@ struct HomeView: View {
                 Button {
                     app.path.append(.setup)
                 } label: {
-                    HomeRow(title: "New Game", detail: "Pass and play", icon: "rectangle.on.rectangle", accent: style.accent)
+                    HomeRow(title: "Pass and Play", detail: "One device", icon: "rectangle.on.rectangle", accent: style.accent)
                 }
                 .buttonStyle(HomePressStyle())
                 .accessibilityIdentifier("home.newGame")
@@ -557,7 +557,7 @@ struct SetupView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("New Game")
+        .navigationTitle("Pass and Play")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -567,7 +567,7 @@ struct SetupView: View {
         var note = switch people {
         case 0: "Bots only: you watch them play."
         case 1: "One person against bots."
-        default: "Pass & Play: \(people) people share this device and pass it on each turn."
+        default: "Pass and Play: \(people) people share this device and pass it on each turn."
         }
         if people < seats.count { note += " Easy bots suit learning; Hard bots think ahead before each play." }
         return note
@@ -993,7 +993,7 @@ struct SettingsView: View {
                 Text("Gameplay")
             } footer: {
                 if !duringGame {
-                    Text("Custom rules add sets to win, hand limit and plays per turn to New Game. No Mercy always uses the official rules.")
+                    Text("Custom rules add sets to win, hand limit and plays per turn to Pass and Play. No Mercy always uses the official rules.")
                 }
             }
             if !duringGame {

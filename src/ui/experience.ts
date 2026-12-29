@@ -131,7 +131,7 @@ export const MATCH_MODE_DEFINITIONS: Record<MatchMode, MatchModeDefinition> = {
     badge: 'Hot Seat',
     homeTitle: 'New local game',
     homeDescription: 'Pass one device around the table, tune the seats, and start fast without lobby setup.',
-    homeCta: 'New Game (Hot Seat)',
+    homeCta: 'Pass and Play',
     tableKicker: 'Hot Seat',
   },
   practice: {

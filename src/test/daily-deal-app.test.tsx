@@ -29,11 +29,11 @@ describe('Today’s Deal', () => {
     expect(loadActiveGame()?.gameState.ruleset?.winCompleteSets).toBe(3);
   });
 
-  it('ignores the New Game roster and house rules without changing that setup', async () => {
+  it('ignores the Pass and Play roster and house rules without changing that setup', async () => {
     const preferences = loadUiPreferences();
     saveUiPreferences({ ...preferences, experimental: { ...preferences.experimental, customRules: true } });
     render(<App />);
-    const openSetup = () => fireEvent.click(screen.getByRole('button', { name: /^New Game/i }));
+    const openSetup = () => fireEvent.click(screen.getByRole('button', { name: /^Pass and Play/i }));
     openSetup();
     fireEvent.change(screen.getByRole('textbox', { name: 'Player 2 Name' }), { target: { value: 'Guest' } });
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Win Sets' }), { target: { value: 4 } });

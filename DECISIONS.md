@@ -2,6 +2,26 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-29 | Second playtest: fair bots, readable hands, more to learn
+
+Four models played and reviewed the game. The [spec](docs/specs/2026-12-29-four-phases.md) lists the four phases. The choices that weren't obvious:
+
+**Hard never sees hidden cards.** Before it tries a move it pools every card it can't see and deals them again at random, discards included, because their order gives away the next reshuffle. The same visible table gives the same move. It doesn't yet remember cards it has legitimately seen. Hard won't end its turn while it can bank money, place a property or building, or draw with Pass Go. In 66 two-player Classic games it won 35 against Easy, which is too few to call it stronger, so setup says it thinks ahead rather than that it plays better.
+
+**The log says what moved, not what was owed.** "Anna paid Eric $5 for $2 owed." Exact and short payments read as before.
+
+**An upright phone scrolls its hand.** Seven overlapped cards hide their names, and the wrong one gets played. Cards sit side by side once overlapping would cover names, a new draw scrolls into view, and a swipe can never become a play. Holding still magnifies without playing. Landscape and iPad keep the fan. Web follows the same idea. This replaces the 2026-12 rule that the web hand never scrolls; the page itself still never does.
+
+**Practice lessons share one data file.** Both apps read `DealSchool/lessons.json`. A finished lesson says whether its goal was met.
+
+**Progress counts only results this device knows.** Older matches without a recorded local winner are left out rather than guessed. Pass-and-play counts everyone at the table.
+
+**A returning online player sees what changed.** The device keeps only its position in the public log, never cards or event text.
+
+**The final-play lead-in stays on the device.** Share links still carry only the public exchange.
+
+**Pass and Play is named for what it is.** "New Game" sounded like the way into every mode.
+
 ## 2026-12-28 | Playtest fixes: keep the game, tell the truth, show the table
 
 Three agents played nine games. The [spec](docs/specs/2026-12-27-playtest-ux.md) lists the approved changes. The choices that weren't obvious:

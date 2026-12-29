@@ -87,7 +87,7 @@ export function PlayWithFriendsEntry({
           </div>
         </section>
       </div>
-      <p className="menu-note">Sharing one screen? Use New Game for pass and play.</p>
+      <p className="menu-note">Sharing one screen? Use Pass and Play.</p>
     </div>
   );
 }

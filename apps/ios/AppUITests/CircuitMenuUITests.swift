@@ -115,7 +115,7 @@ final class CircuitMenuUITests: XCTestCase {
             app.navigationBars["Settings"].buttons.firstMatch.tap()
             guard tap("home.newGame") else { return }
             capture("Local")
-            app.navigationBars["New Game"].buttons.firstMatch.tap()
+            app.navigationBars["Pass and Play"].buttons.firstMatch.tap()
             guard tap("home.online") else { return }
             capture("Friends")
             XCTAssertTrue(app.buttons["friends.nearby"].exists)

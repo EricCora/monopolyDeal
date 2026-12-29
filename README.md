@@ -8,7 +8,7 @@ Live at https://monopoly-deal-smoky.vercel.app. Working on the code? Start with 
 
 - 2 to 5 player local and private-room matches with custom player names
 - Today’s Deal is a seeded solo Classic game against Daily Rival; the web table keeps the turn goal in view
-- Table School offers two repeatable Classic puzzles on the table. Practice paying rent without breaking a set and deciding when to use Just Say No.
+- Table School offers eight short, repeatable lessons on the table: paying rent without breaking a set, when to use Just Say No, completing a set, placing a Wild, charging the most rent, Sly Deal, finding the winning play and No Mercy debt.
 - Turn flow enforcement (draw, up to 3 plays, discard to 7, pass)
 - Play handling for money, properties, wild cards, and action cards
 - Counter flow with `Just Say No` chains
@@ -101,7 +101,7 @@ Win by stealing a complete set with Deal Breaker to unlock **Watch final play** 
 
 ## No Mercy Rules
 
-- New Game and multiplayer lobbies let the host choose `No Mercy`; the choice is locked once play starts and automatically uses the official 2–5 player rules.
+- Pass and Play and multiplayer lobbies let the host choose `No Mercy`; the choice is locked once play starts and automatically uses the official 2–5 player rules.
 - No Mercy uses its own reproducible 115-card playable deck (plus the physical reference cards), including the new action cards and the $15 money card. Classic's 106-card catalog remains unchanged.
 - Every player starts with three debt chips. After drawing, debts are settled before normal plays; each repayment card counts as one of the three plays. If a player cannot fully pay, all payable Bank/property cards transfer and one debt chip records the creditor.
 - Debt chips, Shack attachments, variant selection, and all No Mercy pending selections are carried through autosaves, checkpoints, reconnects, rematches, and deterministic replay state.
@@ -211,7 +211,7 @@ Use the full `Settings` screen from Home to control:
 
 ## Saved Games
 
-- Home now surfaces primary modes for `New Game (Hot Seat)`, `Practice vs Bots`, and `Play Multiplayer (Live Online)`.
+- Home now surfaces primary modes for `Pass and Play`, `Practice vs Bots`, and `Play Multiplayer (Live Online)`.
 - `Resume Saved Game` on Home is a quick-resume shortcut for the active autosave.
 - `Saved Games` opens manual slots (up to 5) with `Load`, `Save Here`, `Rename`, and `Delete`.
 - In-game `Save Game` opens the same slot manager and can save the current match to a new or existing slot.

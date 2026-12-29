@@ -117,7 +117,7 @@ export function HomeScreen({
     ? `${completedDailyDetail}.`
     : `${tried ? 'Tried today. Win' : "Today's deal: win"} within ${dailyChallenge.targetTurns} turns.${dailyChallenge.bestWinTurnCount == null ? '' : ` Best win: ${dailyChallenge.bestWinTurnCount} turns.`}`;
 
-  const newGameLabel = 'New Game (Hot Seat): Start Hot Seat';
+  const newGameLabel = 'Pass and Play: share this device';
 
   const panelView = panel ? (
     <HomePanel panel={panel} onPlayDaily={onStartDailyChallenge} onOpenStats={onOpenStats} singleDailyEntry={homeHierarchy} triedToday={tried} />
@@ -133,7 +133,7 @@ export function HomeScreen({
     </button>
   ) : (
     <button type="button" className="home-primary" onClick={onNewGame} aria-label={newGameLabel}>
-      <Icon name="spade" /> New Game
+      <Icon name="spade" /> Pass and Play
     </button>
   );
 
@@ -177,7 +177,7 @@ export function HomeScreen({
           {primaryPlay}
           {activeGame ? (
             <button type="button" className="home-secondary" onClick={onNewGame} aria-label={newGameLabel}>
-              <Icon name="cards" /> New Game
+              <Icon name="cards" /> Pass and Play
             </button>
           ) : (
             <button type="button" className="sr-only" onClick={onResumeGame}>Resume Saved Game</button>
@@ -188,7 +188,7 @@ export function HomeScreen({
       <div className="home-list">
         {homeHierarchy && activeGame ? (
           <button type="button" className="home-row" onClick={onNewGame} aria-label={newGameLabel}>
-            <ModeRow icon="cards" title="New Game" detail="Pass and play" />
+            <ModeRow icon="cards" title="Pass and Play" detail="One device, 2–5 players" />
           </button>
         ) : null}
         <button type="button" className="home-row" onClick={() => setPracticeOpen(true)} aria-label="Practice vs Bots" aria-haspopup="dialog" aria-expanded={practiceOpen}>

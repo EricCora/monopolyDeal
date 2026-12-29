@@ -147,6 +147,17 @@ export function HandFan({
   }, [cards, containerWidth, fitMode, isFanned, landscape, club, scrollHand]);
   const { width, cardWidth, centers } = layout;
 
+  // New cards join at the end of a scrolling hand, so bring a draw into view.
+  const cardCountRef = useRef(cards.length);
+  useEffect(() => {
+    const drew = cardCountRef.current > 0 && cards.length > cardCountRef.current;
+    cardCountRef.current = cards.length;
+    const hand = containerRef.current;
+    if (!drew || !scrollHand || !hand?.scrollTo) return;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    hand.scrollTo({ left: hand.scrollWidth, behavior: still ? 'auto' : 'smooth' });
+  }, [cards.length, scrollHand]);
+
   const localPoint = (event: ReactPointerEvent) => {
     const rect = containerRef.current?.getBoundingClientRect();
     return { x: event.clientX - (rect?.left ?? 0) + (containerRef.current?.scrollLeft ?? 0), y: event.clientY - (rect?.top ?? 0) };

@@ -211,7 +211,7 @@ describe('App', () => {
 
   it('starts a five-player hot-seat match with all configured names', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.change(screen.getByLabelText(/total players/i), { target: { value: '5' } });
     expect(screen.getByDisplayValue('Player 5')).toBeInTheDocument();
     fireEvent.change(screen.getByDisplayValue('Player 5'), { target: { value: 'Fifth seat' } });
@@ -226,7 +226,7 @@ describe('App', () => {
   it('does not re-prompt reveal for same player after an action', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     expect(screen.getByText(/opening step/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /reveal turn for alpha/i })).toBeInTheDocument();
@@ -259,7 +259,7 @@ describe('App', () => {
     afterBank.players[0].bank.push(afterBank.players[0].hand.shift()!);
     mockedApplyAction.mockReturnValueOnce({ state: afterBank, events: [] });
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
@@ -325,7 +325,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(within(screen.getByLabelText(/player hand/i)).getByRole('button', { name: /brown card/i }));
@@ -357,7 +357,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -395,7 +395,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /auto-select payment/i }));
@@ -449,7 +449,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -479,7 +479,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -513,7 +513,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -533,7 +533,7 @@ describe('App', () => {
   it('shows and uses undo controls for reversible plays in the same turn', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -552,7 +552,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -575,7 +575,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /draw cards/i }));
@@ -612,7 +612,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -671,7 +671,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -723,7 +723,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -787,7 +787,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /wild railroad\/green card/i }));
@@ -821,7 +821,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(within(screen.getByLabelText(/player hand/i)).getByRole('button', { name: /brown card/i }));
@@ -849,7 +849,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -884,7 +884,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -931,7 +931,7 @@ describe('App', () => {
     ]);
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -1011,7 +1011,7 @@ describe('App', () => {
     ]);
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -1050,7 +1050,7 @@ describe('App', () => {
       label: `Take ${setId} brown set`, action: { type: 'deal_breaker_pick', playerId: 'p1', color: 'brown', setId },
     })));
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     const beta = screen.getByRole('heading', { name: 'Beta' }).closest('article')!;
@@ -1086,7 +1086,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /play deal breaker on beta/i }));
@@ -1118,7 +1118,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /charge beta rent for brown/i }));
@@ -1156,7 +1156,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /play deal breaker on beta/i }));
@@ -1365,7 +1365,7 @@ describe('App', () => {
   it('blocks gameplay actions while paused and allows them again after resume', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -1386,7 +1386,7 @@ describe('App', () => {
   it('opens and closes the rules reference drawer via click and Escape', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -2486,7 +2486,7 @@ describe('App', () => {
   it('saves current game to a slot and loads it from saved games', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /save game/i }));
     fireEvent.click(screen.getByRole('button', { name: /save current game/i }));
@@ -2571,14 +2571,14 @@ describe('App', () => {
   it('does not carry paused state into a new match', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /^pause$/i }));
     expect(screen.getByRole('dialog', { name: /game paused/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /home/i }));
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
 
@@ -2610,7 +2610,7 @@ describe('App', () => {
   it('offers Circuit settings only in Game menu and restores focus after closing', () => {
     mockMatchMedia(true);
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     expect(document.querySelector('.club-table')).toBeInTheDocument();
@@ -2631,7 +2631,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /back/i }));
     expect(screen.getByRole('heading', { name: /monopoly deal local/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     expect(screen.getByRole('heading', { name: /game table/i })).toBeInTheDocument();
     const reveal = screen.getByRole('button', { name: /reveal turn/i });
@@ -2682,7 +2682,7 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Table appearance: Christmas' })).toBeInTheDocument();
     expect(document.querySelector('.game-shell')).toHaveClass('table-style-christmas', 'card-back-classic-red');
     expect(document.querySelector('.game-shell')).toHaveAttribute('data-still', 'true');
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     const menu = screen.getByRole('button', { name: 'Game menu' });
@@ -2728,7 +2728,7 @@ describe('App', () => {
 
     const { container } = render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -2761,7 +2761,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -2793,7 +2793,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -2819,7 +2819,7 @@ describe('App', () => {
 
     const { container } = render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -2845,7 +2845,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));
@@ -2883,7 +2883,7 @@ describe('App', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new game/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pass and play/i }));
     fireEvent.click(screen.getByRole('button', { name: /start match/i }));
     fireEvent.click(screen.getByRole('button', { name: /reveal turn/i }));
     fireEvent.click(screen.getByRole('button', { name: /\$1 card/i }));

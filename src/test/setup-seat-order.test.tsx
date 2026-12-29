@@ -30,7 +30,7 @@ describe('Turn order in local setup', () => {
     expect(reorderSetupSeats(setup, ['s1', 's2', 's3'])).toBeNull();
   });
 
-  it('shows a Turn Order card on the New Game screen that reports the new order', () => {
+  it('shows a Turn Order card on the Pass and Play screen that reports the new order', () => {
     const onReorderSeats = vi.fn();
     render(
       <SetupScreen

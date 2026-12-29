@@ -22,3 +22,21 @@ it('gives seven portrait cards separate hit areas and never plays during horizon
     expect(play).not.toHaveBeenCalled();
   } finally { rect.mockRestore(); }
 });
+
+it('brings newly drawn cards into view, but leaves the opening hand at its start', () => {
+  const cards = Array.from({ length: 5 }, (_, i) => 'money_1#' + i);
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 375, 150));
+  const scrollTo = vi.fn();
+  const original = HTMLElement.prototype.scrollTo;
+  HTMLElement.prototype.scrollTo = scrollTo as typeof original;
+  try {
+    const hand = (held: string[]) => <HandFan cards={held} playableCardIds={new Set(held)} selectedCardId={null}
+      interactive onCardClick={() => undefined} onInspectCard={() => undefined} />;
+    const { rerender } = render(hand(cards));
+    expect(scrollTo).not.toHaveBeenCalled();
+    rerender(hand([...cards, 'money_2#0', 'money_2#1']));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    rerender(hand(cards));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  } finally { rect.mockRestore(); HTMLElement.prototype.scrollTo = original; }
+});
