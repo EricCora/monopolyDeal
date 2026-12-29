@@ -1,0 +1,28 @@
+.room-return-notice {
+  position: fixed;
+  z-index: 60;
+  inset: max(10px, env(safe-area-inset-top)) 0 auto;
+  margin: auto;
+  width: min(90vw, 480px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 14px;
+  background: var(--night);
+  color: var(--foreground);
+  box-shadow: 0 4px 20px #0005;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.room-return-notice div {
+  flex: 1;
+  max-height: 24dvh;
+  overflow: auto;
+}
+
+.room-return-notice p {
+  margin: 4px 0 0;
+}

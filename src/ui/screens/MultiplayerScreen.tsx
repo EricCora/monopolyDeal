@@ -94,8 +94,8 @@ function DifficultyPicker({ label, value, disabled, onChange }: {
   );
 }
 
-import { useEffect, useMemo, useState } from 'react';
-import { isLanResolvableHost, listMultiplayerLanOrigins } from '../../network/multiplayerClient';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { listMultiplayerLanOrigins } from '../../network/multiplayerClient';
 import type {
   MultiplayerConnectionState,
   MultiplayerConnectionUiState,
@@ -257,14 +257,15 @@ function recoveryReasonText(reason: 'room_not_found' | 'reconnect_expired'): str
 
 function recoveryStateLabel(entry: MultiplayerRecoveryEntry): string {
   if (entry.recoveryState === 'reconnecting') return 'Reconnecting';
-  if (entry.recoveryState === 'expired') return 'Reconnect expired';
+  if (entry.recoveryState === 'expired') return isTurnRoomCode(entry.roomCode) ? 'Seat expired' : 'Reconnect expired';
   if (entry.recoveryState === 'room_closed') return 'Room closed';
   if (entry.recoveryState === 'resume_failed') return 'Resume needs attention';
-  return 'Waiting to reconnect';
+  return isTurnRoomCode(entry.roomCode) ? 'Saved between turns' : 'Waiting to reconnect';
 }
 
 function recoveryStateDescription(entry: MultiplayerRecoveryEntry): string {
   if (entry.recoveryState === 'expired') {
+    if (isTurnRoomCode(entry.roomCode)) return 'This saved seat expired. Ask the host for a new invite.';
     return 'The reconnect window expired for this room. Keep the code if you still need to coordinate with the host.';
   }
   if (entry.recoveryState === 'room_closed') {
@@ -276,7 +277,9 @@ function recoveryStateDescription(entry: MultiplayerRecoveryEntry): string {
   if (entry.recoveryState === 'reconnecting') {
     return 'A reconnect attempt is already in progress for this room.';
   }
-  return 'This browser still has the stored seat details for this live room.';
+  return isTurnRoomCode(entry.roomCode)
+    ? 'Your seat is saved. Open the game to check whose move is next.'
+    : 'This browser still has the stored seat details for this live room.';
 }
 
 function canResumeRecoveryEntry(entry: MultiplayerRecoveryEntry | null | undefined): boolean {
@@ -360,6 +363,11 @@ export function MultiplayerScreen({
   onBack,
 }: MultiplayerScreenProps) {
   const { friendsHub } = releaseExperience;
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error && !loading) errorRef.current?.focus();
+  }, [error, loading]);
+  const turnRecovery = recoveryEntry && isTurnRoomCode(recoveryEntry.roomCode);
   const wide = useWideCircuit();
   const landscapePhone = useLandscapePhone() || wide;
   const [roomDetail, setRoomDetail] = useState<string | null>(null);
@@ -428,7 +436,7 @@ export function MultiplayerScreen({
 
     const currentUrl = new URL(window.location.origin);
     const currentPort = Number(currentUrl.port || (currentUrl.protocol === 'https:' ? 443 : 80));
-    const isLocalhost = currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1' || currentUrl.hostname === '::1';
+    const isLocalhost = currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1' || currentUrl.hostname === '[::1]';
     if (!isLocalhost) return;
 
     let cancelled = false;
@@ -475,14 +483,14 @@ export function MultiplayerScreen({
     const fallbackInviteLink = `${window.location.origin}/join/${session.roomCode}`;
     const currentHostname = currentUrl.hostname;
     const currentPort = Number(currentUrl.port || (currentUrl.protocol === 'https:' ? 443 : 80));
-    const isLocalhost = currentHostname === 'localhost' || currentHostname === '127.0.0.1' || currentHostname === '::1';
+    const isLocalhost = currentHostname === 'localhost' || currentHostname === '127.0.0.1' || currentHostname === '[::1]';
 
     const runCopy = async () => {
       let resolvedInviteLink = activeInviteResolution?.lanOrigin
         ? `${activeInviteResolution.lanOrigin}/join/${session.roomCode}`
         : fallbackInviteLink;
       let fallbackNotice = activeInviteResolution?.fallbackNotice ?? 'Room code copied instead.';
-      let hasShareableInvite = isLanResolvableHost(currentHostname) || !resolvedInviteLink.includes('localhost');
+      let hasShareableInvite = !isLocalhost || Boolean(activeInviteResolution?.lanOrigin);
 
       if (!hasShareableInvite && isLocalhost && !activeInviteResolution?.fallbackNotice && !activeInviteResolution?.lanOrigin) {
         try {
@@ -522,7 +530,7 @@ export function MultiplayerScreen({
       // A phone's share sheet reaches messages and other apps directly, as on iOS.
       if (typeof navigator.share === 'function') {
         try {
-          await navigator.share({ title: 'Join my Monopoly Deal room', text: `Room code: ${session.roomCode}`, url: resolvedInviteLink });
+          await navigator.share({ title: 'Join my Monopoly Deal room', text: `${roomIsTurnBased ? 'Turn-by-turn' : 'Live'} room · Code ${session.roomCode}`, url: resolvedInviteLink });
           onCopyInviteLink();
           return;
         } catch (error) {
@@ -617,9 +625,9 @@ export function MultiplayerScreen({
   const clubOnline = (landscapePhone && unifiedEntry) || enteringRoom || overview;
   const reconnectUiBannerText = useMemo(() => {
     if (connectionUiState === 'reconnecting_attempting') return 'Connection lost. Attempting automatic reconnect.';
-    if (connectionUiState === 'reconnect_handshake_pending') return 'Reconnected to server. Restoring seat credentials.';
+    if (connectionUiState === 'reconnect_handshake_pending') return 'Checking your saved seat…';
     if (connectionUiState === 'resync_pending') return 'Seat restored. Syncing authoritative room state.';
-    if (connectionUiState === 'recovered') return 'Reconnect recovered successfully.';
+    if (connectionUiState === 'recovered') return 'Your seat is restored.';
     if (connectionUiState === 'resume_failed') return 'Could not resume this seat automatically. Refresh or rejoin the room.';
     if (connectionUiState === 'timed_out') return 'Reconnect window expired. Rejoin with room code.';
     if (connectionUiState === 'room_ended') return 'Room is no longer available.';
@@ -654,14 +662,16 @@ export function MultiplayerScreen({
     const connectedPlayers = roomView.players.filter((player) => player.connected);
     const connectedUnready = connectedPlayers.filter((player) => !player.ready);
     if (connectedUnready.length === 0) {
-      if (connectedPlayers.length < 2) return 'Need at least two connected players to start.';
+      if (connectedPlayers.length < 2) return isHost && roomView.status === 'lobby'
+        ? 'Invite a friend or add a bot to start.' : 'Need at least two connected players to start.';
       if (!isHost) return 'Everyone here is ready. The host starts the match.';
       return roomView.canStart
         ? `Everyone is ready for ${selectedPreset?.label ?? 'the selected preset'}.`
         : 'Waiting for a player to reconnect before starting.';
     }
     const names = connectedUnready.map((player) => player.name).join(', ');
-    return `Waiting on ready check for ${names}.`;
+    const next = connectedPlayers.length < 2 && isHost && roomView.status === 'lobby' ? ' Invite a friend or add a bot.' : '';
+    return `Waiting on ready check for ${names}.${next}`;
   }, [isHost, roomView, selectedPreset]);
 
   const nameEditor = you && roomView && !roomView.started && roomView.role !== 'spectator' && onRenameSelf
@@ -670,7 +680,7 @@ export function MultiplayerScreen({
 
   const roomStatus = (
     <>
-      {reconnectUiBannerText ? <p className="setup-subtitle">{reconnectUiBannerText}</p> : null}
+      {session && reconnectUiBannerText ? <p className="setup-subtitle" role="status">{reconnectUiBannerText}</p> : null}
       {runtimeStateBannerText ? <p className="setup-subtitle">{runtimeStateBannerText}</p> : null}
       {showDevStatusChip && !clubOnline ? (
         <p className="setup-subtitle">
@@ -732,7 +742,8 @@ export function MultiplayerScreen({
         </section>
       ) : null}
 
-      {healthOk === false ? (
+      {error ? <p ref={errorRef} className="error" role="alert" tabIndex={-1}>{error}</p> : null}
+      {healthOk === false && !error ? (
         <p className="error">
           {isLocalDevApi
             ? `Multiplayer server not reachable at ${apiBase}. For two-device LAN play run npm run dev:lan:all.`
@@ -750,15 +761,17 @@ export function MultiplayerScreen({
             <section className="multiplayer-recovery-shell" aria-label="Resume your room">
               <h3>Resume Your Room</h3>
               <p>
-                Room <strong>{recoveryEntry.roomCode}</strong> as <strong>{recoveryEntry.playerName}</strong>.
+                {turnRecovery ? 'Turn-by-turn' : 'Live'} · Room <strong>{recoveryEntry.roomCode}</strong> as <strong>{recoveryEntry.playerName}</strong>.
               </p>
               <p>Status: {recoveryStateLabel(recoveryEntry)}.</p>
               <p>{recoveryStateDescription(recoveryEntry)}</p>
               {typeof recoveryEntry.reconnectDeadlineMs === 'number' ? (
-                <p>Reconnect window: {deadlineLabel(recoveryEntry.reconnectDeadlineMs)}</p>
+                <p>{turnRecovery ? 'Seat held for' : 'Reconnect window'}: {deadlineLabel(recoveryEntry.reconnectDeadlineMs)}</p>
               ) : null}
               {recoveryEntry.lastKnownStatus ? (
-                <p>Last known room state: {recoveryEntry.lastKnownStatus}{recoveryEntry.lastKnownRuntimeState ? ` · ${recoveryEntry.lastKnownRuntimeState}` : ''}</p>
+                <p>Last seen: {recoveryEntry.lastKnownStatus === 'lobby' ? 'In the lobby'
+                  : recoveryEntry.lastKnownStatus === 'finished' ? 'Game finished'
+                    : recoveryEntry.lastKnownRuntimeState?.startsWith('paused') ? 'Game paused' : 'Game in progress'}</p>
               ) : null}
               <div className="actions multiplayer-primary-actions">
                 <button
@@ -883,7 +896,7 @@ export function MultiplayerScreen({
               <button type="button" className="cta-primary" onClick={copyInviteLink} disabled={loading} aria-label="Copy Invite Link">Invite friends</button>
             </div>
             {nameEditor}
-            <span aria-live="polite">{copyNotice ?? (roomIsTurnBased ? 'Come back when it’s your turn.' : 'Share the link or code to invite players.')}</span>
+            <span aria-live="polite">{copyNotice ?? (roomIsTurnBased ? 'Back saves your seat between turns.' : 'Share the link or code. Back keeps your seat until it expires.')}</span>
           </section>
           <section className="club-ready" aria-label="Ready to play">
             <h3>{roomView.variant === 'no_mercy' ? 'No Mercy' : 'Classic'}{selectedPreset ? ` · ${selectedPreset.label}` : ''}</h3>
@@ -898,7 +911,7 @@ export function MultiplayerScreen({
             <p role="status">{readyBlockingText}</p>
             <div>
               <button type="button" className={you.ready ? undefined : 'cta-primary'} onClick={() => onSetReady(!you.ready)} disabled={loading} aria-label={you.ready ? 'Mark Not Ready' : 'Mark Ready'}>
-                {you.ready ? 'Not Ready' : "I'm Ready"}
+                {you.ready ? 'Undo ready' : "I'm Ready"}
               </button>
               {isHost && <button type="button" className={roomView.canStart ? 'cta-primary' : undefined} onClick={() => onStartMatch()} disabled={loading || !roomView.canStart}>Start Match</button>}
             </div>
@@ -913,25 +926,28 @@ export function MultiplayerScreen({
                 {roomView?.turnBased ? <p className="room-kind-note">Play when you’re free. The room checks for moves every 30 seconds while open; you can also refresh manually.</p> : null}
                 {roomView?.role === 'spectator' ? <p className="room-kind-note">You&apos;re watching. Every hand stays hidden.</p> : null}
                 <div className="multiplayer-status-strip" aria-label="Room connection status">
-                  <span className={`multiplayer-status-pill ${connectionTone(connectionState)}`}>
-                    {connectionLabel(connectionState)}
-                  </span>
-                  <span className={`multiplayer-status-pill ${connectionUiTone(connectionUiState)}`}>
-                    {connectionUiLabel(connectionUiState)}
-                  </span>
-                  <span className={`multiplayer-status-pill ${roomIsTurnBased ? 'is-neutral' : pushTone(pushState)}`}>
-                    {roomIsTurnBased ? 'Turn-by-turn' : pushLabel(pushState)}
-                  </span>
+                  {connectionUiState === 'connected' ? (
+                    <span className={`multiplayer-status-pill ${connectionTone(connectionState)}`}>
+                      {connectionLabel(connectionState)}
+                    </span>
+                  ) : (
+                    <span className={`multiplayer-status-pill ${connectionUiTone(connectionUiState)}`}>
+                      {connectionUiLabel(connectionUiState)}
+                    </span>
+                  )}
+                  {!roomIsTurnBased && pushState !== 'disabled' && (
+                    <span className={`multiplayer-status-pill ${pushTone(pushState)}`}>{pushLabel(pushState)}</span>
+                  )}
                 </div>
               </div>
               {roomView && !roomView.started && (you || isHost) ? (
                 <section className="multiplayer-lobby-ready" aria-label="Ready to play">
-                  <h4>Ready to play</h4>
+                  <h4>{you?.ready ? 'You’re ready' : 'Ready to play?'}</h4>
                   {readyBlockingText ? <p className="multiplayer-lobby-waiting" role="status">{readyBlockingText}</p> : null}
                   <div className="actions multiplayer-ready-actions">
                     {you ? (
                       <button type="button" className={you.ready ? undefined : 'cta-primary'} onClick={() => onSetReady(!you.ready)} disabled={loading || actionBlocked} aria-label={you.ready ? 'Mark Not Ready' : 'Mark Ready'}>
-                        {you.ready ? 'Not Ready' : "I'm Ready"}
+                        {you.ready ? 'Undo ready' : "I'm Ready"}
                       </button>
                     ) : null}
                     {isHost ? (
@@ -957,7 +973,6 @@ export function MultiplayerScreen({
                   {nameEditor}
                 </article>
               </div>
-              <p className="multiplayer-room-hero-note">One room code, one shared turn state, and reconnect timing always visible from the header.</p>
             </div>
             <div className="multiplayer-room-actions-grid">
               <div className="multiplayer-room-action-group">
@@ -973,12 +988,15 @@ export function MultiplayerScreen({
               </div>
               <div className="multiplayer-room-action-group">
                 <p className="multiplayer-room-action-label">Room Session</p>
+                {roomView?.role !== 'spectator' && (
+                  <p className="room-kind-note">Back keeps your seat until it expires. Forget Room gives it up permanently.</p>
+                )}
                 <div className="actions multiplayer-room-actions">
-                  <button type="button" onClick={onRefresh} disabled={loading || actionBlocked}>
+                  <button type="button" onClick={onRefresh} disabled={loading || runtimeBlocking || (reconnectUiBlocking && connectionUiState !== 'resume_failed')}>
                     Refresh
                   </button>
                   <button type="button" onClick={onLeaveRoom} disabled={loading || actionBlocked}>
-                    Forget Room
+                    {roomView?.role === 'spectator' ? 'Stop Watching' : 'Forget Room'}
                   </button>
                 </div>
               </div>
@@ -1004,8 +1022,9 @@ export function MultiplayerScreen({
                   {roomView.winnerId
                     ? `Winner: ${roomView.players.find((player) => player.id === roomView.winnerId)?.name ?? roomView.winnerId}`
                     : promptPlayerName
-                      ? `Turn: ${promptPlayerName}`
-                      : 'Waiting for players.'}
+                      ? (roomView.promptPlayerId === roomView.yourPlayerId && !roomView.botSeatIds?.includes(roomView.yourPlayerId)
+                        ? 'Your move' : `Turn: ${promptPlayerName}`)
+                      : `${roomView.players.length} of 5 seats filled`}
                 </p>
               </header>
               <div className="multiplayer-lobby-top">
@@ -1145,11 +1164,11 @@ export function MultiplayerScreen({
                       <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.totalPlayers}</p>
                     </article>
                     <article className="multiplayer-lobby-snapshot-item">
-                      <p className="multiplayer-lobby-snapshot-label">Ready</p>
+                      <p className="multiplayer-lobby-snapshot-label">Players ready</p>
                       <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.readyPlayers}/{lobbySnapshot.totalPlayers}</p>
                     </article>
                     <article className="multiplayer-lobby-snapshot-item">
-                      <p className="multiplayer-lobby-snapshot-label">Connected</p>
+                      <p className="multiplayer-lobby-snapshot-label">Players online</p>
                       <p className="multiplayer-lobby-snapshot-value">{lobbySnapshot.connectedPlayers}/{lobbySnapshot.totalPlayers}</p>
                     </article>
                     <article className="multiplayer-lobby-snapshot-item">
@@ -1209,7 +1228,7 @@ export function MultiplayerScreen({
                         </td>
                         <td>
                           <span className={`multiplayer-connection-chip ${player.connected ? 'is-online' : 'is-offline'}`}>
-                            {playerConnectionLabel(player.connected, player.lastSeenAt)}
+                            {roomIsTurnBased ? 'Seat saved' : playerConnectionLabel(player.connected, player.lastSeenAt)}
                           </span>
                         </td>
                         <td>{player.handCount}</td>
@@ -1233,9 +1252,7 @@ export function MultiplayerScreen({
                     </button>
                   ))}
                 </div>
-              ) : (
-                <p className="multiplayer-lobby-waiting">Waiting for your turn or for the host to start.</p>
-              )}
+              ) : null}
 
               {roomView.activityFeed.length > 0 ? (
                 <section className="multiplayer-activity-panel" aria-label="Recent room activity">
@@ -1308,9 +1325,6 @@ export function MultiplayerScreen({
           )}
         </div>
       )}
-
-      {error ? <p className="error">{error}</p> : null}
-
     </section>
   );
 }

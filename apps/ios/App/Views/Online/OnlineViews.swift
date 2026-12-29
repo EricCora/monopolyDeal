@@ -2,6 +2,7 @@ import DealEngine
 import DealOnline
 import DealStats
 import SwiftUI
+import UIKit
 
 /// Host a room, join one by code, or return to the room you were in.
 struct OnlineHomeView: View {
@@ -161,6 +162,7 @@ struct OnlineGameView: View {
     var match: OnlineMatch
 
     @State private var showChat = false
+    @State private var showRoomInfo = false
     @State private var confirmForget = false
     @State private var replay: ReplayRequest?
     @State private var replayFailed = false
@@ -187,6 +189,9 @@ struct OnlineGameView: View {
                         .id(flight.id)
                 }
             }
+        }
+        .sheet(isPresented: $showRoomInfo) {
+            if let view = match.view { roomInfo(view) }
         }
         .sheet(isPresented: $showChat) {
             ChatSheet(match: match)
@@ -285,13 +290,55 @@ struct OnlineGameView: View {
         }
     }
 
+    private func roomInfo(_ view: RoomView) -> some View {
+        NavigationStack {
+            List {
+                Section(view.turnBased == true ? "Turn-by-turn" : "Live room") {
+                    Text(view.nextMoveLabel).font(.headline)
+                    Text("Turn \(view.gameState?.turnCount ?? 0)")
+                    if view.paused { Text(view.pauseMessage) }
+                    Button("Refresh", systemImage: "arrow.clockwise") {
+                        Task { await match.connection.refresh() }
+                    }
+                }
+                if let summary = match.returnSummary {
+                    Section("While you were away") { Text(summary) }
+                }
+                if !view.isSpectator {
+                    Section("Leaving the table") {
+                        Text(view.turnBased == true
+                             ? "Exit Match saves your seat between turns. Forget Room gives it up permanently."
+                             : "Exit Match saves your seat until the reconnect window closes. Forget Room gives it up permanently.")
+                    }
+                }
+            }
+            .navigationTitle("Room \(view.roomCode)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showRoomInfo = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
     private func roomBar(_ view: RoomView) -> some View {
         HStack(spacing: 8) {
             ConnectionPill(status: match.connection.status, turnBased: view.turnBased == true)
                 .accessibilityIdentifier(view.turnBased == true ? "room.turnBased" : "room.connection")
-            Text("Room \(view.roomCode)")
-                .font(.caption.weight(.heavy).monospaced())
-                .foregroundStyle(SoftWhite(0.8))
+            Button { showRoomInfo = true } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(view.nextMoveLabel).font(.caption.weight(.heavy))
+                    Text(match.returnSummary == nil ? view.roomCode : "Recap ›")
+                        .font(.caption2.weight(.medium))
+                }
+                .lineLimit(1)
+                .foregroundStyle(.white)
+                .frame(minHeight: 32)
+            }
+            .accessibilityHint("Room details, recent moves and refresh")
+            .accessibilityIdentifier("room.details")
             if view.isSpectator {
                 Label("Watching", systemImage: "eye.fill")
                     .font(.caption2.weight(.heavy))
@@ -508,6 +555,8 @@ struct RoomLobbyView: View {
     private var view: RoomView? { match.view }
     /// The order the host just dropped, shown until the room reports it back.
     @State private var pendingOrder: [PlayerId]?
+    @State private var copiedCode = false
+    @State private var updatingReady = false
     @State private var editingName = false
     @State private var draftName = ""
     private var you: RoomPlayer? { view.flatMap { room in room.players.first { $0.id == room.yourPlayerId } } }
@@ -521,10 +570,10 @@ struct RoomLobbyView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         header(view)
-                        roster(view)
                         actions(view)
+                        roster(view)
                         if view.isHost { hostControls(view) } else { guestSummary(view) }
-                        Text("Back keeps your seat. Forget Room gives it up.")
+                        Text("Back keeps your seat until it expires. Forget Room gives it up permanently.")
                             .font(.caption)
                             .foregroundStyle(SoftWhite(0.75))
                         Button("Forget Room", role: .destructive, action: onForget)
@@ -605,6 +654,14 @@ struct RoomLobbyView: View {
                 }
                 .accessibilityLabel("Chat")
             }
+            if match.connection.status == .disconnected || match.connection.status == .reconnecting {
+                Button("Refresh room", systemImage: "arrow.clockwise") {
+                    Task { await match.connection.refresh() }
+                }
+                .font(.subheadline.weight(.bold))
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("room.refresh")
+            }
             if view.turnBased == true {
                 Text("Check back for the next move. The room refreshes while open, and the seat is kept for up to 60 days.")
                     .font(.caption)
@@ -621,6 +678,22 @@ struct RoomLobbyView: View {
                         .foregroundStyle(colors.text)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("room.code")
+                }
+                .layoutPriority(1)
+                Button {
+                    UIPasteboard.general.string = view.roomCode
+                    copiedCode = true
+                } label: {
+                    Image(systemName: copiedCode ? "checkmark" : "doc.on.doc")
+                        .foregroundStyle(colors.accent)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(copiedCode ? "Room code copied" : "Copy room code")
+                .accessibilityIdentifier("room.copyCode")
+                .task(id: copiedCode) {
+                    guard copiedCode else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    copiedCode = false
                 }
                 ShareLink(item: inviteText(view), subject: Text("Join my Monopoly Deal room")) {
                     Label("Invite", systemImage: "square.and.arrow.up")
@@ -937,16 +1010,24 @@ struct RoomLobbyView: View {
 
     private func actions(_ view: RoomView) -> some View {
         VStack(spacing: 8) {
-            Text(readinessMessage(view))
+            let offline = match.connection.status == .disconnected || match.connection.status == .reconnecting
+            Text(offline ? "Waiting for the room to reconnect before you can play." : view.readinessMessage)
                 .font(.caption)
                 .foregroundStyle(SoftWhite(0.75))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("room.readyStatus")
-            Button(you?.ready == true ? "Not Ready" : "I'm Ready") {
+            Button(you?.ready == true ? "Undo ready" : "I'm Ready") {
                 let ready = !(you?.ready ?? false)
-                Task { await match.connection.run { client, session, revision in try await client.setReady(session, ready: ready, expectedRevision: revision) } }
+                updatingReady = true
+                Task {
+                    defer { updatingReady = false }
+                    await match.connection.run { client, session, revision in
+                        try await client.setReady(session, ready: ready, expectedRevision: revision)
+                    }
+                }
             }
             .buttonStyle(CircuitButtonStyle(colors: colors, primary: you?.ready != true))
+            .disabled(offline || updatingReady)
             .accessibilityIdentifier("room.ready")
             if view.isHost {
                 Button {
@@ -965,20 +1046,10 @@ struct RoomLobbyView: View {
                     Label(view.isFinished ? "Start Next Game" : "Start Match", systemImage: "play.fill")
                 }
                 .buttonStyle(CircuitButtonStyle(colors: colors, primary: view.canStart || view.canRematch))
-                .disabled(!(view.canStart || view.canRematch))
+                .disabled(offline || updatingReady || !(view.canStart || view.canRematch))
                 .accessibilityIdentifier("room.start")
             }
         }
-    }
-
-    private func readinessMessage(_ view: RoomView) -> String {
-        if view.canStart || view.canRematch { return "Everyone is ready. Start when you're set." }
-        if view.isFinished { return "Mark ready for the next game. The host starts when the table is ready." }
-        let connected = view.players.filter(\.connected)
-        if connected.count < 2 { return "At least two players are needed to start." }
-        let unready = connected.filter { !$0.ready }.map(\.name)
-        if !unready.isEmpty { return "Waiting for \(unready.joined(separator: ", ")) to get ready." }
-        return view.isHost ? "Waiting for a player to reconnect." : "Everyone here is ready. The host starts the match."
     }
 
     private func activity(_ view: RoomView) -> some View {

@@ -171,6 +171,43 @@ public struct RoomView: Codable, Hashable, Sendable {
     public var hasEnded: Bool { roomRuntimeState == "ended_timeout" }
     public var yourSeat: RoomPlayer? { players.first { $0.id == yourPlayerId } }
 
+    /// The next decision can belong to someone other than the player taking the turn.
+    public var nextMoveLabel: String {
+        if hasEnded { return "Room ended" }
+        if isFinished { return "Game over" }
+        if paused { return "Paused" }
+        guard started, let id = promptPlayerId, let player = players.first(where: { $0.id == id }) else {
+            return "Waiting for players"
+        }
+        if !isSpectator && id == yourPlayerId && botSeatIds?.contains(id) != true {
+            return "Your move"
+        }
+        return "Waiting for \(player.name)"
+    }
+
+    public var readinessMessage: String {
+        if canStart || canRematch {
+            return isHost ? "Everyone is ready. Start when you're set." : "Everyone is ready. The host starts the match."
+        }
+        let connected = players.filter(\.connected)
+        if connected.count < 2 {
+            return isHost ? "Invite a friend or add a bot to start." : "At least two players are needed to start."
+        }
+        if yourSeat?.ready == false {
+            return isFinished ? "Mark ready for the next game." : "Tap I’m Ready when you’re set."
+        }
+        let unready = connected.filter { !$0.ready }.map(\.name)
+        if !unready.isEmpty { return "Waiting for \(unready.joined(separator: ", ")) to get ready." }
+        if let missing = players.first(where: { !$0.connected }) { return "Waiting for \(missing.name) to reconnect." }
+        return "Everyone here is ready. The host starts the match."
+    }
+
+    /// Only report new entries from this match's existing game log.
+    public func returnSummary(after seen: Int) -> String? {
+        guard !isSpectator, let history = gameState?.history, seen >= 0, history.count > seen else { return nil }
+        return history.dropFirst(seen).suffix(2).map(\.message).joined(separator: " ")
+    }
+
     /// It's this seat's prompt, but the server listed no moves. That means the view is stale.
     public var isAwaitingMissingMoves: Bool {
         started && !isFinished && !paused && !hasEnded

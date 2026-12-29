@@ -135,7 +135,8 @@ function sanitizeName(input: string): string {
 }
 
 function sanitizeRoomCode(input: string): string {
-  return input.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const invite = input.match(/(?:https?:\/\/[^\s/]+\/|monopolydeal:\/\/)join\/([a-z0-9]{4,8})(?=[/?#\s]|$)/i);
+  return (invite?.[1] ?? input).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 }
 
 function hasExplicitJoinPath(pathname: string): boolean {
@@ -824,8 +825,14 @@ export function useMultiplayerRoom({
   }, [persistRecoveryEntry, reconnectSessionSingleFlight]);
 
   useEffect(() => {
-    if (session && roomView) markRoomLiveInTab(session.roomCode);
-  }, [roomView, session]);
+    const code = session?.roomCode;
+    if (!code || roomView?.roomCode !== code) return;
+    markRoomLiveInTab(code);
+    // Preserve an incoming invite until the selected room actually loads.
+    if (hasExplicitJoinPath(window.location.pathname) && window.location.pathname !== `/join/${code}`) {
+      window.history.replaceState(window.history.state, '', `/join/${code}`);
+    }
+  }, [roomView?.roomCode, session?.roomCode]);
 
   const hostRoom = useCallback(async (mode: 'live' | 'turn' = 'live'): Promise<boolean> => {
     setLoading(true);

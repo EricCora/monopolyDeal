@@ -16,6 +16,8 @@ final class OnlineMatch: TableSession {
     private var recordedSignature: String?
     private(set) var summary: PostGameSummary?
     private(set) var unlocked: [AchievementId] = []
+    private var observedMatch: Double?
+    private(set) var returnSummary: String?
     private var lastSeenChatId = 0
     private(set) var unreadChat = 0
     var chatOpen = false {
@@ -136,11 +138,27 @@ final class OnlineMatch: TableSession {
         }
     }
 
+    func prepareForReturn() {
+        observedMatch = nil
+        returnSummary = nil
+    }
+
     /// Called when the room changes: counts unread chat, nudges on a new prompt, and records a finished match.
     func observeChange() {
         guard let view else { return }
         if !view.isSpectator, let game = view.gameState {
             SessionVault.rememberMatch(game.createdAt, for: view.roomCode)
+            // Save only the log position, never cards, event text or credentials.
+            let key = "monopolyDeal.onlineLogPosition"
+            let seat = "\(view.roomCode).\(view.yourPlayerId).\(game.createdAt)"
+            let previous = UserDefaults.standard.dictionary(forKey: key)?[seat] as? Int
+            if observedMatch != game.createdAt {
+                observedMatch = game.createdAt
+                returnSummary = previous.flatMap { view.returnSummary(after: $0) }
+            }
+            if previous != game.history.count {
+                UserDefaults.standard.set([seat: game.history.count], forKey: key)
+            }
         }
         #if DEBUG
         autoplayIfNeeded(view)

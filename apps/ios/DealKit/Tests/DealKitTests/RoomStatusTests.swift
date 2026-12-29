@@ -36,6 +36,47 @@ final class RoomStatusTests: XCTestCase {
         return try JSONDecoder().decode(RoomView.self, from: JSONSerialization.data(withJSONObject: body))
     }
 
+    func testJoiningFromASharedMessageRequiresOneUnambiguousCode() {
+        XCTAssertEqual(RoomInvite.pastedCode(RoomInvite.text(roomCode: "TURN42")), "TURN42")
+        XCTAssertEqual(RoomInvite.pastedCode(" ab-cde "), "ABCDE")
+        XCTAssertNil(RoomInvite.pastedCode("https://example.org/join/ABCDE monopolydeal://join/TURN42"))
+        XCTAssertNil(RoomInvite.pastedCode("TOO-LONG"))
+    }
+
+    func testNextMoveNamesThePromptOwnerAndRespectsPauseAndBotCover() throws {
+        var room = try view(prompt: "a")
+        XCTAssertEqual(room.nextMoveLabel, "Your move")
+        room.botSeatIds = ["a"]
+        XCTAssertEqual(room.nextMoveLabel, "Waiting for Ann")
+        XCTAssertEqual(try view(prompt: "b").nextMoveLabel, "Waiting for Bo")
+        XCTAssertEqual(try view(paused: true, prompt: "a").nextMoveLabel, "Paused")
+    }
+
+    func testReadinessNamesTheNextStep() throws {
+        var room = try view(you: "b", started: false)
+        room.players[0].ready = false
+        XCTAssertTrue(room.readinessMessage.contains("Ann"))
+        room.players[1].ready = false
+        XCTAssertTrue(room.readinessMessage.contains("I’m Ready"))
+        room.players[0].ready = true
+        room.players[1].ready = true
+        XCTAssertTrue(room.readinessMessage.contains("host starts"))
+    }
+
+    func testReturnSummaryOnlyShowsNewLogEntriesForPlayers() throws {
+        var room = try view()
+        var game = Engine.createGame(GameConfig(players: [
+            PlayerConfig(id: "a", name: "Ann"), PlayerConfig(id: "b", name: "Bo"),
+        ], seed: 42))
+        let data = Data(#"[{"timestamp":1,"type":"action","message":"Old"},{"timestamp":2,"type":"action","message":"New"}]"#.utf8)
+        game.history = try JSONDecoder().decode([GameEvent].self, from: data)
+        room.gameState = game
+        XCTAssertEqual(room.returnSummary(after: 1), "New")
+        XCTAssertNil(room.returnSummary(after: 3))
+        room.role = "spectator"
+        XCTAssertNil(room.returnSummary(after: 1))
+    }
+
     func testADroppedPlayerIsNamedAndOnlyAManualPauseCanBeResumed() throws {
         let dropped = try view(paused: true, pausedReason: "player_disconnect", runtime: "paused_disconnect", connected: ["a": true, "b": false])
         XCTAssertEqual(dropped.pauseMessage, "Bo dropped out. The match continues when they return.")

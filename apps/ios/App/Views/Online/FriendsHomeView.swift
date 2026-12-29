@@ -16,18 +16,7 @@ struct FriendsHomeView: View {
     private var nameIsSet: Bool { !app.preferences.onlineName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var canJoin: Bool { !code.isEmpty && nameIsSet && !app.onlineBusy }
 
-    /// The protocol's five-character live and six-character turn-room codes route
-    /// through the existing RoomClient. Hosts can also send an existing room invite.
-    private var code: String {
-        let cleaned = joinCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        let linkCode = URL(string: cleaned).flatMap { $0.scheme == nil ? nil : RoomInvite.roomCode(from: $0) }
-        let candidate = linkCode ?? cleaned.uppercased().filter { $0 != " " && $0 != "-" }
-        let turnLength = RoomClient.turnRoomCodeLength
-        guard candidate.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) }),
-              candidate.count == turnLength || candidate.count == turnLength - 1
-        else { return "" }
-        return candidate
-    }
+    private var code: String { RoomInvite.pastedCode(joinCode) ?? "" }
 
     var body: some View {
         ZStack {
@@ -36,7 +25,9 @@ struct FriendsHomeView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         resumedRooms
-                        if app.onlineBusy || app.onlineError != nil { connectionStatus }
+                        if app.onlineBusy || app.onlineError != nil {
+                            connectionStatus.id("friends.connection")
+                        }
                         nameField
                         joinPanel
                             .padding(15)
@@ -53,6 +44,11 @@ struct FriendsHomeView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .onChange(of: app.onlineError) { _, error in
+                    guard error != nil else { return }
+                    focusedField = nil
+                    scroll.scrollTo("friends.connection", anchor: .center)
+                }
                 .onChange(of: app.pendingJoinCode, initial: true) { _, pending in
                     guard let pending else { return }
                     joinCode = pending
@@ -78,7 +74,7 @@ struct FriendsHomeView: View {
                         Text("Room \(room.roomCode)")
                             .font(.headline.weight(.bold))
                             .foregroundStyle(.white)
-                        Text("Your seat: \(room.playerName)")
+                        Text("\(RoomClient.isTurnRoom(room.roomCode) ? "Turn-by-turn" : "Live") · Your seat: \(room.playerName)")
                             .font(.subheadline)
                             .foregroundStyle(SoftWhite(0.8))
                         Button("Resume Room", systemImage: "play.fill") {
