@@ -441,6 +441,7 @@ describe('the real UI tests', () => {
     expect(only).toEqual({
       'CircuitPreviewUITests/testEverySlyDealTargetFitsTheLivePhoneDock': 'phone',
       'GameplayUITests/testIPadTableWorksInLandscape': 'pad',
+      'PortraitHandUITests/testTheUprightHandShowsWholeCardsAndSwipingNeverPlaysOne': 'phone',
       'GameplayUITests/testHandCardNamesStayOnScreen': 'phone',
       'GameplayUITests/testCircuitLastPlayPlacesDarkBlueDirectly': 'phone',
       'GameplayUITests/testCircuitLastPlayPlacesDarkBlueFromAnotherPreview': 'phone',
