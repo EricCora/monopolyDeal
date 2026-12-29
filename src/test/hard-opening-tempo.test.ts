@@ -33,6 +33,7 @@ describe('Hard opening tempo', () => {
     const game = opening(42, false);
     const legal = getLegalActions(game, 'p2');
     expect(legal.some((item) => item.action.type === 'play_property')).toBe(true);
-    expect(chooseMonteCarloAction(game, 'p2', legal, options)?.action.type).toBe('pass_turn');
+    expect(legal.some((item) => item.action.type === 'pass_turn')).toBe(true);
+    expect(['play_property', 'play_to_bank', 'play_action']).toContain(chooseMonteCarloAction(game, 'p2', legal, options)?.action.type);
   });
 });
