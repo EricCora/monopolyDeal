@@ -122,6 +122,7 @@ struct ReplayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var heightClass
     @State private var match: ReplayMatch
     @State private var review: GameReviewModel?
     @State private var reviewOpen = false
@@ -398,18 +399,31 @@ struct ReplayView: View {
                     .font(.caption2.weight(.semibold).monospacedDigit())
                     .foregroundStyle(SoftWhite(0.8))
                     .accessibilityIdentifier("replay.position")
+                if isSideways && !match.choices.isEmpty { retryButton }
             }
-            if let state = match.retryStart {
-                Button("Retry This Turn", systemImage: "arrow.counterclockwise") { startRetry(state) }
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .dealGlass(interactive: true, in: Capsule())
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("replay.retry")
-            }
+            if !isSideways && match.retryStart != nil { retryButton.frame(maxWidth: .infinity, alignment: .leading) }
         }
+    }
+
+    /// A phone on its side has no height to spare, so Retry This Turn joins the slider's row.
+    /// It stays there, dimmed on moves it can't retry, so the slider never resizes mid-drag.
+    private var isSideways: Bool { heightClass == .compact }
+
+    private var retryButton: some View {
+        let state = match.retryStart
+        return Button("Retry This Turn", systemImage: "arrow.counterclockwise") {
+            if let state { startRetry(state) }
+        }
+        .font(.caption.weight(.bold))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .dealGlass(interactive: true, in: Capsule())
+        .opacity(state == nil ? 0.4 : 1)
+        .disabled(state == nil)
+        .accessibilityIdentifier("replay.retry")
     }
 
     private var handPicker: some View {

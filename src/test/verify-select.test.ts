@@ -442,6 +442,8 @@ describe('the real UI tests', () => {
       'CircuitPreviewUITests/testEverySlyDealTargetFitsTheLivePhoneDock': 'phone',
       'GameplayUITests/testIPadTableWorksInLandscape': 'pad',
       'PortraitHandUITests/testTheUprightHandShowsWholeCardsAndSwipingNeverPlaysOne': 'phone',
+      'ReplayLayoutUITests/testANoMercyReplayFitsSideways': 'phone',
+      'ReplayLayoutUITests/testAReplayFitsSidewaysOnASmallerPhone': 'phone',
       'GameplayUITests/testHandCardNamesStayOnScreen': 'phone',
       'GameplayUITests/testCircuitLastPlayPlacesDarkBlueDirectly': 'phone',
       'GameplayUITests/testCircuitLastPlayPlacesDarkBlueFromAnotherPreview': 'phone',

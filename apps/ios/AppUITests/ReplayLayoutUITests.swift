@@ -4,16 +4,17 @@ import XCTest
 /// The controls, both rivals, your sets and your hand all have to fit in the height.
 final class ReplayLayoutUITests: XCTestCase {
     func testANoMercyReplayFitsSideways() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         try check("large-phone", ["-autoplayVariant", "no_mercy"])
     }
 
     func testAReplayFitsSidewaysOnASmallerPhone() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         // The safe area of an 874x402 pt iPhone held sideways.
         try check("small-phone", ["-tableFrame", "750x382"], height: 382)
     }
 
     private func check(_ name: String, _ extra: [String], height: CGFloat? = nil) throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Landscape phone table")
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
@@ -53,13 +54,45 @@ final class ReplayLayoutUITests: XCTestCase {
         let bottom = height.map { top - 6 + $0 } ?? app.frame.maxY
         let frames = "\(name): bottom \(bottom) \(screen)"
         print(frames)
-        XCTAssertLessThanOrEqual(screen.hand.map(\.maxY).max()!, bottom, "The hand runs off the screen. \(frames)")
-        XCTAssertLessThanOrEqual(screen.sets.map(\.maxY).max()!, screen.board.maxY, "Set counts spill out of the table. \(frames)")
-        XCTAssertLessThanOrEqual(screen.board.maxY, screen.hand.map(\.minY).min()! + 1, "The table runs into the hand. \(frames)")
+        assertFits(screen, bottom: bottom, frames)
         XCTAssertTrue(retry.isHittable, frames)
         XCTAssertGreaterThanOrEqual(button.height, 43.9, frames)
         XCTAssertGreaterThanOrEqual(screen.slider.width, 120, "The slider is too short to use. \(frames)")
         XCTAssertFalse(button.intersects(screen.position), "Retry covers the move count. \(frames)")
+
+        // The end of the game has the tallest sets.
+        let width = screen.slider.width
+        let move = app.staticTexts["replay.position"]
+        let last = try XCTUnwrap(move.label.split(separator: " ").last.flatMap { Int($0) }, move.label)
+        // A busy Mac can drop the rest of a drag while the table redraws, so carry on from where it stopped.
+        for _ in 0..<6 where move.label != "Move \(last) of \(last)" {
+            let index = try XCTUnwrap(move.label.split(separator: " ").dropFirst().first.flatMap { Double($0) }, move.label)
+            // Only the thumb can be dragged. It's 37 pt wide and stays inside the track.
+            let thumb = 18.5 + (slider.frame.width - 37) * index / Double(last)
+            slider.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: thumb, dy: 0))
+                .press(forDuration: 0.2, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)),
+                       withVelocity: .slow, thenHoldForDuration: 0.4)
+        }
+        XCTAssertEqual(move.label, "Move \(last) of \(last)", "\(name): the replay never reached the end")
+        Thread.sleep(forTimeInterval: 0.8)
+        screen = try Screen(app)
+        let end = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        end.name = "replay-end-\(name)"
+        end.lifetime = .keepAlways
+        add(end)
+        XCTAssertNil(screen.retry, "\(name): a finished game has no turn to retry")
+        // The move count can gain a digit, but the button must hold its place.
+        XCTAssertEqual(screen.slider.width, width, accuracy: 16, "\(name): the slider changed length mid-drag")
+        XCTAssertGreaterThan(screen.sets.count, 1, name)
+        assertFits(screen, bottom: bottom, "\(name) at the end: \(screen)")
+    }
+
+    private func assertFits(_ screen: Screen, bottom: CGFloat, _ frames: String) {
+        XCTAssertLessThanOrEqual(screen.sets.map(\.maxY).max()!, screen.board.maxY, "Set counts spill out of the table. \(frames)")
+        // A hand can be empty at the end.
+        guard let handTop = screen.hand.map(\.minY).min(), let handBottom = screen.hand.map(\.maxY).max() else { return }
+        XCTAssertLessThanOrEqual(handBottom, bottom, "The hand runs off the screen. \(frames)")
+        XCTAssertLessThanOrEqual(screen.board.maxY, handTop + 1, "The table runs into the hand. \(frames)")
     }
 
     /// Every frame from one snapshot. The finished game stays on screen behind its replay, so
@@ -79,7 +112,7 @@ final class ReplayLayoutUITests: XCTestCase {
         private mutating func visit(_ element: any XCUIElementSnapshot, inBoard: Bool) {
             var inBoard = inBoard
             switch element.identifier {
-            case "replay.retry": retry = element.frame
+            case "replay.retry": retry = element.isEnabled ? element.frame : nil
             case "replay.close": close = element.frame
             case "replay.slider": slider = element.frame
             case "replay.position": position = element.frame

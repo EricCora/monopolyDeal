@@ -23,6 +23,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
 
     /// Room for the arc and the rotated outer cards' lower corners above the safe area.
     private static var handBottomClearance: CGFloat { 18 }
+    private static var replayHandBottomClearance: CGFloat { 10 }
     /// Room for "Your turn", the plays left and the status line.
     private static var statusWidth: CGFloat { 220 }
     private static var turnButtonsWidth: CGFloat { 148 }
@@ -30,6 +31,12 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
     /// 128 pt on a Pro Max, a little less on smaller phones.
     static func handCardWidth(height: CGFloat) -> CGFloat {
         max(48, min(128, (height * 0.27).rounded(), ((height - 96) * 0.36).rounded()))
+    }
+
+    /// Two rows of replay controls sit above the table, so the hand gives up height until the
+    /// rivals (66), your sets (122) and whole cards all fit. Nothing in a replay's hand is played.
+    static func replayHandCardWidth(height: CGFloat) -> CGFloat {
+        min(handCardWidth(height: height), max(44, ((height - 318) / CardView.aspect).rounded(.down)))
     }
 
     private var bottomPlayer: PlayerState? { session.viewer ?? session.game?.players.first }
@@ -51,7 +58,10 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
 
     var body: some View {
         GeometryReader { proxy in
-            let handWidth = Self.handCardWidth(height: proxy.size.height)
+            let replay = session.isReplay && extras != nil
+            let handWidth = replay
+                ? Self.replayHandCardWidth(height: proxy.size.height)
+                : Self.handCardWidth(height: proxy.size.height)
             VStack(spacing: 6) {
                 if let extras { extras }
                 HStack(alignment: .top, spacing: 6) {
@@ -63,7 +73,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                 .fixedSize(horizontal: false, vertical: true)
 
                 HStack(alignment: .bottom, spacing: 10) {
-                    CentrePiles(session: session, ui: ui, scale: handWidth / 112, accent: accent)
+                    CentrePiles(session: session, ui: ui, scale: max(handWidth / 112, replay ? 0.8 : 0), accent: accent)
                         .frame(maxHeight: .infinity)
                     if let player = bottomPlayer { board(player) }
                     if showsTurnButtons {
@@ -74,7 +84,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                 .frame(maxHeight: .infinity)
 
                 hand(handWidth)
-                    .padding(.bottom, Self.handBottomClearance)
+                    .padding(.bottom, replay ? Self.replayHandBottomClearance : Self.handBottomClearance)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
@@ -137,7 +147,10 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
             }
             GeometryReader { proxy in
                 // A lane is the card plus each card's revealed band, plus its label.
-                let cardWidth = min(70, max(36, (proxy.size.height - 26) / (CardView.aspect + 0.46 * (tallest - 1))))
+                // A replay has less height, so a covered card shows just its name band.
+                let band: CGFloat = session.isReplay ? 0.3 : 0.46
+                let smallest: CGFloat = session.isReplay ? 18 : 36
+                let cardWidth = min(70, max(smallest, (proxy.size.height - 28) / (CardView.aspect + band * (tallest - 1))))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 10) {
                         BankStack(
@@ -148,7 +161,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                             onOpen: isViewer ? { ui.showBank = true } : nil
                         )
                         ForEach(lanes) { lane in
-                            SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, space: space) { cardId in
+                            SetLane(lane: lane, variant: session.variant, cardWidth: cardWidth, band: band, space: space) { cardId in
                                 if isViewer { actions.tapBoardCard(cardId, in: lane.color) }
                             }
                             .rentSourceOutline(ReleaseExperience.rentFlow && !session.isReplay

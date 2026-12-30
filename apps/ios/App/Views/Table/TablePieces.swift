@@ -422,11 +422,13 @@ struct SetLane: View {
     var lane: BoardLane
     var variant: GameVariant
     var cardWidth: CGFloat
+    /// How much of each covered card shows, as a share of its width.
+    var band: CGFloat = 0.46
     var space: Namespace.ID?
     var onTap: (String) -> Void
 
     var body: some View {
-        let reveal = cardWidth * 0.46
+        let reveal = cardWidth * band
         let height = cardWidth * CardView.aspect + reveal * CGFloat(max(lane.entries.count - 1, 0))
         VStack(spacing: 4) {
             ZStack(alignment: .top) {
@@ -611,6 +613,8 @@ struct OpponentSummary: View {
                     if scoreboard != nil && !botPlaying {
                         ScoreboardHandCount(count: player.hand.count)
                     }
+                    // The landscape strip is short, so debts share the name's line there.
+                    if compact && scoreboard != nil && rentChoice == nil && variant == .no_mercy { DebtBadge(player: player) }
                     if botPlaying {
                         Text("Bot playing")
                             .font(.caption2.weight(.heavy))
@@ -646,7 +650,7 @@ struct OpponentSummary: View {
                 } else if let scoreboard {
                     TableScoreboard(score: scoreboard)
                         .accessibilityHidden(true)
-                    if variant == .no_mercy { DebtBadge(player: player) }
+                    if variant == .no_mercy && !compact { DebtBadge(player: player) }
                 } else {
                     HStack(spacing: compact ? 7 : 10) {
                         Label("\(player.hand.count)", systemImage: "rectangle.portrait.on.rectangle.portrait.fill")

@@ -2,6 +2,12 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-30 | A sideways replay fits the whole table
+
+Eric's phone showed a No Mercy replay with the hand cut off and set counts spilling out of the table. Two rows of replay controls plus a third for Retry This Turn needed more height than any iPhone has on its side.
+
+**The hand and sets shrink in a replay, not in play.** Nothing in a replay's hand is played, so whole small cards beat large cut-off ones. Retry This Turn shares the slider's row, as on the web, and stays there dimmed when it can't be used so the slider never changes length mid-drag. A rival's debts sit beside their name. Upright phones, iPad and live games keep their sizes.
+
 ## 2026-12-29 | Second playtest: fair bots, readable hands, more to learn
 
 Four models played and reviewed the game. The [spec](docs/specs/2026-12-29-four-phases.md) lists the four phases. The choices that weren't obvious:
