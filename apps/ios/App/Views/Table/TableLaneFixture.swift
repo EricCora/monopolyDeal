@@ -5,14 +5,15 @@ import Foundation
 import SwiftUI
 
 /// Small, exact table states for the table UI tests. Only reached through `ClubFixture`,
-/// so it needs the same isolated, seeded test launch.
+/// so it needs the same isolated, seeded test launch. The frame below works in any isolated launch.
 enum TableLaneFixture {
     static var name: String? { UserDefaults.standard.string(forKey: "tableCase") }
 
     /// `-tableFrame 750x382` holds the table at the size a smaller phone gives it,
     /// here the safe area of an 874x402 pt iPhone.
     static var frame: CGSize? {
-        guard ClubFixture.enabled, let raw = UserDefaults.standard.string(forKey: "tableFrame") else { return nil }
+        guard UserDefaults.standard.string(forKey: "storeDirectory")?.hasPrefix("uitest-") == true,
+              let raw = UserDefaults.standard.string(forKey: "tableFrame") else { return nil }
         let parts = raw.split(separator: "x").compactMap { Double($0) }
         return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
     }

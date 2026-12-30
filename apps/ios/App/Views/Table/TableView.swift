@@ -288,7 +288,9 @@ struct TableView: View {
                 .tableTestFrame()
                 .onAppear(perform: noteTurnedSideways)
             } else {
-                landscapeTable.onAppear(perform: noteTurnedSideways)
+                landscapeTable
+                    .tableTestFrame()
+                    .onAppear(perform: noteTurnedSideways)
             }
         } else {
             portraitTable(wide: wide, handWidth: min(118, size.width * 0.27))

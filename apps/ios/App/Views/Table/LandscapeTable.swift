@@ -188,6 +188,7 @@ struct LandscapeTable<MenuButton: View, Status: View, TurnButtons: View, Hand: V
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(isViewer && session.isViewersPrompt ? accent : Palette.mint.opacity(0.45), lineWidth: 1))
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("table.board")
     }
 }
