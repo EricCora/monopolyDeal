@@ -4,7 +4,7 @@ Web and iOS share rules, a matching UI and cross-play for local games, bots, liv
 
 ## Before editing
 
-- Read [parallel work](docs/PARALLEL_WORK.md). Use a separate branch and worktree beside `~/Developer/monopolyDeal`, outside iCloud. Run `npm ci` for dependencies and `npm run dev` for the web app.
+- Read [parallel work](docs/PARALLEL_WORK.md). Use a separate branch and worktree in `~/.worktrees/monopolyDeal/`, not beside `~/Developer/monopolyDeal`, and remove it when you finish. Run `npm ci` for dependencies and `npm run dev` for the web app.
 - Read the affected modules and nearby tests. For nontrivial work, write a short spec and plan. State assumptions. [Current docs](docs/README.md) distinguish working guidance from historical reports.
 - For a bug, **commit a failing regression test first**, then fix the code without editing that test. Never weaken, skip or delete tests to get a pass.
 

@@ -4,17 +4,17 @@ How several agents can work on this repo at once without getting in each other's
 
 ## Start of every task
 
-Give each agent its own worktree and branch. Never share a checkout.
+Give each agent its own worktree and branch. Never share a checkout. If your session already runs in its own worktree (under `~/.t3/worktrees` or `~/.codex/worktrees`), use that one.
 
 ```bash
 cd ~/Developer/monopolyDeal
 git fetch origin
-git worktree add ../monopolyDeal-<feature> -b feature/<feature> origin/master
-cd ../monopolyDeal-<feature>
+git worktree add ~/.worktrees/monopolyDeal/<feature> -b feature/<feature> origin/master
+cd ~/.worktrees/monopolyDeal/<feature>
 npm ci
 ```
 
-Keep worktrees outside `~/Desktop` and `~/Documents`. iCloud offloads files there, which stalls every tool (`DECISIONS.md` has the history). Each worktree needs its own `npm ci`.
+Keep worktrees out of `~/Developer`, which holds one folder per project (44 leftover copies of this repo had piled up there by 2026-12-30), and outside `~/Desktop` and `~/Documents`. iCloud offloads files there, which stalls every tool (`DECISIONS.md` has the history). Each worktree needs its own `npm ci`.
 
 ## What can't be shared
 
@@ -79,4 +79,4 @@ Eric's priority is keeping free accounts free.
 2. Add a `DECISIONS.md` entry for any rule or behavior choice, and update the docs your change makes untrue. `docs/README.md` lists which docs are current.
 3. Rebase on `origin/master` and rerun the checks if anything came in.
 4. Pushing, merging and deploying need Eric's go-ahead. A push to `master` deploys the web and room server straight away.
-5. Remove the worktree once it is no longer needed for handoff or review with `git worktree remove ../monopolyDeal-<feature>`.
+5. Remove the worktree before your final message, even if the branch isn't merged: `git worktree remove ~/.worktrees/monopolyDeal/<feature>`. The branch and its commits stay. If git refuses, save the uncommitted work first instead of using `--force`.
