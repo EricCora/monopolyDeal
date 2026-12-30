@@ -39,8 +39,6 @@ struct FirstGameTipBanner: View {
     @Environment(AppModel.self) private var app
     var match: LocalMatch
     @State private var seen: Set<FirstGameTip> = []
-    /// The tip whose strip is clear. The table slides down first, then the tip shows.
-    @State private var shown: FirstGameTip?
 
     private var moment: FirstGameTip? {
         match.game.flatMap { FirstGameTip.at($0, viewerId: "p1", seen: seen) }
@@ -73,16 +71,7 @@ struct FirstGameTipBanner: View {
                 .glassPanel(cornerRadius: 18, tint: Color.black.opacity(0.6))
                 .padding(.horizontal, 10)
                 .accessibilityElement(children: .contain)
-                .opacity(shown == tip ? 1 : 0)
-                .allowsHitTesting(shown == tip)
-                .accessibilityHidden(shown != tip)
-                .task {
-                    shown = nil
-                    try? await Task.sleep(for: .milliseconds(400))
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.easeOut(duration: 0.15)) { shown = tip }
-                    AccessibilityNotification.Announcement(tip.text).post()
-                }
+                .onAppear { AccessibilityNotification.Announcement(tip.text).post() }
                 .id(tip)
             }
         }

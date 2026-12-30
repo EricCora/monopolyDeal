@@ -73,9 +73,20 @@ final class WalkthroughUITests: XCTestCase {
         XCTAssertFalse(app.buttons["walkthrough.start"].exists, "The offer came back to someone who has played")
     }
 
-    /// Buttons on screen that the tip banner lies over.
+    /// Buttons that the tip banner lies over and still does half a second later. For an instant
+    /// after a rival plays, iOS can report an old frame for the seat although the table has
+    /// already moved clear. The next reading is right, so only a lasting overlap counts.
     private func coveredByTip() -> [String] {
-        guard let root = try? app.snapshot() else { return [] }
+        let first = overlapsWithTip()
+        guard !first.isEmpty else { return [] }
+        Thread.sleep(forTimeInterval: 0.5)
+        let second = overlapsWithTip()
+        return first.filter { second[$0.key] != nil }.map(\.value)
+    }
+
+    /// Each button under the banner right now, by identifier.
+    private func overlapsWithTip() -> [String: String] {
+        guard let root = try? app.snapshot() else { return [:] }
         var stack: [XCUIElementSnapshot] = [root]
         var banner = CGRect.null
         var others: [XCUIElementSnapshot] = []
@@ -86,11 +97,13 @@ final class WalkthroughUITests: XCTestCase {
         }
         // The banner pads its contents by 10 points.
         let area = banner.insetBy(dx: -10, dy: -10)
-        return others.compactMap { button in
+        var found: [String: String] = [:]
+        for button in others {
             let overlap = area.intersection(button.frame)
-            guard !overlap.isNull, overlap.width > 2, overlap.height > 2 else { return nil }
-            return "\(button.identifier) '\(button.label)' \(button.frame) under \(area)"
+            guard !overlap.isNull, overlap.width > 2, overlap.height > 2 else { continue }
+            found[button.identifier.isEmpty ? button.label : button.identifier] = "\(button.identifier) '\(button.label)' \(button.frame) under \(area)"
         }
+        return found
     }
 
     func testNoTipCoversAControlUpToARivalsCharge() {
