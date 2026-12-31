@@ -255,11 +255,15 @@ export function verificationToolchain(devices) {
   return { version: version[1], build: version[2], devices, builds };
 }
 
+/** On another Mac, AgentRunner makes simulators for this run and says which they are. Only those may be used there. */
+const given = () => process.env.AGENTRUNNER_SIMULATORS && JSON.parse(process.env.AGENTRUNNER_SIMULATORS);
+
 export function simulatorId(deviceName) {
+  const mine = given();
   const devices = JSON.parse(simctl('list', 'devices', 'available', '-j').stdout).devices;
   const runtimes = Object.keys(devices).filter((name) => name.includes('iOS-27')).sort().reverse();
   for (const runtime of runtimes) {
-    const device = devices[runtime].find((candidate) => candidate.name === deviceName);
+    const device = devices[runtime].find((candidate) => (mine ? candidate.udid === mine[deviceName] : candidate.name === deviceName));
     if (device) return { udid: device.udid, booted: device.state === 'Booted', runtime };
   }
   throw new Error(`No iOS 27 simulator named ${deviceName}.`);

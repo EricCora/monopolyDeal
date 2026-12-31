@@ -155,3 +155,14 @@ describe('race 2: the detached shutdown timer', () => {
     expect(sims()[IPHONE].state).toBe('Shutdown');
   });
 });
+
+describe('simulators AgentRunner made for this run', () => {
+  it('uses those, not the ones that belong to whoever owns the Mac', async () => {
+    setBooted({});
+    writeFileSync(join(dir, 'sims.json'), JSON.stringify({ ...sims(), [OTHERS]: { name: 'AgentRunner 0123 iPhone 18 Pro Max', state: 'Shutdown' } }));
+    vi.stubEnv('AGENTRUNNER_SIMULATORS', JSON.stringify({ 'iPhone 18 Pro Max': OTHERS }));
+    const ios = await load();
+    expect(ios.simulatorId('iPhone 18 Pro Max').udid).toBe(OTHERS);
+    expect(() => ios.simulatorId('iPad Pro 13-inch (M5)')).toThrow(/iPad Pro 13-inch/);
+  });
+});

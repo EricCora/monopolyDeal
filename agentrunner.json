@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "default": "verify",
+  "tasks": {
+    "verify": {
+      "description": "On a network Mac: what npm run verify picks for this branch, simulators included",
+      "setup": "npm ci --no-audit --no-fund",
+      "run": "node scripts/verify/network.mjs",
+      "needs": [
+        "macos",
+        "xcode",
+        "node"
+      ],
+      "resources": {
+        "heavy": 1,
+        "sim:iPhone-18-Pro-Max": 1,
+        "sim:iPad-Pro-13-inch-M5-12GB": 1
+      },
+      "evidence": {
+        "files": [
+          "verify.json"
+        ]
+      },
+      "timeoutSeconds": 10800
+    },
+    "ios-smoke": {
+      "description": "On a network Mac: the five smoke tests on an iPhone and an iPad simulator",
+      "setup": "npm ci --no-audit --no-fund",
+      "run": "node scripts/verify/network.mjs --only GameplayUITests/testMenusOpen,GameplayUITests/testPassAndPlayHidesHandsUntilRevealed,GameplayUITests/testSavedGameSurvivesRelaunch,GameplayUITests/testCreatesAnOnlineRoom,GameplayUITests/testTappingACardStillOpensItsOptions",
+      "needs": [
+        "macos",
+        "xcode",
+        "node"
+      ],
+      "resources": {
+        "heavy": 1,
+        "sim:iPhone-18-Pro-Max": 1,
+        "sim:iPad-Pro-13-inch-M5-12GB": 1
+      },
+      "evidence": {
+        "files": [
+          "verify.json"
+        ]
+      },
+      "timeoutSeconds": 3600
+    },
+    "ios-full": {
+      "description": "On a network Mac: every check and every app test on both simulators",
+      "setup": "npm ci --no-audit --no-fund",
+      "run": "node scripts/verify/network.mjs --full",
+      "needs": [
+        "macos",
+        "xcode",
+        "node"
+      ],
+      "resources": {
+        "heavy": 1,
+        "sim:iPhone-18-Pro-Max": 1,
+        "sim:iPad-Pro-13-inch-M5-12GB": 1
+      },
+      "evidence": {
+        "files": [
+          "verify.json"
+        ]
+      },
+      "timeoutSeconds": 21600
+    }
+  }
+}

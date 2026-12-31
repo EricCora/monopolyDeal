@@ -2,6 +2,11 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-31 | The iOS checks can run on another Mac
+
+- A Mac in the AgentRunner network gets only the pushed commit and makes new simulators for each check, so its owner's simulators stay as they were. The verifier takes the simulator IDs it is given and fails if a device is missing, rather than falling back to one with the same name.
+- The checks run the normal verifier. Only fetching `master` and saving failure pictures are separate, in `scripts/verify/network.mjs`. `npm run verify` on your own Mac is unchanged.
+
 ## 2026-12-31 | The background test run is named, and its failure reports survive interruptions
 
 - **Each piece saves its own name** ("Full test on iPad, part 12 of 16") with its result. Queue Watch listed a night of these as "Other job". The name travels in the record, so a page that was closed while the piece ran still shows it.

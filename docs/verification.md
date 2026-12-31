@@ -93,6 +93,18 @@ Run `npm run verify` or `npm run ios:verify` directly. Each command protects its
 - A hosted pass can be reused separately for up to 24 hours for the same commit, base, selection, rules and local environment. A cancellation or failed test remains visible. Unavailable capacity or incompatible tools leave the local queue open. After a lost connection the next matching request looks up the original run before trying to run anywhere.
 - `npm run verify -- --plan` is local and never dispatches. A hosted result includes the run link and `route` in the JSON. Exit 75 means deferred. Exit 2 means there was no reliable verdict.
 
+### On another Mac
+
+A Mac in the AgentRunner network can run the same checks on a pushed commit, from any computer or cloud session. [agentrunner.json](../agentrunner.json) names them:
+
+| Check | What it runs |
+|---|---|
+| `verify` | What `npm run verify` would pick for the branch, measured against `master` on GitHub |
+| `ios-smoke` | The five smoke tests on both devices |
+| `ios-full` | Everything, on both devices |
+
+That Mac makes a new iPhone and iPad simulator for each check and deletes them afterwards. `AGENTRUNNER_SIMULATORS` says which they are, and the verifier uses no others there. The result, and pictures of failures, come back with the check. It doesn't count as a saved local result. On your own Mac, keep using `npm run verify`.
+
 **Verification results can be reused:**
 - A pass is recorded under the tree, the base, the rules (a hash of `scripts/verify`) and the environment (Node for a documentation-only run, otherwise also Xcode, simulator runtime, macOS and Swift). Any change reruns the checks, and uncommitted work is never recorded.
 - The watcher owns final verification and can reuse an exact pass when one already exists. An identical concurrent run in the same checkout waits for the active result. A two-process fixture verified one successful run and one failing run with its normal retry. Both callers got the same verdict.
