@@ -28,9 +28,9 @@ export function verifierObserver() {
     try { event?.[method]?.(...args)?.catch?.(() => {}); } catch { /* telemetry only */ }
   };
   return {
-    async open(locks, task) {
+    async open(locks, { task, label, project }) {
       if (process.env.MD_HEAVY_HELD || !/^(?:verify:(?:full|targeted|broad|only|dealkit|rules)|ios:verify|regression:(?:dealkit|(?:phone|pad):[0-9]+))$/.test(task)) return;
-      try { event = await locks.observeHeavy?.({ repo: 'monopolyDeal', task }); } catch { /* older or unavailable */ }
+      try { event = await locks.observeHeavy?.({ repo: 'monopolyDeal', task, ...(label && { label, project }) }); } catch { /* older or unavailable */ }
     },
     waiting() { emit('waiting', 'heavy'); },
     running() { emit('running'); },
@@ -72,7 +72,7 @@ export async function takeHeavyLock(meta, { log = console.log, waitMinutes, obse
       if (previous) return { remote: previous };
     }
     overflow?.waiting?.();
-    await observer?.open(locks, meta.task);
+    await observer?.open(locks, meta);
     const started = Date.now();
     for (let said = false; ;) {
       // Under `ar lock heavy -- npm run verify` the holder is our own ancestor: take the lock over instead of waiting on it.
@@ -141,7 +141,7 @@ export async function tryHeavyLockNow(meta, { observer } = {}) {
   if (process.env.AR_WHERE || !existsSync(lockModule)) return () => {};
   const locks = await import(lockModule);
   const { tryAcquire, adoptFromAncestor } = locks;
-  await observer?.open(locks, meta.task);
+  await observer?.open(locks, meta);
   let got = tryAcquire('heavy', { repo: 'monopolyDeal', job: 'local', ...meta });
   if (!got.ok) got = adoptFromAncestor?.('heavy', { repo: 'monopolyDeal', job: 'local', ...meta }) ?? got;
   if (!got.ok) { observer?.deferred(); return { busy: got.why }; }

@@ -308,7 +308,7 @@ export const REGRESSION_REFILE_DAYS = 7;
  * @param {{ id: string, tests: string[], at: string, status?: any }[]} earlier regression reports, with their index status
  * @returns {{ file: string[], held: { test: string, why: string }[] }} tests as "where|Class/test"
  */
-export function regressionFiling(newFailures, earlier, now = Date.now()) {
+export function regressionFiling(newFailures, earlier, now = Date.now(), commit = undefined) {
   const keys = Object.entries(newFailures).flatMap(([where, tests]) => tests.map((t) => `${where}|${t}`));
   const open = (r) => !r.status || ['received', 'fixing', 'needs_you'].includes(r.status.state)
     || (r.status.state === 'failed' && failureKind(r.status) === 'infra' && (r.status.retries ?? 0) < MAX_RETRIES);
@@ -318,6 +318,9 @@ export function regressionFiling(newFailures, earlier, now = Date.now()) {
   const held = [];
   for (const key of keys) {
     const mine = earlier.filter((r) => r.tests.includes(key));
+    // The watcher was interrupted after filing: the same run's failures come back, whatever became of the report.
+    const same = commit && mine.find((r) => r.commit === commit);
+    if (same) { held.push({ test: key, why: `report ${same.id} already covers this commit` }); continue; }
     if (mine.some(open)) { held.push({ test: key, why: `report ${mine.find(open).id} is already on it` }); continue; }
     const ended = mine.find((r) => recent(r, REGRESSION_REFILE_DAYS));
     if (ended) { held.push({ test: key, why: `it failed again after report ${ended.id} (${ended.status?.state ?? 'ended'}), so it needs you` }); continue; }

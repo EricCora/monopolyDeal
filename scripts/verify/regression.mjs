@@ -13,15 +13,19 @@
  * asks again later.
  *
  * Prints `REGRESSION {json}`: { state: 'idle'|'deferred'|'running'|'complete', sha, chunk, newFailures }.
- * newFailures lists tests that fail twice on this master and passed on the last complete run.
+ * newFailures lists tests that fail twice on this master and passed on the last complete run. They are saved
+ * and printed again on every call until `--filed <sha>` says their report is safely in the inbox.
+ *
+ * An interrupted chunk isn't marked done, so the next call runs it again.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git, readSources } from './changes.mjs';
 import { buildForTesting, cacheFor, claimSimulators, environmentFingerprint, finishSimulator, flakyRecord, hasSameDeviceContinuation, runDealKit, runUiTests, simulatorId, startServer, tryHeavyLockNow, verifierObserver } from './ios.mjs';
 import { classifyPath, DEVICES, indexUiTests } from './select.mjs';
+import { chunkLabel, keepReport, writeState } from './sweep.mjs';
 
 const argv = process.argv.slice(2);
 const option = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -30,7 +34,7 @@ const ref = option('--ref') ?? 'origin/master';
 const stateDir = process.env.MD_VERIFY_STATE ?? join(homedir(), 'Library/Application Support/MonopolyDealVerify');
 mkdirSync(stateDir, { recursive: true });
 const read = (file, fallback) => { try { return JSON.parse(readFileSync(join(stateDir, file), 'utf8')); } catch { return fallback; } };
-const write = (file, value) => writeFileSync(join(stateDir, file), `${JSON.stringify(value, null, 1)}\n`);
+const write = (file, value) => writeState(join(stateDir, file), value);
 const checkout = option('--checkout') ?? join(stateDir, 'regression-checkout');
 // For experiments only (a planted regression, with MD_VERIFY_STATE pointing elsewhere): a subset of the suite.
 const subset = option('--tests')?.split(',').filter(Boolean);
@@ -40,9 +44,20 @@ const say = (summary) => { console.log(`REGRESSION ${JSON.stringify(summary)}`);
 /** UI tests per chunk: enough that the start-up cost (about 20 s) is shared, few enough that a chunk stays short. */
 const CHUNK_TESTS = 6;
 
+let state = read('regression.json', {});
+const filed = option('--filed');
+if (filed) {
+  if (state.unfiled?.sha === filed) {
+    delete state.unfiled;
+    write('regression.json', state);
+  }
+  say({ state: 'idle', sha: state.sha, newFailures: {} });
+}
+// Before anything that could move on to a newer master: a finished run's failures still have no report.
+if (state.unfiled) say(state.unfiled);
+
 if (option('--fetch') !== 'no') git(repo, 'fetch', '-q', 'origin', 'master');
 const sha = git(repo, 'rev-parse', ref);
-let state = read('regression.json', {});
 
 if (state.sha !== sha) {
   // A new master. If nothing since the last complete run can change what the iOS suite sees, its results stand.
@@ -84,7 +99,7 @@ if (activity) {
 }
 // The outcome belongs to this chunk, not to the whole background sweep.
 const observer = verifierObserver();
-const release = await tryHeavyLockNow({ task: `regression:${next.key}` }, { observer });
+const release = await tryHeavyLockNow({ task: `regression:${next.key}`, label: chunkLabel(next, state.chunks), project: 'monopolyDeal' }, { observer });
 if (typeof release !== 'function') say({ state: 'deferred', sha, why: `the heavy lock is in use: ${release.busy}` });
 const lockfile = createHash('sha256').update(readFileSync(join(checkout, 'package-lock.json'))).digest('hex');
 if (state.npm !== lockfile || !existsSync(join(checkout, 'node_modules'))) {
@@ -110,9 +125,10 @@ if (next.kind === 'dealkit') {
     const build = buildForTesting(checkout, cache);
     if (!build.ok) {
       state.done = Object.fromEntries(state.chunks.map((c) => [c.key, { ok: false, failed: ['*'], seconds: 0, reason: 'build failed' }]));
-      write('regression.json', state);
+      const summary = { state: 'complete', sha, newFailures: { build: ['the app or its UI tests do not build on master'] }, buildOutput: build.output.slice(-2000) };
+      write('regression.json', keepReport(state, summary));
       observer.finish({ ok: false });
-      say({ state: 'complete', sha, newFailures: { build: ['the app or its UI tests do not build on master'] }, buildOutput: build.output.slice(-2000) });
+      say(summary);
     }
     state.built = sha;
   }
@@ -154,6 +170,7 @@ for (const [where, tests] of Object.entries(failures)) {
 }
 const total = Object.values(state.done).reduce((s, d) => s + (d.seconds ?? 0), 0);
 state.lastComplete = { sha, env: environmentFingerprint(), at: new Date().toISOString(), failures, previous: state.lastComplete?.sha, seconds: Math.round(total) };
-write('regression.json', state);
+const summary = { state: 'complete', sha, previous: state.lastComplete.previous, failures, newFailures, seconds: Math.round(total) };
+write('regression.json', keepReport(state, summary));
 observer.finish(unverified ? {} : state.done[next.key]);
-say({ state: 'complete', sha, previous: state.lastComplete.previous, failures, newFailures, seconds: Math.round(total) });
+say(summary);

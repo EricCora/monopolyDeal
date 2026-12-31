@@ -662,7 +662,8 @@ async function regressionChunk() {
   if (blocked) { log(`regression waits: ${blocked}`); regressionPausedUntil = Date.now() + 15 * 60_000; return false; }
   const script = join(HERE, '../verify/regression.mjs');
   // regressionArgs and regressionState are for experiments only (a planted regression on a few tests, in its own state folder).
-  const r = run('node', [script, '--repo', config.repo, '--ref', BASE, ...(config.regressionArgs ?? [])], { check: false, timeoutMinutes: 60, group: true, env: config.regressionState ? { MD_VERIFY_STATE: config.regressionState } : undefined });
+  const env = config.regressionState ? { MD_VERIFY_STATE: config.regressionState } : undefined;
+  const r = run('node', [script, '--repo', config.repo, '--ref', BASE, ...(config.regressionArgs ?? [])], { check: false, timeoutMinutes: 60, group: true, env });
   const line = r.output.split('\n').reverse().find((l) => l.startsWith('REGRESSION '));
   if (!line) {
     log('regression: no result', r.timedOut ? '(timed out)' : '', r.output.slice(-600));
@@ -673,7 +674,11 @@ async function regressionChunk() {
   if (result.state === 'idle') { regressionPausedUntil = Date.now() + 5 * 60_000; return false; }
   if (result.state === 'deferred') { log(`regression waits: ${result.why}`); regressionPausedUntil = Date.now() + 5 * 60_000; return false; }
   log(`regression on ${result.sha.slice(0, 8)}: ${result.state}${result.chunk ? ` ${result.chunk} (${result.seconds} s, ${result.remaining} left)` : ''}${result.carried ? ' (no iOS change since the last run)' : ''}`);
-  if (result.state === 'complete' && Object.keys(result.newFailures ?? {}).length) fileRegressionReport(result);
+  if (result.state === 'complete' && Object.keys(result.newFailures ?? {}).length) {
+    fileRegressionReport(result);
+    // Only now may the run forget them: anything that stopped the filing (a restart, no network) repeats it.
+    run('node', [script, '--repo', config.repo, '--filed', result.sha], { env });
+  }
   return true;
 }
 
@@ -683,13 +688,13 @@ function earlierRegressionReports() {
   return listDir(join(config.inbox, 'reports')).flatMap((id) => {
     try {
       const report = JSON.parse(readFileSync(join(config.inbox, 'reports', id, 'report.json'), 'utf8'));
-      return report.source === 'regression' ? [{ id, tests: report.tests ?? [], at: report.receivedAt, status: index.reports[id] }] : [];
+      return report.source === 'regression' ? [{ id, tests: report.tests ?? [], at: report.receivedAt, commit: report.meta?.commit, status: index.reports[id] }] : [];
     } catch { return []; }
   });
 }
 
 function fileRegressionReport(result) {
-  const { file, held } = regressionFiling(result.newFailures, earlierRegressionReports());
+  const { file, held } = regressionFiling(result.newFailures, earlierRegressionReports(), Date.now(), result.sha);
   for (const h of held) log(`regression on ${result.sha.slice(0, 8)}: not filing ${h.test}: ${h.why}`);
   const forEric = held.filter((h) => /needs you|reports today/.test(h.why)).map((h) => h.test);
   if (file.length) writeRegressionReport(result, file, null);
@@ -709,15 +714,17 @@ function writeRegressionReport(result, tests, question) {
     'Find which change broke them and fix the code (not the tests). Run them with `npm run verify -- --only <Class/test>`. The watcher ships the fix only when these tests pass.',
   ].filter(Boolean).join('\n\n');
   const dir = join(config.inbox, 'reports', id);
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  let pushed = false;
+  for (let attempt = 0; attempt < 5 && !pushed; attempt += 1) {
     pullInbox();
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'report.json'), `${JSON.stringify({ id, receivedAt: now.toISOString(), note, platform: 'ios', source: 'regression', tests, meta: { commit: result.sha }, game: null, logs: [], hasScreenshot: false }, null, 2)}\n`);
     run('git', ['-C', config.inbox, 'add', dir]);
     run('git', ['-C', config.inbox, 'commit', '-q', '-m', `${id}: regression found on master`]);
-    if (run('git', ['-C', config.inbox, 'push', '-q'], { check: false }).ok) break;
-    run('git', ['-C', config.inbox, 'reset', '-q', '--hard', '@{u}']);
+    pushed = run('git', ['-C', config.inbox, 'push', '-q'], { check: false }).ok;
+    if (!pushed) run('git', ['-C', config.inbox, 'reset', '-q', '--hard', '@{u}']);
   }
+  if (!pushed) throw new Error(`could not file the failures on ${result.sha.slice(0, 8)}; they are kept and tried again`);
   if (question) setStatus(id, { state: 'needs_you', question, summary: note.slice(0, 600) });
   log(id, `regression report filed${question ? ' (waiting for Eric)' : ''}:`, failing);
   notify(question ? 'Monopoly Deal: tests on master need you' : 'Monopoly Deal: a test broke on master', question ? failing : `${failing}. The watcher is fixing it as report ${id}.`);
