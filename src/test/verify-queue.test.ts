@@ -33,7 +33,7 @@ function run(mode: string, result: object = { ok: true }) {
       const trace = [];
       globalThis.log = (...args) => trace.push(args);
       globalThis.setTimeout = cb => queueMicrotask(cb); // no real ten-second polling delay
-      const observer = verifierObserver(), meta = {task:'verify:only', detail:'do not send'};
+      const observer = verifierObserver(), meta = {task:'verify:only', detail:'do not send', ...(process.env.MODE === 'named' && {label:'Full test on iPad, part 12 of 16', project:'monopolyDeal'})};
       const lock = ['busy','instant'].includes(process.env.MODE)
         ? await tryHeavyLockNow(meta, {observer})
         : await takeHeavyLock(meta, {observer, log:()=>{}, waitMinutes: process.env.MODE === 'timeout' ? -1 : 60});
@@ -57,6 +57,9 @@ describe('optional verifier compute queue', () => {
   const task = [{ repo: 'monopolyDeal', task: 'verify:only' }];
   it('reports an actual wait, acquisition and the verdict after release, without leaking metadata', () => {
     expect(run('wait')).toEqual([task, ['waiting', 'heavy'], ['running'], ['job'], ['released'], ['finish', 'passed', 'receipt']]);
+  });
+  it('passes on the name a job was given, so its record can be read later', () => {
+    expect(run('named')[0]).toEqual([{ repo: 'monopolyDeal', task: 'verify:only', label: 'Full test on iPad, part 12 of 16', project: 'monopolyDeal' }]);
   });
   it('does not turn failure, missing evidence, or unavailability into a pass', () => {
     expect(run('instant', { ok: false }).at(-1)).toEqual(['finish', 'failed', 'receipt']);

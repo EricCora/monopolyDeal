@@ -344,6 +344,15 @@ describe('filing reports for failures the background run finds on master', () =>
     }
   });
 
+  it('files a failure once per commit, however far its report got before the watcher was interrupted', () => {
+    for (const state of [undefined, 'fixing', 'fixed']) {
+      const earlier = [{ id: 'r1', tests: [key], at: ago(1), commit: 'abc', status: state && { state } }];
+      const result = regressionFiling(failing, earlier, now, 'abc');
+      expect(result.file).toEqual([]);
+      expect(result.held).toEqual([{ test: key, why: 'report r1 already covers this commit' }]);
+    }
+  });
+
   it('holds a test that fails again soon after its report ended, for Eric, instead of looping', () => {
     for (const state of ['fixed', 'no_change']) {
       const result = regressionFiling(failing, [{ id: 'r1', tests: [key], at: ago(30), status: { state } }], now);
