@@ -55,6 +55,30 @@ describe('web report button', () => {
     expect(await screen.findByText('Rent chooser is cramped')).toBeInTheDocument();
   });
 
+  it('lists reports the background tests filed, and marks one that needs an answer', async () => {
+    localStorage.setItem('report.enabled', 'true');
+    localStorage.setItem('report.key', 'secret');
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({
+      reports: {
+        '20261118-090000-bbbb': { state: 'needs_you', source: 'regression', title: 'iPhone test failed: menus open', question: 'Update the test?' },
+        '20261118-080000-cccc': { state: 'fixed', summary: 'Sent from another device' },
+      },
+      build: null, install: null, lastInstallRequest: null,
+    })));
+    render(<ReportButton getSnapshot={snapshot} />);
+    const button = screen.getByTestId('report-button');
+    await waitFor(() => expect(button.querySelector('.report-fab-dot')).not.toBeNull());
+    await act(async () => {
+      fireEvent.pointerDown(button, { clientX: 5, clientY: 100, pointerId: 1 });
+      fireEvent.pointerUp(button, { clientX: 5, clientY: 100, pointerId: 1 });
+    });
+    expect(await screen.findByText('Found by Automatic Tests')).toBeInTheDocument();
+    expect(screen.getByText('iPhone test failed: menus open')).toBeInTheDocument();
+    expect(screen.getByText('Update the test?')).toBeInTheDocument();
+    expect(screen.queryByText('Sent from another device')).toBeNull();
+    expect(screen.queryByText('Your Reports')).toBeNull();
+  });
+
   it('shows how far a fix has got, and what the new version brings', async () => {
     localStorage.setItem('report.enabled', 'true');
     localStorage.setItem('report.key', 'secret');

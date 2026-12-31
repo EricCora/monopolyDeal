@@ -21,7 +21,7 @@ export function nextWork(index, inbox, now = Date.now()) {
   }
 
   const fresh = inbox.reportIds
-    .filter((id) => REPORT_ID.test(id) && !index.reports[id] && inbox.platforms[id] !== 'test')
+    .filter((id) => REPORT_ID.test(id) && (index.reports[id]?.state ?? 'received') === 'received' && inbox.platforms[id] !== 'test')
     .sort();
   if (fresh.length) return { kind: 'report', id: fresh[0] };
 
@@ -299,6 +299,16 @@ export function regressionChecks(report) {
 
 /** A test whose regression report ended within this many days, and that fails again, goes to Eric, not to a new session. */
 export const REGRESSION_REFILE_DAYS = 7;
+
+/** What the apps call an automatic report, from its "where|Class/testName" entries. */
+export function regressionTitle(tests) {
+  const [where, test] = tests[0].split('|');
+  if (where === 'build') return 'The app no longer builds';
+  const name = (test.split('/').pop() ?? '').replace(/^test/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().trim().replace('*', '');
+  const place = where === 'dealkit' ? 'Swift' : where.startsWith('iPad') ? 'iPad' : 'iPhone';
+  const more = tests.length > 1 ? ` (and ${tests.length - 1} more)` : '';
+  return `${place} test failed: ${name || 'the whole suite'}${more}`;
+}
 
 /**
  * Which of master's new failures become reports. The background run must not start a loop of

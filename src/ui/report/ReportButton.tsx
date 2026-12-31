@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { progressLine } from './buildNotes';
 import {
+  automaticReports,
   buildCommit,
   buildReady,
   captureConsole,
@@ -75,8 +76,8 @@ export function ReportButton({ getSnapshot }: { getSnapshot: () => ReportSnapsho
     }
   }, []);
 
-  // Every 10 seconds while one of these reports is being fixed, otherwise every minute.
-  const fixing = sentReports().some((report) => status?.reports[report.id]?.state === 'fixing');
+  // Every 10 seconds while one of the listed reports is being fixed, otherwise every minute.
+  const fixing = [...sentReports(), ...automaticReports(status)].some((report) => status?.reports[report.id]?.state === 'fixing');
   useEffect(() => {
     if (!active) return undefined;
     const first = window.setTimeout(() => void refresh(), 0);
@@ -130,7 +131,7 @@ export function ReportButton({ getSnapshot }: { getSnapshot: () => ReportSnapsho
   if (!active) return null;
   const build = buildReady(status);
   const notes = build ? whatsNew(status) : null;
-  const needsAnswer = sentReports().some((report) => status?.reports[report.id]?.state === 'needs_you');
+  const needsAnswer = [...sentReports(), ...automaticReports(status)].some((report) => status?.reports[report.id]?.state === 'needs_you');
 
   return (
     <div data-report-ui="true">
@@ -261,11 +262,14 @@ function ReportSheet({ screenshot, status, getSnapshot, onRefresh, onClose }: {
         <p className="report-footnote">Sends the screenshot, the game on screen and recent logs. Claude fixes it, ships it, and tells you here when a new version is ready.</p>
         {!reportSettings.active ? <p className="report-error">Add the report key in Settings first.</p> : null}
         {error ? <p className="report-error">{error}</p> : null}
-        {sent.length ? (
-          <section>
-            <h3>Your Reports</h3>
+        {[
+          { title: 'Your Reports', reports: sent.slice(0, 15) },
+          { title: 'Found by Automatic Tests', reports: automaticReports(status) },
+        ].map(({ title, reports }) => reports.length ? (
+          <section key={title}>
+            <h3>{title}</h3>
             <ul className="report-list">
-              {sent.slice(0, 15).map((report) => {
+              {reports.map((report) => {
                 const reportStatus = status?.reports[report.id];
                 const state = reportStatus?.state ?? 'received';
                 return (
@@ -293,7 +297,7 @@ function ReportSheet({ screenshot, status, getSnapshot, onRefresh, onClose }: {
               })}
             </ul>
           </section>
-        ) : null}
+        ) : null)}
       </div>
     </div>
   );

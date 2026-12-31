@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFromLog, failedTestNames, forbiddenPaths, isAppChange, makeThrottle, needsIosVerify, newFailures, nextWork, parseGitLog, parseIosFailures, readResult, stepFromEvent,
   missingResult, gateOutcome, capacityRetryState, capacityStatus, leftoverPids, sessionLeftovers, MAX_RETRIES, failureKind, retryStatus, placement, branchToDelete, isWatcherCommand,
-  regressionChecks, regressionFiling, resumeGate, MAX_REGRESSION_REPORTS_PER_DAY,
+  regressionChecks, regressionFiling, regressionTitle, resumeGate, MAX_REGRESSION_REPORTS_PER_DAY,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/feedback/plan.mjs';
 
@@ -342,6 +342,17 @@ describe('filing reports for failures the background run finds on master', () =>
       expect(result.file).toEqual([]);
       expect(result.held[0].why).toContain('already on it');
     }
+  });
+
+  it('names a report for the apps, and is picked up although it is already listed as received', () => {
+    expect(regressionTitle([key])).toBe('iPhone test failed: menus open');
+    expect(regressionTitle(['iPad Pro 13-inch (M5)|T/testAIPlaysOn', key])).toBe('iPad test failed: ai plays on (and 1 more)');
+    expect(regressionTitle(['dealkit|*'])).toBe('Swift test failed: the whole suite');
+    expect(regressionTitle(['build|the app or its UI tests do not build on master'])).toBe('The app no longer builds');
+    const id = '20261231-090000-aaaa';
+    const inbox = { installRequests: [], replies: {}, reportIds: [id], platforms: { [id]: 'ios' } };
+    expect(nextWork({ reports: { [id]: { state: 'received', source: 'regression' } }, install: null }, inbox)).toEqual({ kind: 'report', id });
+    expect(nextWork({ reports: { [id]: { state: 'needs_you', source: 'regression' } }, install: null }, inbox)).toBeNull();
   });
 
   it('files a failure once per commit, however far its report got before the watcher was interrupted', () => {

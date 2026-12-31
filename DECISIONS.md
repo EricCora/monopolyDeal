@@ -7,6 +7,7 @@ Decisions and their reasons. Superseded entries stay, marked as such.
 - **Each piece saves its own name** ("Full test on iPad, part 12 of 16") with its result. Queue Watch listed a night of these as "Other job". The name travels in the record, so a page that was closed while the piece ran still shows it.
 - **A finished run keeps its new failures until their report is pushed to the inbox.** Before, the run was marked complete first, so a restart or a failed push at that moment lost the report. The same commit's failures are never filed twice, even if the first report was already fixed.
 - **Progress is replaced in one step.** A half-written file would have read as no progress and no baseline, so real failures could have passed as already known.
+- **Both apps list these reports under Found by Automatic Tests** (approved by Eric), with the red dot when one needs an answer. Before, the apps listed only what that device had sent, so a question from December 13 went unseen. The watcher publishes a plain title with each one.
 - An interrupted piece still runs again from its start. Eric chose to keep the run going overnight.
 
 ## 2026-12-30 | A sideways replay fits the whole table

@@ -331,6 +331,11 @@ struct ReportSheet: View {
                         ForEach(center.sent.prefix(15)) { report in reportRow(report) }
                     }
                 }
+                if !center.automatic.isEmpty {
+                    Section("Found by Automatic Tests") {
+                        ForEach(center.automatic) { report in reportRow(report) }
+                    }
+                }
             }
             .navigationTitle("Report a Problem")
             .navigationBarTitleDisplayMode(.inline)

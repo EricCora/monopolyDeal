@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
   LOG_LENGTH, MAX_ERRORS, branchToDelete, gateOutcome, leftoverPids, sessionLeftovers, buildFromLog, forbiddenPaths, isWatcherCommand, makeThrottle, missingResult,
-  capacityRetryState, capacityStatus, nextWork, parseGitLog, placement, readResult, regressionChecks, regressionFiling, resumeGate, retryStatus, stepFromEvent,
+  capacityRetryState, capacityStatus, nextWork, parseGitLog, placement, readResult, regressionChecks, regressionFiling, regressionTitle, resumeGate, retryStatus, stepFromEvent,
 } from './plan.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -645,8 +645,7 @@ function offerBuild() {
  * Fixes ship after the checks their change needs. Between reports, the watcher runs the whole suite on
  * master a chunk at a time (DealKit, then a few UI tests on one device), so a report never waits more
  * than one chunk. A test that newly fails twice on master becomes a report like one from the phone:
- * it is fixed the same way. The phone lists only the reports it sent, so these show up as a Mac notification
- * and in the inbox repository.
+ * it is fixed the same way, and both apps list it under Found by Automatic Tests.
  */
 let regressionPausedUntil = 0;
 /** AgentRunner's admission rules for heavy work (on power, memory not under pressure), or just power without it. */
@@ -720,13 +719,17 @@ function writeRegressionReport(result, tests, question) {
     pullInbox();
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'report.json'), `${JSON.stringify({ id, receivedAt: now.toISOString(), note, platform: 'ios', source: 'regression', tests, meta: { commit: result.sha }, game: null, logs: [], hasScreenshot: false }, null, 2)}\n`);
-    run('git', ['-C', config.inbox, 'add', dir]);
+    // In the same push, so the apps can list it by name, and one with a question never starts a session.
+    const index = existsSync(join(config.inbox, 'index.json')) ? JSON.parse(readFileSync(join(config.inbox, 'index.json'), 'utf8')) : {};
+    const status = question ? { state: 'needs_you', question, summary: note.slice(0, 600) } : { state: 'received' };
+    index.reports = { ...index.reports, [id]: { ...status, source: 'regression', title: regressionTitle(tests), updatedAt: now.toISOString() } };
+    writeFileSync(join(config.inbox, 'index.json'), `${JSON.stringify(index, null, 2)}\n`);
+    run('git', ['-C', config.inbox, 'add', dir, 'index.json']);
     run('git', ['-C', config.inbox, 'commit', '-q', '-m', `${id}: regression found on master`]);
     pushed = run('git', ['-C', config.inbox, 'push', '-q'], { check: false }).ok;
     if (!pushed) run('git', ['-C', config.inbox, 'reset', '-q', '--hard', '@{u}']);
   }
   if (!pushed) throw new Error(`could not file the failures on ${result.sha.slice(0, 8)}; they are kept and tried again`);
-  if (question) setStatus(id, { state: 'needs_you', question, summary: note.slice(0, 600) });
   log(id, `regression report filed${question ? ' (waiting for Eric)' : ''}:`, failing);
   notify(question ? 'Monopoly Deal: tests on master need you' : 'Monopoly Deal: a test broke on master', question ? failing : `${failing}. The watcher is fixing it as report ${id}.`);
 }

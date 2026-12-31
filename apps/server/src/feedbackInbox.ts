@@ -27,6 +27,9 @@ export interface ReportStatus {
   step?: string;
   stepAt?: string;
   updatedAt?: string;
+  /** Set on a report the background test run filed: no phone sent it, so the apps list it by its title. */
+  source?: 'regression';
+  title?: string;
 }
 
 export interface FeedbackIndex {

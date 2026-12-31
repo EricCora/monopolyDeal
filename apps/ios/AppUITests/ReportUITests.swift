@@ -103,6 +103,7 @@ final class ReportUITests: XCTestCase {
             "reports": [
                 "20261118-235940-rno7": ["state": "fixing", "phase": "checks", "step": "Running npm run quality", "stepAt": ISO8601DateFormatter().string(from: Date())],
                 "20261118-100000-aaaa": ["state": "fixed", "summary": "Gave the chooser more room."],
+                "20261118-090000-bbbb": ["state": "needs_you", "source": "regression", "title": "iPhone test failed: menus open", "question": "Update the test?"],
             ],
             "build": ["commit": build, "at": "", "committedAt": "2026-11-18T13:36:04-08:00", "reports": [], "log": Self.log],
         ]
@@ -126,6 +127,15 @@ final class ReportUITests: XCTestCase {
         let progress = app.staticTexts["report.progress"]
         XCTAssertTrue(progress.waitForExistence(timeout: 5), "A report being fixed shows how far it has got")
         XCTAssertTrue(progress.label.hasPrefix("Running checks · Running npm run quality · "), progress.label)
+        // A report no phone sent: found by the background test run, and waiting for an answer.
+        let automatic = app.staticTexts["iPhone test failed: menus open"]
+        for _ in 0..<4 where !(automatic.exists && automatic.isHittable) { app.swipeUp() }
+        XCTAssertTrue(automatic.exists, "Automatic reports are listed too")
+        XCTAssertTrue(app.staticTexts["Update the test?"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "automatic-reports"
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     func testNewerBuildListsWhatItBrings() throws {

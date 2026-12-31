@@ -33,6 +33,9 @@ struct ReportInboxStatus: Decodable, Equatable {
         var phase: String?
         var step: String?
         var stepAt: String?
+        /// Set on a report the background test run filed, which no phone sent.
+        var source: String?
+        var title: String?
     }
     /// One master commit, newest first, as the watcher publishes it.
     struct LogEntry: Decodable, Equatable {
@@ -226,7 +229,7 @@ final class ReportCenter {
         // An inbox written before build logs existed lists only the fixed reports.
         if build.log == nil { notes.fixes = build.reports }
         let fixes = notes.fixes.map { id in
-            BuildNotes.Notes.Fix(id: id, note: sent.first { $0.id == id }?.note ?? "A report", summary: status?.reports[id]?.summary ?? "")
+            BuildNotes.Notes.Fix(id: id, note: sent.first { $0.id == id }?.note ?? status?.reports[id]?.title ?? "A report", summary: status?.reports[id]?.summary ?? "")
         }
         return BuildNotes.Notes(fixes: fixes, changes: notes.changes, more: notes.more)
     }
@@ -238,8 +241,16 @@ final class ReportCenter {
         return try? JSONDecoder().decode(BuildNotes.Notes.self, from: data)
     }
 
-    /// True while one of this phone's reports is being fixed, so the app checks more often.
-    var isFixing: Bool { sent.contains { status?.reports[$0.id]?.state == "fixing" } }
+    /// The newest reports the background test run filed. Ids start with the time, so they sort by it.
+    var automatic: [SentReport] {
+        (status?.reports ?? [:]).filter { $0.value.source == "regression" }
+            .sorted { $0.key > $1.key }
+            .prefix(10)
+            .map { SentReport(id: $0.key, note: $0.value.title ?? "A test failed", sentAt: .distantPast) }
+    }
+
+    /// True while one of the listed reports is being fixed, so the app checks more often.
+    var isFixing: Bool { (sent + automatic).contains { status?.reports[$0.id]?.state == "fixing" } }
 
     var key: String { typedKey.isEmpty ? builtInKey : typedKey }
     var hasBuiltInKey: Bool { !builtInKey.isEmpty }
@@ -251,7 +262,7 @@ final class ReportCenter {
         return build
     }
 
-    var needsAnswer: Bool { sent.contains { status?.reports[$0.id]?.state == "needs_you" } }
+    var needsAnswer: Bool { (sent + automatic).contains { status?.reports[$0.id]?.state == "needs_you" } }
 
     // MARK: Requests
 

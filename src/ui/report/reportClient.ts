@@ -10,6 +10,9 @@ export interface ReportStatus {
   phase?: string;
   step?: string;
   stepAt?: string;
+  /** Set on a report the background test run filed, which no device sent. */
+  source?: string;
+  title?: string;
 }
 
 export interface InboxStatus {
@@ -81,6 +84,15 @@ export function sentReports(): SentReport[] {
   } catch {
     return [];
   }
+}
+
+/** The newest reports the background test run filed. Ids start with the time, so they sort by it. */
+export function automaticReports(status: InboxStatus | null): SentReport[] {
+  return Object.entries(status?.reports ?? {})
+    .filter(([, report]) => report.source === 'regression')
+    .sort(([a], [b]) => b.localeCompare(a))
+    .slice(0, 10)
+    .map(([id, report]) => ({ id, note: report.title ?? 'A test failed', sentAt: '' }));
 }
 
 function rememberSent(report: SentReport) {
@@ -188,7 +200,7 @@ export function whatsNew(status: InboxStatus | null) {
   // An inbox written before build logs existed lists only the fixed reports.
   if (status?.build && !status.build.log) notes.fixes = status.build.reports;
   const sent = new Map(sentReports().map((report) => [report.id, report.note]));
-  const fixes = notes.fixes.map((id) => ({ id, note: sent.get(id) ?? 'A report', summary: status?.reports[id]?.summary ?? '' }));
+  const fixes = notes.fixes.map((id) => ({ id, note: sent.get(id) ?? status?.reports[id]?.title ?? 'A report', summary: status?.reports[id]?.summary ?? '' }));
   return { fixes, changes: notes.changes, more: notes.more };
 }
 
