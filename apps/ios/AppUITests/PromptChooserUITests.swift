@@ -58,6 +58,22 @@ final class PromptChooserUITests: XCTestCase {
         XCTAssertFalse(cancel.exists)
     }
 
+    /// Reported from the code on 2026-12-31: "Charge Red $3" with "Earns $3" underneath.
+    func testARentChoiceSaysItsAmountOnce() {
+        launch("anyrent-hand")
+        let card = app.buttons["hand.0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+        let charges = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Charge "))
+        XCTAssertTrue(charges.firstMatch.waitForExistence(timeout: 8))
+        let labels = charges.allElementsBoundByIndex.map(\.label)
+        XCTAssertGreaterThan(labels.count, 1, "The amount was doubled only on a color that earns less than another")
+        shot("rent-amounts")
+        for label in labels {
+            XCTAssertEqual(label.components(separatedBy: "$").count - 1, 1, label)
+        }
+    }
+
     func testAnAcceptWithNothingToDecideIsSkippedAndSaysSo() {
         launch("sly-skip")
         let notice = app.descendants(matching: .any)["skip.notice"]
