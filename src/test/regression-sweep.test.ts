@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// @ts-expect-error plain JS module without types
 import { chunkLabel, keepReport, writeState } from '../../scripts/verify/sweep.mjs';
 
 const chunks = [

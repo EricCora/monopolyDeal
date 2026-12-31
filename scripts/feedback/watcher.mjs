@@ -645,7 +645,8 @@ function offerBuild() {
  * Fixes ship after the checks their change needs. Between reports, the watcher runs the whole suite on
  * master a chunk at a time (DealKit, then a few UI tests on one device), so a report never waits more
  * than one chunk. A test that newly fails twice on master becomes a report like one from the phone:
- * it is fixed the same way, and the phone shows it.
+ * it is fixed the same way. The phone lists only the reports it sent, so these show up as a Mac notification
+ * and in the inbox repository.
  */
 let regressionPausedUntil = 0;
 /** AgentRunner's admission rules for heavy work (on power, memory not under pressure), or just power without it. */
