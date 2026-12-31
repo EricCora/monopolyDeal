@@ -588,7 +588,7 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
                 if risk {
                     Label(option.legal.riskLevel == .high ? "High impact" : "Big play", systemImage: "bolt.fill")
                         .font(compact ? .system(size: 10, weight: .bold) : .caption2.bold())
-                } else if option.hidesRiskBadge, let detail = option.detail, !detail.isEmpty {
+                } else if quote == nil, option.hidesRiskBadge, let detail = option.detail, !detail.isEmpty {
                     Text(detail)
                         .font(compact ? .system(size: 10, weight: .semibold) : .caption2.weight(.semibold))
                         .lineLimit(1)
@@ -602,7 +602,8 @@ struct CircuitTable<MenuButton: View, Hand: View>: View {
             .background(bank ? palette.seat : palette.accent, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.secondary.opacity(0.2)))
         }
-        .accessibilityHint(option.detail ?? option.legal.previewText ?? "")
+        // A rent choice's detail starts with the amount its own label already says.
+        .accessibilityHint((quote == nil ? option.detail : nil) ?? option.legal.previewText ?? "")
         .accessibilityAction(.escape) { ui.dismissHandPreview() }
     }
 }
