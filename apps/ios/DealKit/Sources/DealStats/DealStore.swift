@@ -76,6 +76,9 @@ public struct Preferences: Codable, Hashable, Sendable {
 
     public init() {}
 
+    /// A test run is silent: a simulator plays through the speakers of whoever's Mac it runs on.
+    public func playsSound(inTestRun: Bool) -> Bool { soundEnabled && !inTestRun }
+
     private enum CodingKeys: String, CodingKey {
         case tableStyle, cardBack, reducedEffects, confirmRiskyActions, soundEnabled, hapticsEnabled, coachEnabled
         case hardCoach, customRulesEnabled, onlineName, gamePaused, pausedGameId, pausedClockUsed, pausedClockRemaining, landscapeTable

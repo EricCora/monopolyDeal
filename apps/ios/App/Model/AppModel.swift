@@ -223,7 +223,7 @@ final class AppModel {
     }
 
     func feedback(_ tone: Feedback.Tone) {
-        Feedback.play(tone, haptics: preferences.hapticsEnabled, sound: preferences.soundEnabled)
+        Feedback.play(tone, haptics: preferences.hapticsEnabled, sound: preferences.playsSound(inTestRun: LaunchOptions().storeDirectory != nil))
     }
 
     #if DEBUG

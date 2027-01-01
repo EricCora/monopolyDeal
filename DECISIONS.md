@@ -2,6 +2,12 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2027-01-01 | UI tests play no sounds
+
+A simulator plays through the speakers of whoever's Mac it runs on, and that bothered them. The app is silent when it was
+started with a test folder (`-storeDirectory`), which every UI test uses. The sound setting still saves and shows as
+before, so its tests are unchanged. No test listens for a sound, so nothing is checked less.
+
 ## 2026-12-31 | The full check on the network runs in parts
 
 A full check took 110 minutes on one Mac, and a lost connection near the end meant starting over. Building took 33 seconds
