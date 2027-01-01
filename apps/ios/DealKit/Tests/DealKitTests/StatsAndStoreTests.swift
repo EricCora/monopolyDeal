@@ -38,6 +38,14 @@ final class StatsAndStoreTests: XCTestCase {
         XCTAssertFalse(encoded.keys.contains { $0.hasPrefix("polish") })
     }
 
+    func testATestRunMakesNoSoundWhateverTheSettingSays() {
+        var preferences = Preferences()
+        XCTAssertTrue(preferences.playsSound(inTestRun: false))
+        XCTAssertFalse(preferences.playsSound(inTestRun: true))
+        preferences.soundEnabled = false
+        XCTAssertFalse(preferences.playsSound(inTestRun: false))
+    }
+
     func testActiveGameSurvivesARestart() {
         let game = Engine.createGame(GameConfig(players: [PlayerConfig(id: "a", name: "Ann"), PlayerConfig(id: "b", name: "Bo")], seed: 3))
         store.saveActiveGame(game, mode: .practice)
