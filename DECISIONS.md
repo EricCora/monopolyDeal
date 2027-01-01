@@ -2,6 +2,12 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-31 | A UI test skipped on both devices fails the check
+
+Some tests are for the iPhone or the iPad only and skip the other. Nothing noticed if a test skipped both, so a wrong
+device condition could have hidden it behind a pass. `npm run verify` now names such tests and fails, also when `master`
+skips them. The full check of 2026-12-31 had 20 skips, none of them on both.
+
 ## 2026-12-31 | The iOS checks can run on another Mac
 
 - A Mac in the AgentRunner network gets only the pushed commit and makes new simulators for each check, so its owner's simulators stay as they were. The verifier takes the simulator IDs it is given and fails if a device is missing, rather than falling back to one with the same name.

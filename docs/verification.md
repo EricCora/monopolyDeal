@@ -64,7 +64,7 @@ The Linux CI job uses the same first-check policy. It runs replay with full web 
 
 - The selector follows Swift declarations, members, callers and child views to identifiers touched by UI tests. It follows nested helpers and distinguishes a shared caller from a dead end. The trace is a heuristic based on source formatting. Unknown ownership widens testing.
 - Explicit mappings cover the seat pill, home title and home view, and room roster controls. Installation status lives in a UIKit overlay and gets the report suite plus smoke. Edits to actions or data do not qualify as presentation-only. With missing mappings the normal trace remains in effect.
-- Smoke checks cover menus, hidden hands, save and relaunch, online room creation and tapping a card. The runner retries a failing UI case once in the same invocation and records flaky passes. A required case cannot be absent, skipped or excused by a failure on `master`.
+- Smoke checks cover menus, hidden hands, save and relaunch, online room creation and tapping a card. The runner retries a failing UI case once in the same invocation and records flaky passes. A required case cannot be absent, skipped or excused by a failure on `master`. A test may skip a device it isn't for, but one that both devices skip fails the check.
 - The background watcher checks the complete native suite in chunks on `master`. A regression outside the selected tests can surface later. Use `--full` for a risk that truly needs both complete suites. Keep the tests intact.
 
 ## Measuring cost and coverage

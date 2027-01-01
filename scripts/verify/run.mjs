@@ -26,7 +26,7 @@ import { claimRun, publishAttempt, publishPlan } from './claim.mjs';
 import { saveFailures } from './failures.mjs';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
-import { DEVICES, plan as makePlan, withRequests, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS } from './select.mjs';
+import { DEVICES, plan as makePlan, withRequests, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS, skippedEverywhere } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -325,6 +325,9 @@ if (deviceTests.length) {
 
   // The runner itself is broken: no comparison with master can excuse that.
   if (runnerProblems.length) fail(`the runner's check on itself failed: ${runnerProblems.join('; ')}`);
+  // Skipping on master too is no excuse: the test still never ran.
+  const never = skippedEverywhere(Object.fromEntries(deviceTests), Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [kind, result.uiTests[name]])));
+  if (never.length) fail(`Skipped on every device, so nothing tested them: ${never.join(', ')}`);
   if (Object.keys(result.failures).length && onlyTests) fail(`--only: failed ${JSON.stringify(result.failures)}`);
   if (Object.keys(result.failures).length) {
     const fresh = await notOnMaster(result.failures);

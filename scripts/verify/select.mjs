@@ -36,6 +36,15 @@ export function requiredUiFailures(required, first, retry = {}) {
   return required.filter((test) => first[test]?.result !== 'Passed' && retry[test]?.result !== 'Passed');
 }
 
+/**
+ * Tests that were asked for on every device and skipped on each one. A test may skip a device it isn't for,
+ * but one that never ran anywhere proves nothing, however green the rest is.
+ */
+export function skippedEverywhere(requested, results) {
+  const devices = Object.keys(DEVICES);
+  return (requested.phone ?? []).filter((test) => devices.every((d) => requested[d]?.includes(test) && results[d]?.[test]?.result === 'Skipped'));
+}
+
 const TIER_RANK = { none: 0, quality: 1, dealkit: 2, targeted: 3, rules: 4, broad: 5, full: 6 };
 export const higherTier = (a, b) => (TIER_RANK[a] >= TIER_RANK[b] ? a : b);
 
