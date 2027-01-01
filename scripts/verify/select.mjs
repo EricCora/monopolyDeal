@@ -38,11 +38,14 @@ export function requiredUiFailures(required, first, retry = {}) {
 
 /**
  * Tests that were asked for on every device and skipped on each one. A test may skip a device it isn't for,
- * but one that never ran anywhere proves nothing, however green the rest is.
+ * but one that never ran anywhere proves nothing, however green the rest is. `only` names the tests for one kind of
+ * device (a plan's `devices`): a full check asks no other device, so a skip on that one is enough.
  */
-export function skippedEverywhere(requested, results) {
+export function skippedEverywhere(requested, results, only = {}) {
   const devices = Object.keys(DEVICES);
-  return (requested.phone ?? []).filter((test) => devices.every((d) => requested[d]?.includes(test) && results[d]?.[test]?.result === 'Skipped'));
+  const skipped = (d, test) => requested[d]?.includes(test) && results[d]?.[test]?.result === 'Skipped';
+  const asked = [...new Set(devices.flatMap((d) => requested[d] ?? []))];
+  return asked.filter((test) => devices.every((d) => skipped(d, test)) || (only[test] && skipped(only[test], test)));
 }
 
 const TIER_RANK = { none: 0, quality: 1, dealkit: 2, targeted: 3, rules: 4, broad: 5, full: 6 };
@@ -366,6 +369,12 @@ function onlyOn(body) {
   return {};
 }
 
+/**
+ * Every test that can run on one kind of device, for a run of everything. A test for the other kind would only skip,
+ * and a skip at once stops Xcode's screen recording as it starts, which can crash Apple's test helper (DECISIONS.md, 2027-01-01).
+ */
+export const testsFor = (index, kind) => Object.keys(index).filter((t) => !index[t].device || index[t].device === kind).sort();
+
 /** `identifier MATCHES 'hand\\.[0-9]+'` reads as the dynamic id "hand.\(n)". */
 function matchPatterns(body) {
   const predicate = [...body.matchAll(/MATCHES '([a-z][A-Za-z0-9]*)\\\\\\\\\.\[0-9\]\+'/g)];
@@ -573,8 +582,8 @@ export function plan({ changes, appSources, uiTestFiles, baseSources }) {
   const supported = (tests, kind) => [...tests].filter(t => !index[t].device || index[t].device === kind).sort();
   const mustRun = new Set([...mapped, ...changed]);
   const required = { phone: supported(mustRun, 'phone'), pad: supported(mustRun, 'pad') };
-  const phone = tier === 'full' || tier === 'broad' ? allTests : supported(selected, 'phone');
-  const pad = tier === 'full' ? allTests
+  const phone = tier === 'full' ? testsFor(index, 'phone') : tier === 'broad' ? allTests : supported(selected, 'phone');
+  const pad = tier === 'full' ? testsFor(index, 'pad')
     : [...new Set([...(smoke ? smokeHere : []), ...required.pad, ...padOnly(tier === 'broad' ? allTests : [...selected])])].sort();
   let ui = phone.length || pad.length ? { phone, pad } : null;
   if (tier === 'full') dealkit = true;
@@ -602,7 +611,7 @@ export function withRequests(p, { full = false, also = [], only, device } = {}) 
       ui, required: ui, reasons: ['--only ' + only.join(', ')] };
   }
   if (full) {
-    const ui = byDevice(kind => unique([...p.allTests, ...(p.ui?.[kind] ?? [])]));
+    const ui = byDevice(kind => unique([...p.allTests, ...(p.ui?.[kind] ?? [])].filter(t => !p.devices[t] || p.devices[t] === kind)));
     p = { ...p, tier: 'full', preflight: 'quality', replay: true, dealkit: true, ui, reasons: ['--full: everything', ...p.reasons] };
   }
   if (!also.length) return p;

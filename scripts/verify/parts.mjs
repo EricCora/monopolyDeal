@@ -44,7 +44,7 @@ export function combine({ plan, head, selection, summaries }) {
     }
     result.steps.push(...(s.steps ?? []).map(x => ({ ...x, name: `${part}: ${x.name}` })));
   }
-  const never = skippedEverywhere(plan.ui ?? {}, Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [kind, result.uiTests[name]])));
-  if (never.length) problems.push(`Skipped on every device, so nothing tested them: ${never.join(', ')}`);
+  const never = skippedEverywhere(plan.ui ?? {}, Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [kind, result.uiTests[name]])), plan.devices);
+  if (never.length) problems.push(`Skipped on every device they are for, so nothing tested them: ${never.join(', ')}`);
   return problems.length ? { ...result, ok: false, reason: problems.join('; ') } : result;
 }

@@ -56,7 +56,7 @@ The Linux CI job uses the same first-check policy. It runs replay with full web 
 | Multiplayer, server and shared protocol, Swift save and stats code | DealKit plus the matching UI flows and smoke. |
 | Shared rules or Swift bots | DealKit, smoke, three iPhone game playthroughs and any affected screens. |
 | Broad | Unresolved existing code or deleted app files run every iPhone test, plus iPad smoke, iPad-only, changed and mapped tests. |
-| Full | Build settings, package manifest, unknown paths or explicit `--full` run DealKit and every app test on both devices. |
+| Full | Build settings, package manifest, unknown paths or explicit `--full` run DealKit and every app test on both devices. A test for one kind of device runs only there. |
 | Selector or plan reporting | Web quality and the last 50 first-parent plans under old and new rules. A changed plan is shown for review. A failed selection, an empty plan for a change or an omitted required case fails. |
 | Runner | Also run DealKit and a fast real UI test with two planted failures on each device. The permanent failure and the retry-only pass must both be recognized. |
 
@@ -64,7 +64,7 @@ The Linux CI job uses the same first-check policy. It runs replay with full web 
 
 - The selector follows Swift declarations, members, callers and child views to identifiers touched by UI tests. It follows nested helpers and distinguishes a shared caller from a dead end. The trace is a heuristic based on source formatting. Unknown ownership widens testing.
 - Explicit mappings cover the seat pill, home title and home view, and room roster controls. Installation status lives in a UIKit overlay and gets the report suite plus smoke. Edits to actions or data do not qualify as presentation-only. With missing mappings the normal trace remains in effect.
-- Smoke checks cover menus, hidden hands, save and relaunch, online room creation and tapping a card. The runner retries a failing UI case once in the same invocation and records flaky passes. A required case cannot be absent, skipped or excused by a failure on `master`. A test may skip a device it isn't for, but one that both devices skip fails the check.
+- Smoke checks cover menus, hidden hands, save and relaunch, online room creation and tapping a card. The runner retries a failing UI case once in the same invocation and records flaky passes. A required case cannot be absent, skipped or excused by a failure on `master`. A test may skip a device it isn't for, but one that both devices skip, or that skips the only device it is for, fails the check.
 - The background watcher checks the complete native suite in chunks on `master`. A regression outside the selected tests can surface later. Use `--full` for a risk that truly needs both complete suites. Keep the tests intact.
 
 ## Measuring cost and coverage
@@ -105,7 +105,7 @@ A Mac in the AgentRunner network can run the same checks on a pushed commit, fro
 
 That Mac makes a new iPhone and iPad simulator for each check and deletes them afterwards. `AGENTRUNNER_SIMULATORS` says which they are, and the verifier uses no others there. The result, and pictures of failures, come back with the check. It doesn't count as a saved local result. On your own Mac, keep using `npm run verify`.
 
-`ios-full` runs as five jobs: `checks` (quality, replay, plan diff and DealKit), and half of the UI tests each for `phone-1`, `phone-2`, `pad-1` and `pad-2`. They can run side by side and on different Macs, and only a part that lost its Mac runs again. Each part plans the whole check and does its share ([parts.mjs](../scripts/verify/parts.mjs)). Then [judge.mjs](../scripts/verify/judge.mjs) plans it once more from the commit. It passes only if every part passed on that commit with that plan, every test ran exactly once on its device, and none was skipped on both. The other two checks stay whole, because most are short and each part has to install and build first.
+`ios-full` runs as five jobs: `checks` (quality, replay, plan diff and DealKit), and half of the UI tests each for `phone-1`, `phone-2`, `pad-1` and `pad-2`. They can run side by side and on different Macs, and only a part that lost its Mac runs again. Each part plans the whole check and does its share ([parts.mjs](../scripts/verify/parts.mjs)). Then [judge.mjs](../scripts/verify/judge.mjs) plans it once more from the commit. It passes only if every part passed on that commit with that plan, every test ran exactly once on each device it is for, and none was skipped everywhere. The other two checks stay whole, because most are short and each part has to install and build first.
 
 **Verification results can be reused:**
 - A pass is recorded under the tree, the base, the rules (a hash of `scripts/verify`) and the environment (Node for a documentation-only run, otherwise also Xcode, simulator runtime, macOS and Swift). Any change reruns the checks, and uncommitted work is never recorded.

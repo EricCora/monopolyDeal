@@ -2,6 +2,18 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2027-01-01 | A full check sends a test for one device only to that device
+
+A full check failed three iPad tests with "Lost connection to testmanagerd". All three are for the iPhone and skip on an
+iPad. Xcode records the screen of every test. When a test skips at once, the recording is told to stop a tenth of a second
+after it starts. Apple's test helper then hangs for 30 seconds and can crash, which fails the test running at that moment.
+
+- **The 19 iPhone-only tests no longer go to the iPad, nor the iPad-only one to the iPhone.** They checked nothing there. `--only` and the smaller selections already worked this way. It also saves about 8 minutes of iPad time.
+- **The skip guard is stricter to match.** A test for one device must run on it. Skipping there now fails the check, as no other device is asked.
+- **The background run on `master` does the same**, so the crash can't file a false report.
+- **Not changed:** a wide selection (not a full one) still asks the iPhone for the iPad-only test, as its own test requires.
+- **Rejected:** trying a test again when the helper crashes, which hides the cause. Turning recordings off, because the failure pictures come from them.
+
 ## 2027-01-01 | UI tests play no sounds
 
 A simulator plays through the speakers of whoever's Mac it runs on, and that bothered them. The app is silent when it was

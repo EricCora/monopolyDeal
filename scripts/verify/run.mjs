@@ -331,8 +331,8 @@ if (deviceTests.length) {
   // The runner itself is broken: no comparison with master can excuse that.
   if (runnerProblems.length) fail(`the runner's check on itself failed: ${runnerProblems.join('; ')}`);
   // Skipping on master too is no excuse: the test still never ran.
-  const never = skippedEverywhere(Object.fromEntries(deviceTests), Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [kind, result.uiTests[name]])));
-  if (never.length) fail(`Skipped on every device, so nothing tested them: ${never.join(', ')}`);
+  const never = skippedEverywhere(Object.fromEntries(deviceTests), Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [kind, result.uiTests[name]])), plan.devices);
+  if (never.length) fail(`Skipped on every device they are for, so nothing tested them: ${never.join(', ')}`);
   if (Object.keys(result.failures).length && onlyTests) fail(`--only: failed ${JSON.stringify(result.failures)}`);
   if (Object.keys(result.failures).length) {
     const fresh = await notOnMaster(result.failures);

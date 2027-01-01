@@ -24,7 +24,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git, readSources } from './changes.mjs';
 import { buildForTesting, cacheFor, claimSimulators, environmentFingerprint, finishSimulator, flakyRecord, hasSameDeviceContinuation, runDealKit, runUiTests, simulatorId, startServer, tryHeavyLockNow, verifierObserver } from './ios.mjs';
-import { classifyPath, DEVICES, indexUiTests } from './select.mjs';
+import { classifyPath, DEVICES, indexUiTests, testsFor } from './select.mjs';
 import { chunkLabel, keepReport, writeState } from './sweep.mjs';
 
 const argv = process.argv.slice(2);
@@ -77,9 +77,10 @@ if (state.sha !== sha) {
   // Same checkout path each time, so builds are incremental.
   if (!existsSync(checkout)) git(repo, 'worktree', 'add', '-q', '--detach', checkout, sha);
   else { git(checkout, 'checkout', '-q', '--detach', '-f', sha); git(checkout, 'clean', '-qfd'); }
-  const tests = Object.keys(indexUiTests(readSources(checkout).uiTestFiles)).sort().filter((t) => !subset || subset.includes(t));
+  const index = indexUiTests(readSources(checkout).uiTestFiles);
   const chunks = withDealKit ? [{ kind: 'dealkit', key: 'dealkit' }] : [];
   for (const [device, name] of Object.entries(DEVICES).filter(([d]) => devices.includes(d))) {
+    const tests = testsFor(index, device).filter((t) => !subset || subset.includes(t));
     for (let i = 0; i < tests.length; i += CHUNK_TESTS) chunks.push({ kind: 'ui', device: name, tests: tests.slice(i, i + CHUNK_TESTS), key: `${device}:${i / CHUNK_TESTS}` });
   }
   state = { sha, startedAt: new Date().toISOString(), chunks, done: {}, lastComplete: state.lastComplete };
