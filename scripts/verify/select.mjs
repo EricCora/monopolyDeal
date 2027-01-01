@@ -625,6 +625,10 @@ export function withRequests(p, { full = false, also = [], only, device } = {}) 
     ui, required: byDevice(kind => unique(required[kind])), reasons: [...p.reasons, 'Required by the caller: ' + also.join(', ')] };
 }
 
+/** What a plan asks for, as one line. Two runs with the same line were asked for the same checks. */
+export const planned = (p) => JSON.stringify({ tier: p.tier, preflight: p.preflight, replay: p.replay, dealkit: p.dealkit, ui: p.ui,
+  requiredUi: Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [name, p.required[kind]])) });
+
 // ---------- Reusing a result ----------
 
 /**

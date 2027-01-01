@@ -101,9 +101,11 @@ A Mac in the AgentRunner network can run the same checks on a pushed commit, fro
 |---|---|
 | `verify` | What `npm run verify` would pick for the branch, measured against `master` on GitHub |
 | `ios-smoke` | The five smoke tests on both devices |
-| `ios-full` | Everything, on both devices |
+| `ios-full` | Everything, on both devices, in five parts |
 
 That Mac makes a new iPhone and iPad simulator for each check and deletes them afterwards. `AGENTRUNNER_SIMULATORS` says which they are, and the verifier uses no others there. The result, and pictures of failures, come back with the check. It doesn't count as a saved local result. On your own Mac, keep using `npm run verify`.
+
+`ios-full` runs as five jobs: `checks` (quality, replay, plan diff and DealKit), and half of the UI tests each for `phone-1`, `phone-2`, `pad-1` and `pad-2`. They can run side by side and on different Macs, and only a part that lost its Mac runs again. Each part plans the whole check and does its share ([parts.mjs](../scripts/verify/parts.mjs)). Then [judge.mjs](../scripts/verify/judge.mjs) plans it once more from the commit. It passes only if every part passed on that commit with that plan, every test ran exactly once on its device, and none was skipped on both. The other two checks stay whole, because most are short and each part has to install and build first.
 
 **Verification results can be reused:**
 - A pass is recorded under the tree, the base, the rules (a hash of `scripts/verify`) and the environment (Node for a documentation-only run, otherwise also Xcode, simulator runtime, macOS and Swift). Any change reruns the checks, and uncommitted work is never recorded.

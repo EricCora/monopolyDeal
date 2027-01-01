@@ -45,7 +45,7 @@
       "timeoutSeconds": 3600
     },
     "ios-full": {
-      "description": "On a network Mac: every check and every app test on both simulators",
+      "description": "On a network Mac: every check and every app test on both simulators, in five parts",
       "setup": "npm ci --no-audit --no-fund",
       "run": "node scripts/verify/network.mjs --full",
       "needs": [
@@ -63,7 +63,22 @@
           "verify.json"
         ]
       },
-      "timeoutSeconds": 21600
+      "timeoutSeconds": 21600,
+      "parts": [
+        "checks",
+        "phone-1",
+        "phone-2",
+        "pad-1",
+        "pad-2"
+      ],
+      "judge": {
+        "setup": "true",
+        "run": "node scripts/verify/network.mjs --full",
+        "needs": [
+          "node"
+        ],
+        "timeoutSeconds": 600
+      }
     }
   }
 }

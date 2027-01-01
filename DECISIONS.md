@@ -2,6 +2,16 @@
 
 Decisions and their reasons. Superseded entries stay, marked as such.
 
+## 2026-12-31 | The full check on the network runs in parts
+
+A full check took 110 minutes on one Mac, and a lost connection near the end meant starting over. Building took 33 seconds
+of it, so dividing it costs little.
+
+- **The parts are fixed names, and the plan decides what is in them.** Each part works the plan out from the commit, as a whole run does, so there is no list to hand over that could be wrong.
+- **The judge trusts no part.** It makes its own plan and accounts for every test and step. A missing, repeated, skipped or unexpected one fails the check.
+- **A failure is still compared with `master` inside its own part**, by the same code as before.
+- **Only `ios-full` is divided.** A small change's check is often shorter than installing and building five times.
+
 ## 2026-12-31 | A UI test skipped on both devices fails the check
 
 Some tests are for the iPhone or the iPad only and skip the other. Nothing noticed if a test skipped both, so a wrong

@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const out = process.env.AGENTRUNNER_OUT;
-if (!out || !process.env.AGENTRUNNER_SIMULATORS) {
+const { AGENTRUNNER_PART: part, AGENTRUNNER_PARTS: parts } = process.env;
+if (!out || !(parts || process.env.AGENTRUNNER_SIMULATORS)) {
   console.error('This is for the AgentRunner network. On your own Mac, use: npm run verify');
   process.exit(2);
 }
@@ -16,7 +17,9 @@ if (run('git', ['fetch', '-q', '--no-tags', '--unshallow', url, '+refs/heads/mas
   console.error('Could not fetch master to compare with');
   process.exit(2);
 }
+// The parts are done and this is the judge: it looks at what they left.
+if (parts) process.exit(run(process.execPath, ['scripts/verify/judge.mjs', ...process.argv.slice(2)]));
 const state = join(tmpdir(), 'verify-state');
-const status = run(process.execPath, ['scripts/verify/run.mjs', '--local', '--json', join(out, 'verify.json'), ...process.argv.slice(2)], { MD_VERIFY_STATE: state });
+const status = run(process.execPath, ['scripts/verify/run.mjs', '--local', '--json', join(out, 'verify.json'), ...(part ? ['--part', part] : []), ...process.argv.slice(2)], { MD_VERIFY_STATE: state });
 if (existsSync(join(state, 'failures'))) cpSync(join(state, 'failures'), join(out, 'failures'), { recursive: true });
 process.exit(status);

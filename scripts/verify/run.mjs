@@ -10,6 +10,7 @@
  *   --base <ref>      compare with this commit instead of the branch point with master
  *   --json <file>     also write the result there
  *   --device phone|pad  only that device (with --only)
+ *   --part <name>     only that part of the checks (parts.mjs), for the AgentRunner network; not recorded
  *   --also A/b,C/d    UI tests that must pass (optionally prefixed with the simulator name and |)
  *
  * Tiers and their rules are in select.mjs; docs/verification.md explains them with measurements.
@@ -23,10 +24,11 @@ import { join, resolve } from 'node:path';
 import { digest, hostedResult, overflowFor, unchanged } from './overflow.mjs';
 import { preflightCommand } from './preflight.mjs';
 import { claimRun, publishAttempt, publishPlan } from './claim.mjs';
+import { shareOf } from './parts.mjs';
 import { saveFailures } from './failures.mjs';
 import { baseOf, baseSourcesFor, changesSince, git, readSources } from './changes.mjs';
 import { bootedDevice, buildForTesting, cacheFor, claimSimulators, environmentFingerprint, flakyRecord, runDealKit, runnerCheckProblems, runUiTests, simulatorProblem, startServer, shutdownOtherSimulators, takeHeavyLock, tryHeavyLockNow, verifierObserver } from './ios.mjs';
-import { DEVICES, plan as makePlan, withRequests, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS, skippedEverywhere } from './select.mjs';
+import { DEVICES, plan as makePlan, planned, withRequests, requiredUiFailures, reusable, reuseKey, RUNNER_SELF_TESTS, skippedEverywhere } from './select.mjs';
 
 const tools = resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -64,6 +66,9 @@ try {
   log('VERIFY_RESULT ' + JSON.stringify({ ok: false, reason: error.message }));
   process.exit(1);
 }
+// Every part plans the whole check, so that the judge can tell whether they all worked from the same plan.
+const whole = plan, part = option('--part');
+if (part) plan = shareOf(whole, part);
 const requiredUi = Object.fromEntries(Object.entries(DEVICES).map(([kind, name]) => [name, plan.required[kind]]));
 
 // The device that's already booted goes first: a booted simulator saves a minute or two (docs/verification.md).
@@ -89,15 +94,15 @@ if (flag('--plan')) {
 // Keyed by the exact tree, the master it's measured against, and these rules: the same code checked by
 // the same rules gives the same answer, so a fix session's run counts for the report watcher's gate too.
 const toolHash = createHash('sha256');
-for (const file of ['scripts/verify/select.mjs', 'scripts/verify/preflight.mjs', 'scripts/verify/plan-diff.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs', 'scripts/verify/overflow.mjs', 'scripts/verify/hosted.mjs']) toolHash.update(readFileSync(join(tools, file)));
+for (const file of ['scripts/verify/select.mjs', 'scripts/verify/parts.mjs', 'scripts/verify/preflight.mjs', 'scripts/verify/plan-diff.mjs', 'scripts/verify/run.mjs', 'scripts/verify/ios.mjs', 'scripts/verify/changes.mjs', 'scripts/verify/claim.mjs', 'scripts/verify/overflow.mjs', 'scripts/verify/hosted.mjs']) toolHash.update(readFileSync(join(tools, file)));
 // The environment counts too: an Xcode, simulator runtime, macOS, Node or Swift update reruns everything.
 const env = plan.preflight === 'docs' && !plan.ui && !plan.dealkit ? process.version : environmentFingerprint();
 const runKey = reuseKey({ tree, base, rules: toolHash.digest('hex').slice(0, 12), env });
 /** master's results are kept per commit and environment: a known failure under another Xcode proves nothing. */
 const masterKey = `${base}:${env}`;
 const trimMaster = (known) => Object.fromEntries(Object.entries(known).slice(-30));
-const planKey = JSON.stringify({ tier: plan.tier, preflight: plan.preflight, replay: plan.replay, dealkit: plan.dealkit, ui: plan.ui, requiredUi });
-const recordable = !dirty && !onlyTests;
+const planKey = planned(whole);
+const recordable = !dirty && !onlyTests && !part;
 const subject = () => git(checkout, 'log', '-1', '--format=%s', head);
 const observer = verifierObserver();
 let claim, overflow;
@@ -112,7 +117,7 @@ if (dirty && !onlyTests) log('  (uncommitted changes: checked, but the result is
 // separate so they can never wait for someone blocked on that same lease.
 const needsHeavy = plan.dealkit || deviceTests.length > 0;
 const inherited = process.env.AR_WHERE || process.env.MD_HEAVY_HELD || /(?:^|,)heavy(?:@|,|$)/.test(process.env.AR_HELD ?? '');
-claim = dirty || (needsHeavy && inherited) ? null : await claimRun(state, [runKey, head, planKey, flag('--local') || flag('--background') || tools !== checkout], { defer: flag('--defer-heavy'), log });
+claim = dirty || part || (needsHeavy && inherited) ? null : await claimRun(state, [runKey, head, planKey, flag('--local') || flag('--background') || tools !== checkout], { defer: flag('--defer-heavy'), log });
 const attempt = claim?.attempt ?? randomUUID();
 if (claim?.joined) finish({ ...claim.joined, reused: claim.joined.at });
 if (recordable && !flag('--force')) {
@@ -130,7 +135,7 @@ try {
   publishPlan(state, { checkout, subject: subject(), ui: Object.fromEntries(deviceTests.map(([device, tests]) => [DEVICES[device], tests])) });
 } catch (error) { log(`  (could not save the plan for the queue page: ${error.message})`); }
 
-const result = { ok: true, selection: digest(planKey), tier: plan.tier, preflight: plan.preflight, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
+const result = { ok: true, selection: digest(planKey), ...(part && { part }), tier: plan.tier, preflight: plan.preflight, base, head, tree, steps: [], uiTests: {}, failures: {}, preExisting: {}, flaky: {} };
 const step = (name, fields) => { result.steps.push({ name, ...fields }); log(`\n=== ${name}: ${fields.ok === false ? 'FAILED' : fields.skipped ? 'skipped' : 'ok'}${fields.seconds !== undefined ? ` (${fields.seconds} s${fields.boot !== undefined ? `, simulator ready after ${fields.boot} s` : ''})` : ''}`); };
 
 function fail(reason, infra = false) {
@@ -173,7 +178,7 @@ function finish(summary) {
 }
 
 if (plan.tier === 'none') finish(result);
-if (plan.preflight === 'native' && !deviceTests.length) fail('Native verification found no runnable UI cases', true);
+if (whole.preflight === 'native' && !Object.values(whole.ui ?? {}).some((tests) => tests.length)) fail('Native verification found no runnable UI cases', true);
 
 let release;
 if (needsHeavy && flag('--defer-heavy')) {
