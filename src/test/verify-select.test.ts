@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  classifyPath, GAME_TESTS, idLiterals, RUNNER_CHECK_TESTS, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
+  classifyPath, GAME_TESTS, idLiterals, RUNNER_CHECK_TESTS, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, skippedEverywhere, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
@@ -515,5 +515,19 @@ describe('required regression tests', () => {
     };
     expect(requiredUiFailures(required, first, { passedOnRetry: { result: 'Passed' } }))
       .toEqual(['failed', 'skipped', 'missing']);
+  });
+
+  it('names a test that every device skipped, since nothing tested it', () => {
+    const ran = { result: 'Passed' }, failed = { result: 'Failed' }, skipped = { result: 'Skipped' };
+    const both = { phone: ['phoneOnly', 'padOnly', 'never', 'broken'], pad: ['phoneOnly', 'padOnly', 'never', 'broken'] };
+    expect(skippedEverywhere(both, {
+      phone: { phoneOnly: ran, padOnly: skipped, never: skipped, broken: failed },
+      pad: { phoneOnly: skipped, padOnly: ran, never: skipped, broken: skipped },
+    })).toEqual(['never']);
+  });
+
+  it('does not blame a test that was asked for on one device only', () => {
+    expect(skippedEverywhere({ phone: ['padOnly', 'a'], pad: ['a'] }, { phone: { padOnly: { result: 'Skipped' }, a: { result: 'Passed' } }, pad: { a: { result: 'Passed' } } })).toEqual([]);
+    expect(skippedEverywhere({ pad: ['phoneOnly'] }, { pad: { phoneOnly: { result: 'Skipped' } } })).toEqual([]);
   });
 });
