@@ -371,7 +371,6 @@ describe('the plan', () => {
     expect(full.ui.pad.length).toBe(7);
   });
 
-  // A test that skips at once stops Xcode's recording as it starts, which can crash Apple's test helper (2027-01-01).
   it('gives a test for one kind of device only to that device in a full check, and leaves none out', () => {
     const uiTestFiles = { ...uiTests, ...deviceTests }, asked = plan({ changes: [], appSources, uiTestFiles });
     const settings = plan({ changes: [{ file: 'apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', lines: [1] }], appSources, uiTestFiles });

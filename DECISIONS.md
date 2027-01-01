@@ -4,15 +4,18 @@ Decisions and their reasons. Superseded entries stay, marked as such.
 
 ## 2027-01-01 | A full check sends a test for one device only to that device
 
-A full check failed three iPad tests with "Lost connection to testmanagerd". All three are for the iPhone and skip on an
-iPad. Xcode records the screen of every test. When a test skips at once, the recording is told to stop a tenth of a second
-after it starts. Apple's test helper then hangs for 30 seconds and can crash, which fails the test running at that moment.
+19 tests are for the iPhone and one is for the iPad. On the other device they skip, so they checked nothing there and cost
+time. `--only` and the smaller selections already left them out.
 
-- **The 19 iPhone-only tests no longer go to the iPad, nor the iPad-only one to the iPhone.** They checked nothing there. `--only` and the smaller selections already worked this way. It also saves about 8 minutes of iPad time.
 - **The skip guard is stricter to match.** A test for one device must run on it. Skipping there now fails the check, as no other device is asked.
-- **The background run on `master` does the same**, so the crash can't file a false report.
+- **The background run on `master` does the same.**
 - **Not changed:** a wide selection (not a full one) still asks the iPhone for the iPad-only test, as its own test requires.
-- **Rejected:** trying a test again when the helper crashes, which hides the cause. Turning recordings off, because the failure pictures come from them.
+
+**This does not fix "Lost connection to testmanagerd".** That is Apple's test helper crashing while it stops Xcode's
+recording of a test, and it can hit any test. On one Mac, every stop measured from about 21:44 on 2026-12-31 hung for 10 to
+30 seconds, and some then crashed. All those measured before 21:06 were normal. The cause is not known. Measured and ruled
+out: how long the test lasts, whether it opens the app, Apple's simulator service (restarting it changed nothing) and the
+video encoder. A test lost this way was never judged, so run that test again on the same commit with `--only`.
 
 ## 2027-01-01 | UI tests play no sounds
 

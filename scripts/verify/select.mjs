@@ -370,8 +370,7 @@ function onlyOn(body) {
 }
 
 /**
- * Every test that can run on one kind of device, for a run of everything. A test for the other kind would only skip,
- * and a skip at once stops Xcode's screen recording as it starts, which can crash Apple's test helper (DECISIONS.md, 2027-01-01).
+ * Every test that can run on one kind of device, for a run of everything. A test for the other kind would only skip.
  */
 export const testsFor = (index, kind) => Object.keys(index).filter((t) => !index[t].device || index[t].device === kind).sort();
 
