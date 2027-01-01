@@ -15,8 +15,8 @@ const whole = { tier: 'full', preflight: 'quality', replay: true, planDiff: fals
 const expected = { plan: whole, head: 'abc', selection: 'plan-1' };
 
 /** What run.mjs writes for one part when everything went well. */
-function ran(part: string): Summary {
-  const share: Share = shareOf(whole, part), uiTests: Summary['uiTests'] = {}, steps: Step[] = [];
+function ran(part: string, plan: object = whole): Summary {
+  const share: Share = shareOf(plan, part), uiTests: Summary['uiTests'] = {}, steps: Step[] = [];
   if (share.preflight !== 'none') steps.push({ name: 'quality', ok: true }, { name: 'replay', ok: true }, { name: 'DealKit Swift tests (900 tests)', ok: true, tests: 900 });
   for (const [kind, list] of Object.entries(share.ui)) {
     if (!list.length) continue;
@@ -57,6 +57,16 @@ describe('a full check in parts', () => {
     const never = changed((s) => { for (const p of Object.values(s)) for (const r of Object.values(p.uiTests)) if (r['B/four']) r['B/four'].result = 'Skipped'; });
     expect(never).toMatchObject({ ok: false }); expect(never.reason).toContain('B/four');
     expect(changed((s) => { for (const p of Object.values(s)) if (p.uiTests[pad]?.['B/four']) p.uiTests[pad]['B/four'].result = 'Skipped'; }).ok).toBe(true);
+  });
+  it('fails when a test for one kind of device was skipped there', () => {
+    const plan = { ...whole, devices: { 'B/four': 'phone' }, ui: { phone: tests, pad: tests.filter((t) => t !== 'B/four') } };
+    const judged = (result: string) => {
+      const summaries = Object.fromEntries(PARTS.map((p: string) => [p, ran(p, plan)])) as Parts;
+      for (const s of Object.values(summaries)) for (const r of Object.values(s.uiTests)) if (r['B/four']) r['B/four'].result = result;
+      return combine({ ...expected, plan, summaries });
+    };
+    expect(judged('Passed').ok).toBe(true);
+    expect(judged('Skipped')).toMatchObject({ ok: false, reason: expect.stringContaining('B/four') });
   });
   it('fails when one of the other checks left no trace', () => {
     for (const gone of ['quality', 'replay', 'DealKit Swift tests (900 tests)']) expect(changed((s) => { s.checks.steps = s.checks.steps.filter((x) => x.name !== gone); }).ok, gone).toBe(false);

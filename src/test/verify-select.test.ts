@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  classifyPath, GAME_TESTS, idLiterals, RUNNER_CHECK_TESTS, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, skippedEverywhere, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged,
+  classifyPath, GAME_TESTS, idLiterals, RUNNER_CHECK_TESTS, RUNNER_SELF_TESTS, idsMatch, impactedIds, indexUiTests, plan, requiredUiFailures, skippedEverywhere, reusable, reuseKey, SMOKE_TESTS, swiftTopLevel, testsChanged, testsFor, withRequests,
 // @ts-expect-error plain JS module without types
 } from '../../scripts/verify/select.mjs';
 // @ts-expect-error plain JS module without types
@@ -371,6 +371,24 @@ describe('the plan', () => {
     expect(full.ui.pad.length).toBe(7);
   });
 
+  // A test that skips at once stops Xcode's recording as it starts, which can crash Apple's test helper (2027-01-01).
+  it('gives a test for one kind of device only to that device in a full check, and leaves none out', () => {
+    const uiTestFiles = { ...uiTests, ...deviceTests }, asked = plan({ changes: [], appSources, uiTestFiles });
+    const settings = plan({ changes: [{ file: 'apps/ios/MonopolyDeal.xcodeproj/project.pbxproj', lines: [1] }], appSources, uiTestFiles });
+    for (const p of [settings, withRequests(asked, { full: true })]) {
+      expect(p.tier).toBe('full');
+      expect(p.ui.phone).toEqual(p.allTests.filter((t: string) => t !== 'LayoutUITests/testPadStatsInLandscape'));
+      expect(p.ui.pad).toEqual(p.allTests.filter((t: string) => t !== 'LayoutUITests/testPhoneStatsTurn'));
+    }
+  });
+
+  it('gives the background run the same tests for each device', () => {
+    const index = indexUiTests(deviceTests);
+    expect(testsFor(index, 'phone')).toEqual(['LayoutUITests/testPhoneStatsTurn']);
+    expect(testsFor(index, 'pad')).toEqual(['LayoutUITests/testPadStatsInLandscape']);
+    expect(testsFor(indexUiTests(uiTests), 'pad')).toEqual(Object.keys(indexUiTests(uiTests)).sort());
+  });
+
   it("doesn't count the declaring type as a user of its own member", () => {
     const sources = { ...appSources, 'apps/ios/App/Model/Model.swift': appSources['apps/ios/App/Model/Model.swift'].replace('        names.joined()', '        store.describe()') };
     const { ids, unresolved } = impactedIds(sources, [{ file: 'apps/ios/App/Model/Model.swift', lines: [7] }], { baseSources: sources });
@@ -524,6 +542,13 @@ describe('required regression tests', () => {
       phone: { phoneOnly: ran, padOnly: skipped, never: skipped, broken: failed },
       pad: { phoneOnly: skipped, padOnly: ran, never: skipped, broken: skipped },
     })).toEqual(['never']);
+  });
+
+  it('names a test that its only device skipped, since no other device is asked', () => {
+    const ran = { result: 'Passed' }, skipped = { result: 'Skipped' }, devices = { forPhone: 'phone', forPad: 'pad' };
+    const results = { phone: { a: ran, forPhone: skipped }, pad: { a: ran, forPad: ran } };
+    expect(skippedEverywhere({ phone: ['a', 'forPhone'], pad: ['a', 'forPad'] }, results, devices)).toEqual(['forPhone']);
+    expect(skippedEverywhere({ phone: ['a', 'forPhone'], pad: ['a', 'forPad'] }, { ...results, phone: { a: ran, forPhone: ran } }, devices)).toEqual([]);
   });
 
   it('does not blame a test that was asked for on one device only', () => {
